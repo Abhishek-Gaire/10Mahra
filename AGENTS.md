@@ -1,0 +1,87 @@
+# AGENTS.md — working in this repository
+
+## What this is
+
+A dependency-light C++17 implementation of **"10" / 10 Mahra (दस)**, a Nepali
+four-player trick-taking game. One binary serves an HTML/JS client over plain
+HTTP + a hand-rolled WebSocket and runs the game authoritatively on the server.
+
+- Game-specific docs live in [`10Mahra_Cpp_Tutorial.md`](10Mahra_Cpp_Tutorial.md)
+  (rules, protocol, code map, build/test, pitfalls). Project overview and layout
+  live in [`10Mahra/README.md`](10Mahra/README.md).
+- **When docs and code disagree, `10Mahra/core/` wins.** Update the tutorial if
+  you change rules; do not change code to match stale prose.
+
+## Layout and layering
+
+`10Mahra/` is split into three CMake targets with a one-way dependency:
+
+```
+client → net → core
+```
+
+- `core/` — pure rules and AI (`card.hpp`, `deck.hpp`, `game_core.*`). No
+  sockets, no raylib, no UI. Keep it that way; unit tests and the simulator
+  link only this target.
+- `net/` — HTTP/WebSocket bridge, protocol routing, and (for now) settings,
+  audio and scene helpers. Depends on `core`.
+- `client/` — thin bootstrap (`main.cpp`); raylib scenes are planned but not
+  implemented.
+- `sim/` — header-only AI-vs-AI driver + CLI; links `core` only.
+- `tests/` — doctest cases; link `core` only.
+- `third_party/` — vendored `nlohmann/json` and `doctest`. **Never download
+  dependencies at build time.**
+- `ui/game.html` — markup, styles and the browser game client. It mirrors
+  legality locally for responsiveness, but the server is the authority.
+
+## Rules to preserve
+
+- Teams: South (0) + North (2) vs West (1) + East (3).
+- Two-stage deal: 5 cards each → player to the dealer's right picks any trump
+  suit → 8 more each (13 total). The picker leads trick 1.
+- Follow suit if able; if void, **any** card may be played (trumping optional,
+  trump may be led at any time). Highest trump wins, else highest of led suit.
+- A team capturing **3 tens (10-cards)** wins immediately; 4 tens is a sweep;
+  a 2–2 tie after 13 tricks redeals with the same dealer.
+- Dealer rotation is an explicit placeholder in `finishRound()` (3 tens → +1,
+  sweep → −1, tie → unchanged). Don't silently change the house rule.
+- There is **no bidding, no points, no fixed trump, no must-trump-when-void**
+  and no cumulative match — those were Callbreak and were removed. Do not
+  reintroduce them.
+
+## Privacy invariant (#25)
+
+Each client receives **only its own seat's cards** (`deal_part.you`) and the
+other seats' **counts**. Spectators receive no hand. `pick_trump` / `play_card`
+must be rejected unless the sender owns the current picker/turn seat.
+`scripts/privacy_test.py` enforces this; never broadcast another seat's hand.
+
+## Build and test
+
+Run from `10Mahra/`:
+
+```bash
+./build.sh                            # g++ -std=c++17 -O2 -Wall -Wextra; no downloads
+./build/nepali_card_game              # http://localhost:8080  (--port, --html, --simulate N)
+./build/nepali_core_tests             # doctest cases
+./build/nepali_sim 10000              # fuzz rounds + invariant checks
+python3 scripts/smoke_test.py 8080    # needs a running server
+python3 scripts/privacy_test.py 8080
+```
+
+CMake equivalent: `cmake -S 10Mahra -B build-cmake && cmake --build build-cmake
+&& ctest --test-dir build-cmake`. `build.sh` regenerates
+`net/embedded_ui.h` from `ui/game.html`; if you edit the UI, rebuild before
+testing the single-binary fallback.
+
+## Conventions
+
+- Keep changes small and scoped; prefer editing the existing files and seams
+  (`pickTrump()`, `cardPlayable()`, `resolveTrick()`, `finishRound()`).
+- Add or update tests in `tests/test_game_core.cpp` and invariants in
+  `sim/simulator.hpp` when rules change.
+- Generated/runtime files (`build/`, `net/embedded_ui.h`, `settings.json`) and
+  `*.pdf` / design drafts are intentionally ignored — don't force-add them
+  unless asked.
+- Server binds `INADDR_ANY` and is meant for local/LAN play, not the public
+  internet. Don't treat it as hardened against hostile clients.
