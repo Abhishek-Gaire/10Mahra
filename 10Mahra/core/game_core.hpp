@@ -1,0 +1,116 @@
+// core/game_core.hpp — "10" (दस / 10 Mahra) game session, village rules.
+#pragma once
+
+#include <array>
+#include <vector>
+
+#include <nlohmann/json.hpp>
+
+#include "card.hpp"
+
+namespace nepali {
+
+// Seats: 0 = South (You), 1 = West, 2 = North, 3 = East.
+// Teams: seat % 2  →  Team 0 = {South, North}, Team 1 = {West, East}.
+struct PlayedCard {
+    int seat;
+    Card card;
+};
+
+enum class Phase { Idle, TrumpSelection, Playing, RoundOver };
+
+class GameSession {
+public:
+    enum class PlayResult { Ok, NotYourTurn, IllegalCard };
+    enum class PickResult { Ok, NotSelecting, InvalidSuit };
+
+    static constexpr int kCardsPerHand = 13;
+    static constexpr int kFirstDeal    = 5;
+
+    static int teamOf(int seat) { return seat % 2; }
+
+    // #25: which seats are human-controlled. Others are played by the AI.
+    // Default: seat 0 (South) human, seats 1-3 AI — the original single-player
+    // setup. The server updates this as clients join/leave.
+    void setHumanSeats(const std::array<bool, 4>& seats) { humanSeats_ = seats; }
+    const std::array<bool, 4>& humanSeats() const { return humanSeats_; }
+    bool isHumanSeat(int seat) const { return humanSeats_[seat]; }
+
+    void newGame(std::vector<nlohmann::json>& events);    // dealer=East, round 1
+    void startRound(std::vector<nlohmann::json>& events); // redeal (keeps dealer rules)
+    void reset();
+
+    Phase phase() const { return phase_; }
+    int turn() const { return turn_; }
+    int dealer() const { return dealer_; }
+    int picker() const { return picker_; }          // who chooses trump this round
+    Suit trump() const { return trump_; }
+    bool trumpChosen() const { return trumpChosen_; }
+    int roundNumber() const { return round_; }
+    int trickNumber() const { return trickNumber_; }
+    const std::vector<Card>& hand(int seat) const { return hands_[seat]; }
+    int teamTens(int team) const { return tens_[team]; }
+    int teamCardsWon(int team) const { return cardsWon_[team]; }
+
+    // The picker (or the server on behalf of an AI picker) chooses trump.
+    // Completes the deal, starts play; AI lead cards may follow in `events`.
+    PickResult pickTrump(int seat, Suit suit, std::vector<nlohmann::json>& events);
+
+    // The human controlling `seat` plays a card (phase Playing, their turn,
+    // legal card). The core never guesses who is on the other end of the wire.
+    PlayResult playSeatCard(int seat, const Card& card,
+                            std::vector<nlohmann::json>& events);
+
+    // --- Test / simulator seams (#40) ---------------------------------
+    // Let the AI also play seat 0, so a headless driver can run 4-AI games.
+    // Returns true if it made a trump pick or a card play.
+    bool playAiTurn(std::vector<nlohmann::json>& events);
+
+    // Legality is public so tests/simulator can assert it directly.
+    bool cardPlayable(int seat, const Card& card) const;
+
+    // Card-conservation diagnostics: hands + deck + trick + captured == 52.
+    int undealtCount() const { return static_cast<int>(deck_.size()); }
+    int trickCards()   const { return static_cast<int>(trick_.size()); }
+
+    // Private deal for ONE seat: only that seat's cards, everyone else's as
+    // counts. The `"seat"` field lets the server route it to the right client.
+    nlohmann::json dealPartEvent(int seat) const;
+
+private:
+    void dealFirstFive();
+    void dealRestAndSort();
+    void beginPlay(std::vector<nlohmann::json>& events);
+    void runAiTurns(std::vector<nlohmann::json>& events);
+    void playCard(int seat, const Card& card, std::vector<nlohmann::json>& events);
+    void resolveTrick(std::vector<nlohmann::json>& events);
+    void finishRound(std::vector<nlohmann::json>& events);
+    bool roundDecided() const { return tens_[0] >= 3 || tens_[1] >= 3; }
+
+    Suit chooseAiTrump(int seat) const;
+    Card chooseAiCard(int seat) const;
+    bool hasSuit(int seat, Suit suit) const;
+
+    std::vector<Card> hands_[4];
+    std::vector<Card> deck_;              // undealt remainder (32 cards)
+    std::vector<PlayedCard> trick_;
+
+    std::array<int, 2> tens_{0, 0};        // 10-cards captured per team
+    std::array<int, 2> cardsWon_{0, 0};    // total cards captured per team
+
+    Suit trump_ = Suit::Spades;
+    bool trumpChosen_ = false;
+
+    int dealer_ = 3;        // East deals first → South picks trump in round 1 (SEAM)
+    int picker_ = 0;        // = (dealer_ + 1) % 4
+    int leader_ = 0;
+    int turn_ = -1;
+    int trickNumber_ = 0;
+    int round_ = 0;         // display only — rounds have no memory of each other
+    Phase phase_ = Phase::Idle;
+
+    // #25: true = a client plays this seat, false = AI fills it.
+    std::array<bool, 4> humanSeats_{true, false, false, false};
+};
+
+}  // namespace nepali

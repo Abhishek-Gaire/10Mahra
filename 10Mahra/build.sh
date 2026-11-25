@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# build.sh — compile the game server, simulator and core unit tests.
+set -euo pipefail
+cd "$(dirname "$0")"
+
+mkdir -p build
+
+# Optional: embed the UI for single-binary distribution.
+if command -v python3 >/dev/null 2>&1 && [ -f ui/game.html ]; then
+    python3 tools/embed_html.py ui/game.html net/embedded_ui.h
+fi
+
+# Layering (roadmap #27): client -> net -> core. #40 adds sim/tests on core.
+CXXFLAGS="-std=c++17 -O2 -Wall -Wextra -Ithird_party -Icore -Inet -Iclient -Isim"
+
+# Game server / browser UI client.
+g++ $CXXFLAGS -o build/nepali_card_game \
+    client/main.cpp core/game_core.cpp net/settings_store.cpp net/game_server.cpp
+
+# Headless AI-vs-AI simulator: ./build/nepali_sim [games]
+g++ $CXXFLAGS -o build/nepali_sim \
+    sim/sim_main.cpp core/game_core.cpp
+
+# Core unit tests: ./build/nepali_core_tests   (or ctest via CMake)
+g++ $CXXFLAGS -o build/nepali_core_tests \
+    tests/test_game_core.cpp core/game_core.cpp
+
+echo "Built build/nepali_card_game, build/nepali_sim, build/nepali_core_tests"

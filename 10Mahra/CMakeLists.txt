@@ -1,0 +1,51 @@
+cmake_minimum_required(VERSION 3.10)
+project(NepaliCardGame CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+enable_testing()  # #40: ctest runs the core unit tests + a simulator smoke run
+
+# Layering (roadmap #27): client -> net -> core.
+# core must never include socket or raylib headers; it is plain game rules.
+
+# Vendored dependency, exposed only to targets that link it.
+add_library(nlohmann_json INTERFACE)
+target_include_directories(nlohmann_json INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/third_party)
+
+# core: pure game rules (card, deck, GameSession, AI). No sockets, no raylib,
+# no UI. Link only this target in unit tests and on Android later.
+add_library(nepali_core STATIC
+    core/game_core.cpp)
+target_include_directories(nepali_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/core)
+target_link_libraries(nepali_core PUBLIC nlohmann_json)
+
+# net: today's HTTP/WebSocket bridge (plus settings/audio/scene helpers it
+# still owns). Depends on core; later this becomes TCP + Transport/discovery.
+add_library(nepali_net STATIC
+    net/game_server.cpp
+    net/settings_store.cpp)
+target_include_directories(nepali_net PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/net)
+target_link_libraries(nepali_net PUBLIC nepali_core nlohmann_json)
+
+# client: thin bootstrap today, raylib scenes/widgets in roadmap #28.
+add_executable(nepali_card_game
+    client/main.cpp)
+target_include_directories(nepali_card_game PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/sim)
+target_link_libraries(nepali_card_game PRIVATE nepali_net nepali_core)
+
+# #40: headless AI-vs-AI simulator (header-only driver + CLI).
+add_executable(nepali_sim
+    sim/sim_main.cpp)
+target_include_directories(nepali_sim PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/sim)
+target_link_libraries(nepali_sim PRIVATE nepali_core)
+
+# #40: unit tests link only core — no sockets, no UI, no server.
+add_executable(nepali_core_tests
+    tests/test_game_core.cpp)
+target_include_directories(nepali_core_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/sim)
+target_link_libraries(nepali_core_tests PRIVATE nepali_core)
+add_test(NAME core_tests COMMAND nepali_core_tests)
+add_test(NAME simulate_smoke COMMAND nepali_sim 200)
+
+# The binary falls back to ui/game.html on disk, so no embed step is required.

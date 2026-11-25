@@ -1,0 +1,1370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>नेपाली तास — Nepali Card Game</title>
+<style>
+/* ─────────────────────────────────────────────────────────────────────
+   Design tokens (kept from hand_layout_guide.html)
+   ───────────────────────────────────────────────────────────────────── */
+:root {
+  --felt: #1d5c46;
+  --felt-light: #2b7d5f;
+  --gold: #D4A843;
+  --cream: #F5DEB3;
+  --shadow: rgba(0, 0, 0, .45);
+  --card-w: clamp(44px, 4.6vw, 64px);
+  --card-h: calc(var(--card-w) * 1.42);
+  --hand-card-w: clamp(52px, 6.2vw, 84px);
+  --hand-card-h: calc(var(--hand-card-w) * 1.42);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: #08130e;
+  color: var(--cream);
+  font-family: "Segoe UI", "Noto Sans", "Noto Sans Devanagari", "Mukta", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+button, input, select { font-family: inherit; }
+
+/* ─────────────────────────────────────────────────────────────────────
+   Scenes & fade — port of the Unity scene system + FadeOverlay
+   ───────────────────────────────────────────────────────────────────── */
+.scene { position: fixed; inset: 0; display: none; }
+.scene.active { display: block; }
+#scene-gameplay.active { display: grid; place-items: center; }
+
+#fade {
+  position: fixed; inset: 0; background: #000;
+  opacity: 0; pointer-events: none; z-index: 90;
+}
+
+/* ─────────────────────────────────────────────────────────────────────
+   HOME — gradient values are GradientBackground.cs's three colors
+   ───────────────────────────────────────────────────────────────────── */
+.home-bg {
+  position: absolute; inset: 0;
+  background:
+    radial-gradient(circle at 50% 115%, rgba(255, 190, 120, .22), transparent 55%),
+    linear-gradient(180deg, #1F3359 0%, #40594D 45%, #8C3326 100%);
+}
+.home-bg::after {
+  content: ""; position: absolute; inset: 0;
+  background: radial-gradient(ellipse at 50% 40%, transparent 35%, rgba(0, 0, 0, .42) 100%);
+  pointer-events: none;
+}
+.home-bg.dim { filter: brightness(.5) saturate(.85); }
+
+.border-strip {
+  position: absolute; left: 0; right: 0;
+  height: clamp(40px, 8vh, 96px);
+  background: repeating-linear-gradient(90deg,
+    rgba(212, 168, 67, .28) 0 14px, rgba(212, 168, 67, .09) 14px 28px);
+  border-block: 1px solid rgba(212, 168, 67, .35);
+  box-shadow: 0 0 26px rgba(0, 0, 0, .35) inset;
+}
+.border-strip.top { top: 0; }
+.border-strip.bottom { bottom: 0; }
+
+.home-content { position: relative; z-index: 2; }
+
+.game-title {
+  color: var(--cream);
+  text-align: center;
+  margin: 0;
+  padding-top: 12vh;
+  font-size: clamp(2.1rem, 7vw, 4.8rem);
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-shadow: 2px -2px 0 #2D1B0E, 0 0 26px rgba(0, 0, 0, .5), 0 0 60px rgba(212, 168, 67, .18);
+}
+.tagline {
+  text-align: center;
+  margin-top: 10px;
+  color: rgba(245, 222, 179, .62);
+  font-size: clamp(.6rem, 1.35vw, .85rem);
+  letter-spacing: .34em;
+  text-transform: uppercase;
+}
+.home-menu {
+  display: flex; flex-direction: column; gap: clamp(14px, 2.6vh, 26px);
+  align-items: center; margin-top: clamp(36px, 7vh, 76px);
+}
+.version {
+  position: absolute; bottom: 14px; width: 100%;
+  text-align: center; color: #C4A882; font-size: .8rem;
+  letter-spacing: .08em; z-index: 3;
+}
+
+/* decorative fan on the home screen */
+.home-fan {
+  position: absolute; left: 50%; bottom: 6%;
+  width: 0; height: 0; z-index: 1; pointer-events: none;
+  filter: drop-shadow(0 18px 26px rgba(0, 0, 0, .45));
+}
+.dcard {
+  position: absolute; left: 0; bottom: 0;
+  width: clamp(48px, 6.4vw, 82px); height: clamp(68px, 9.1vw, 116px);
+  margin-left: calc(clamp(48px, 6.4vw, 82px) / -2);
+  border-radius: 7px;
+  border: 1px solid rgba(0, 0, 0, .35);
+  box-shadow: 2px 3px 10px rgba(0, 0, 0, .5);
+  transform-origin: 50% 120%;
+}
+.dcard.back {
+  background: repeating-linear-gradient(45deg, #7a1f2b 0 6px, #5e1620 6px 12px);
+  border: 2px solid #f0e0b8;
+  box-shadow: inset 0 0 0 3px #7a1f2b, inset 0 0 0 4px rgba(240, 224, 184, .5),
+              2px 3px 10px rgba(0, 0, 0, .5);
+}
+.dcard.front {
+  background: linear-gradient(160deg, #fbf6ea, #f5eee0);
+  border: 1.5px solid #d9cdb4;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  font-weight: 700; z-index: 3; container-type: inline-size;
+}
+.dcard.front.red { color: #c5302b; }
+.dcard.front.black {
+  background: linear-gradient(160deg, #2a3441, #1e2733);
+  border-color: #0c1118; color: #ece4d2;
+}
+.dcard.front::after {
+  content: ""; position: absolute; inset: 7%;
+  border: 1px solid currentColor; border-radius: 6%;
+  opacity: .22; pointer-events: none;
+}
+.dcard.front svg { pointer-events: none; }
+
+/* ─────────────────────────────────────────────────────────────────────
+   Wooden buttons (Unity tutorial step 3.4, CSS edition)
+   ───────────────────────────────────────────────────────────────────── */
+.wood-btn {
+  font: inherit; color: #FFF8DC; cursor: pointer;
+  background: linear-gradient(145deg, #6B4A2F, #3E2914);
+  border: 2px solid #8B5E3C; border-radius: 10px;
+  padding: 14px 44px; letter-spacing: .08em;
+  font-size: clamp(.95rem, 2.2vw, 1.5rem);
+  box-shadow: 6px 8px 0 rgba(0, 0, 0, .35), inset 0 1px 0 rgba(255, 235, 190, .18);
+  transition: transform .08s, box-shadow .08s, filter .15s;
+}
+.wood-btn:hover { filter: brightness(1.12); }
+.wood-btn:active {
+  transform: translate(4px, 4px);
+  box-shadow: 2px 3px 0 rgba(0, 0, 0, .35), inset 0 1px 0 rgba(255, 235, 190, .18);
+}
+.wood-btn.big { min-width: clamp(210px, 30vw, 330px); }
+
+/* ─────────────────────────────────────────────────────────────────────
+   SETTINGS (Unity tutorial step 4.3–4.10)
+   ───────────────────────────────────────────────────────────────────── */
+.back-btn {
+  position: absolute; top: 18px; left: 18px; z-index: 5;
+  background: rgba(0, 0, 0, .25); border: 1px solid rgba(212, 168, 67, .4);
+  border-radius: 8px; padding: 8px 16px;
+  color: var(--cream); font-size: 1.05rem; cursor: pointer;
+  transition: background .15s;
+}
+.back-btn:hover { background: rgba(0, 0, 0, .5); }
+
+.settings-panel {
+  position: absolute; left: 50%; top: 50%;
+  transform: translate(-50%, -50%); width: min(560px, 92vw);
+  background: rgba(42, 26, 14, .96);
+  border: 2px solid #8B5E3C; border-radius: 14px;
+  padding: clamp(16px, 3vw, 34px);
+  display: flex; flex-direction: column; gap: clamp(12px, 2.2vh, 22px);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 235, 190, .1);
+  z-index: 3;
+}
+.settings-panel h2 {
+  color: #E8C98A; margin: 0 0 6px; text-align: center; letter-spacing: .14em;
+  font-size: clamp(1.2rem, 2.6vw, 1.7rem);
+}
+.settings-row {
+  display: grid; grid-template-columns: 1fr 1fr;
+  align-items: center; gap: 12px; color: #E8C98A;
+  font-size: clamp(.85rem, 1.6vw, 1rem);
+}
+input[type=range] { accent-color: #D4A843; width: 100%; cursor: pointer; }
+select {
+  background: #2A1A0E; color: var(--cream); border: 1px solid #8B5E3C;
+  border-radius: 6px; padding: 8px 10px; font: inherit; cursor: pointer;
+}
+.lang-toggle { display: flex; gap: 10px; justify-content: flex-end; }
+.lang-btn {
+  background: #2A1A0E; color: var(--cream); border: 1px solid #8B5E3C;
+  border-radius: 6px; padding: 8px 14px; cursor: pointer;
+  transition: background .15s, color .15s;
+}
+.lang-btn.active { background: #D4A843; color: #1A0A00; border-color: #D4A843; font-weight: 600; }
+#btn-reset { align-self: center; padding: 10px 28px; font-size: clamp(.8rem, 1.6vw, 1rem); }
+
+/* ─────────────────────────────────────────────────────────────────────
+   GAMEPLAY — the browser's Canvas Scaler
+   ───────────────────────────────────────────────────────────────────── */
+#scene-gameplay.active {
+  background: radial-gradient(circle at 50% 30%, #173a2d 0%, #0a1913 70%, #060f0b 100%);
+}
+
+.table {
+  position: relative;
+  width: min(96vw, calc(94vh * 1.6));
+  aspect-ratio: 16 / 10;
+  border-radius: clamp(16px, 2.4vw, 30px);
+  background:
+    radial-gradient(ellipse at 50% 36%, var(--felt-light) 0%, var(--felt) 44%, #123a2c 100%);
+  border: 2px solid rgba(212, 168, 67, .28);
+  box-shadow:
+    inset 0 0 80px rgba(0, 0, 0, .5),
+    inset 0 0 0 6px rgba(0, 0, 0, .16),
+    0 30px 80px rgba(0, 0, 0, .62);
+  overflow: hidden;
+}
+.table::after {
+  content: ""; position: absolute; left: 50%; top: 50%;
+  width: 42%; aspect-ratio: 1; transform: translate(-50%, -50%);
+  border-radius: 50%;
+  border: 1px dashed rgba(212, 168, 67, .13);
+  pointer-events: none;
+}
+.connector { position: absolute; pointer-events: none; opacity: .35; }
+.conn-h {
+  left: 4%; right: 4%; top: 50%; height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(212, 168, 67, .16), transparent);
+}
+.conn-v {
+  top: 4%; bottom: 4%; left: 50%; width: 1px;
+  background: linear-gradient(180deg, transparent, rgba(212, 168, 67, .16), transparent);
+}
+
+/* cards — face design ported from card-designs.html:
+   red suits on ivory, black suits on dark slate, SVG pips and crests */
+.card {
+  position: relative;
+  container-type: inline-size;
+  border-radius: 7px;
+  background: linear-gradient(160deg, #fffdf5, #efe4c9);
+  border: 1px solid rgba(0, 0, 0, .32);
+  box-shadow: 2px 3px 8px var(--shadow);
+  overflow: hidden;
+}
+.card-back {
+  background:
+    repeating-linear-gradient(45deg, #7a1f2b 0 6px, #5e1620 6px 12px);
+  border: 2px solid #f0e0b8;
+  box-shadow:
+    inset 0 0 0 3px #7a1f2b,
+    inset 0 0 0 4px rgba(240, 224, 184, .5),
+    2px 3px 8px var(--shadow);
+}
+.card-front {
+  background: linear-gradient(160deg, #fbf6ea, #f5eee0);
+  border: 1.5px solid #d9cdb4;
+  color: #c5302b;
+}
+.card-front.black {
+  background: linear-gradient(160deg, #2a3441, #1e2733);
+  border-color: #0c1118;
+  color: #ece4d2;
+}
+.card-front::after {
+  content: ""; position: absolute; inset: 7%;
+  border: 1px solid currentColor; border-radius: 6%;
+  opacity: .22; pointer-events: none;
+}
+.card-front svg { pointer-events: none; }
+.cf-index {
+  position: absolute; left: 8%; top: 6%; z-index: 1;
+  display: flex; flex-direction: column; align-items: center;
+  line-height: 1; font-family: Georgia, "Fraunces", serif;
+  font-weight: 700; font-size: 21cqw;
+}
+.cf-index svg { width: 13cqw; height: 13cqw; margin-top: 1cqw; }
+.cf-index.br {
+  left: auto; top: auto; right: 8%; bottom: 6%;
+  transform: rotate(180deg);
+}
+.cf-art {
+  position: absolute; inset: 19% 17%;
+  display: flex; align-items: center; justify-content: center;
+}
+.cf-art > svg { width: 100%; height: 100%; overflow: visible; }
+
+/* zones */
+.zone { position: absolute; display: flex; align-items: center; gap: 7px; z-index: 4; }
+.hand-north { top: 4.5%; left: 50%; transform: translateX(-50%); flex-direction: column; }
+.hand-south { bottom: 2%; left: 50%; transform: translateX(-50%); flex-direction: column; width: min(72%, 800px); }
+.hand-west { left: 2.6%; top: 50%; transform: translateY(-50%); flex-direction: row; }
+.hand-east { right: 2.6%; top: 50%; transform: translateY(-50%); flex-direction: row-reverse; }
+
+.zone-label {
+  color: rgba(245, 222, 179, .66);
+  font-size: clamp(.58rem, 1.15vw, .78rem);
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  transition: color .2s, text-shadow .2s;
+}
+.hand-west .zone-label, .hand-east .zone-label { writing-mode: vertical-rl; }
+.zone-label.active {
+  color: #7EE8FA;
+  text-shadow: 0 0 10px rgba(126, 232, 250, .7);
+}
+.player-you { color: #7EE8FA; }
+
+/* AI hand previews */
+.hand-preview { display: flex; gap: 3px; overflow: hidden; justify-content: center; }
+.mini-card {
+  flex: none;
+  width: clamp(10px, 1.05vw, 16px);
+  height: clamp(15px, 1.6vw, 23px);
+  border-radius: 3px;
+  background: repeating-linear-gradient(45deg, #7a1f2b 0 3px, #5e1620 3px 6px);
+  border: 1px solid #e8d7a8;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .5);
+}
+.hand-preview.vertical { flex-direction: column; gap: 1px; }
+.hand-preview.vertical .mini-card {
+  width: clamp(20px, 2.1vw, 30px);
+  height: clamp(4px, .55vw, 7px);
+  background: repeating-linear-gradient(90deg, #7a1f2b 0 4px, #5e1620 4px 8px);
+}
+
+/* trick area — rotations from hand_layout_guide.html */
+.trick-area {
+  position: absolute; left: 50%; top: 50%;
+  width: 300px; height: 210px; transform: translate(-50%, -50%);
+  z-index: 3;
+}
+.trick-card {
+  position: absolute;
+  width: var(--card-w); height: var(--card-h);
+}
+.tc-north { left: 50%; top: 0; transform: translateX(-50%) rotate(180deg); }
+.tc-south { left: 50%; bottom: 0; transform: translateX(-50%); }
+.tc-west  { left: 0; top: 50%; transform: translateY(-50%) rotate(90deg); }
+.tc-east  { right: 0; top: 50%; transform: translateY(-50%) rotate(-90deg); }
+
+.trick-tag {
+  position: absolute; top: 50%; left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: .55rem; color: rgba(245, 222, 179, .22);
+  letter-spacing: .14em; pointer-events: none; white-space: nowrap;
+}
+.trick-card.card-front { animation: pop .22s ease both; }
+.trick-card.won {
+  box-shadow: 0 0 0 3px #D4A843, 0 0 22px rgba(212, 168, 67, .85), 2px 3px 12px var(--shadow) !important;
+}
+@keyframes pop {
+  from { opacity: 0; filter: blur(2px); }
+  to   { opacity: 1; filter: blur(0); }
+}
+
+/* your hand fan — port of HandLayout */
+.hand-fan { position: relative; width: 100%; height: calc(var(--hand-card-h) + 46px); }
+.hand-fan .card {
+  position: absolute; bottom: 0; left: 50%;
+  width: var(--hand-card-w); height: var(--hand-card-h);
+  transform: translateX(-50%) rotate(var(--rot, 0deg))
+             translateY(calc(var(--lift, 0px) + var(--hover, 0px)));
+  transition: transform .15s ease, box-shadow .15s ease, opacity .2s ease;
+  /* the left-edge shadow makes the -0.27 overlap read as a stacked fan */
+  box-shadow: -3px 0 6px rgba(0, 0, 0, .22), 2px 3px 8px var(--shadow);
+  will-change: transform;
+}
+.hand-fan .card .rank { font-size: calc(var(--hand-card-w) * .27); }
+.hand-fan .card .suit { font-size: calc(var(--hand-card-w) * .3); }
+.hand-fan .card.playable { cursor: pointer; }
+.hand-fan .card.playable:hover {
+  --hover: -24px;
+  z-index: 99 !important;
+  box-shadow: 0 0 0 2px #D4A843, 0 12px 22px rgba(0, 0, 0, .55);
+}
+.hand-fan.decision .card:not(.playable) { opacity: .45; filter: saturate(.7); }
+
+/* turn / team markers */
+#turn-banner {
+  position: absolute; left: 50%;
+  bottom: calc(4% + var(--hand-card-h) + 74px);
+  transform: translateX(-50%) translateY(6px);
+  color: #7EE8FA;
+  background: rgba(4, 22, 18, .55);
+  border: 1px solid rgba(126, 232, 250, .45);
+  padding: 4px 16px; border-radius: 999px;
+  font-size: clamp(.66rem, 1.35vw, .9rem);
+  letter-spacing: .18em; text-transform: uppercase;
+  white-space: nowrap; opacity: 0; pointer-events: none;
+  transition: opacity .2s, transform .2s;
+  box-shadow: 0 0 18px rgba(126, 232, 250, .18);
+  z-index: 6;
+}
+#turn-banner.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+.chip {
+  position: absolute; z-index: 7;
+  color: var(--cream); font-size: clamp(.6rem, 1.05vw, .74rem);
+  background: rgba(0, 0, 0, .38);
+  border: 1px solid rgba(212, 168, 67, .18);
+  padding: 3px 10px; border-radius: 12px;
+  letter-spacing: .04em; white-space: nowrap;
+}
+.chip-north { top: 4%; left: 3%; }
+.chip-south { bottom: 4%; right: 3%; }
+.chip-west  { top: 15%; right: 3%; }
+.chip-east  { bottom: 4%; left: 3%; }
+#score-0 { color: #7EE8FA; border-color: rgba(126, 232, 250, .35); }
+
+.leave-btn {
+  position: absolute; top: 10%; left: 3%; z-index: 20;
+  background: rgba(0, 0, 0, .34);
+  color: var(--cream);
+  border: 1px solid rgba(212, 168, 67, .45);
+  border-radius: 8px; padding: 6px 14px;
+  font-size: clamp(.62rem, 1.05vw, .82rem);
+  letter-spacing: .06em; cursor: pointer;
+  transition: background .15s, border-color .15s;
+}
+.leave-btn:hover { background: rgba(0, 0, 0, .58); border-color: var(--gold); }
+
+/* 10 Mahra scoreboard (top-left, under the Leave button) */
+#scoreboard {
+  position: absolute; top: 16%; left: 3%; z-index: 7;
+  background: rgba(0, 0, 0, .4); border: 1px solid rgba(212, 168, 67, .4);
+  border-radius: 10px; padding: 10px 14px; color: var(--cream); min-width: 190px;
+  text-align: center;
+}
+.sb-title {
+  font-size: .7rem; letter-spacing: .12em; color: #E8C98A; margin-bottom: 4px;
+}
+.sb-tens {
+  font-size: 1.3rem; color: var(--cream); text-align: center;
+  font-variant-numeric: tabular-nums; letter-spacing: .1em;
+}
+#sb-teams { font-size: .68rem; color: #C4A882; text-align: center; margin-top: 4px; }
+
+/* Trump badge — top-right, clearly visible */
+#trump-badge {
+  position: absolute; top: 4%; right: 3%; z-index: 8;
+  display: flex; align-items: center; gap: 12px;
+  color: #E8C98A; font-size: clamp(1rem, 1.9vw, 1.35rem);
+  font-weight: 700; letter-spacing: .14em; line-height: 1;
+  background: rgba(0, 0, 0, .62);
+  border: 1px solid rgba(212, 168, 67, .55);
+  padding: 10px 20px; border-radius: 14px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .4);
+  text-shadow: 0 1px 3px rgba(0, 0, 0, .6);
+}
+#trump-badge #trump-suit { font-size: 1.7em; letter-spacing: 0; }
+#trump-badge .red { color: #E74C3C; }
+#trump-badge .black { color: #ECF0F1; }
+
+/* Trump picker */
+.trump-buttons { display: flex; gap: 16px; justify-content: center; margin-top: 16px; }
+.trump-btn {
+  width: 64px; height: 64px; border-radius: 12px; cursor: pointer;
+  font-size: 2rem; font-family: inherit;
+  background: linear-gradient(145deg, #FDF6E3, #E8D9B0);
+  border: 2px solid #8B5E3C; box-shadow: 4px 5px 0 rgba(0, 0, 0, .35);
+}
+.trump-btn.red { color: #C0392B; }
+.trump-btn.black { color: #1A1A1A; }
+.trump-btn:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 rgba(0, 0, 0, .35); }
+
+/* ─────────────────────────────────────────────────────────────────────
+   Modals, toast, status, rotate hint
+   ───────────────────────────────────────────────────────────────────── */
+.modal {
+  position: fixed; inset: 0; z-index: 80; display: none;
+  align-items: center; justify-content: center;
+  background: rgba(0, 0, 0, .58);
+  backdrop-filter: blur(2px);
+}
+.modal.open { display: flex; animation: modalFade .18s ease; }
+@keyframes modalFade { from { opacity: 0; } to { opacity: 1; } }
+
+.modal-box {
+  background: #2A1A0E;
+  border: 2px solid #8B5E3C; border-radius: 12px;
+  padding: 26px 34px; text-align: center; color: var(--cream);
+  min-width: min(360px, 80vw);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, .65), inset 0 1px 0 rgba(255, 235, 190, .1);
+}
+.modal-box h3 { color: #E8C98A; margin: 0 0 10px; letter-spacing: .1em; font-size: 1.25rem; }
+.modal-box p { color: rgba(245, 222, 179, .82); margin: 0; }
+.modal-box ul { list-style: none; padding: 0; margin: 14px 0 0; color: #E8C98A; }
+.modal-box li {
+  display: flex; justify-content: space-between; gap: 26px;
+  padding: 6px 4px; border-bottom: 1px dashed rgba(139, 94, 60, .4);
+  font-size: .95rem;
+}
+.modal-box li:last-child { border-bottom: none; }
+.modal-box li .tricks { color: var(--cream); opacity: .85; }
+.modal-actions { display: flex; gap: 14px; justify-content: center; margin-top: 20px; }
+.modal-actions .wood-btn { padding: 10px 26px; font-size: clamp(.8rem, 1.6vw, 1rem); }
+
+#toast {
+  position: fixed; bottom: 18px; left: 50%; z-index: 95;
+  transform: translateX(-50%) translateY(20px); opacity: 0;
+  background: rgba(20, 10, 4, .94);
+  color: var(--cream); border: 1px solid #8B5E3C;
+  padding: 10px 18px; border-radius: 8px;
+  transition: all .25s; pointer-events: none;
+  font-size: .9rem; box-shadow: 0 10px 30px rgba(0, 0, 0, .5);
+}
+#toast.show { opacity: 1; transform: translateX(-50%); }
+
+#status-dot {
+  position: fixed; top: 10px; right: 12px; z-index: 96;
+  width: 10px; height: 10px; border-radius: 50%;
+  background: #C0392B; box-shadow: 0 0 8px rgba(192, 57, 43, .7);
+  transition: background .2s, box-shadow .2s;
+}
+#status-dot.on { background: #2ECC71; box-shadow: 0 0 10px rgba(46, 204, 113, .8); }
+
+#rotate-hint {
+  position: fixed; inset: 0; z-index: 100; background: #111;
+  color: var(--cream); display: none;
+  align-items: center; justify-content: center;
+  flex-direction: column; gap: 12px; text-align: center; padding: 20px;
+  font-size: 1.1rem;
+}
+#rotate-hint span { opacity: .7; font-size: .9rem; }
+@media (orientation: portrait) and (max-width: 640px) {
+  #rotate-hint { display: flex; }
+}
+
+@media (max-height: 560px) {
+  .home-fan { display: none; }
+  .game-title { padding-top: 9vh; font-size: clamp(1.7rem, 5.5vw, 3.4rem); }
+  .home-menu { margin-top: 4vh; gap: 12px; }
+}
+
+/* Short landscape screens (phones): shrink the table furniture so the
+   trick area, turn banner and your hand never collide. The banner keeps the
+   tutorial's "just above the hand" position — the trick area moves up and
+   the cards shrink to make room. */
+@media (max-height: 520px) {
+  :root { --card-w: 38px; --hand-card-w: 40px; }
+  .trick-area { width: 200px; height: 115px; top: 36%; }
+  .trick-tag { display: none; }
+  .hand-south { bottom: 1%; width: 82%; }
+  .chip { font-size: .52rem; padding: 1px 6px; }
+  .chip-north { top: 2%; left: 2%; }
+  .chip-west  { top: 13%; right: 2%; }
+  #trump-badge { top: 2%; right: 2%; padding: 6px 12px; font-size: .85rem; gap: 7px; }
+  .chip-east  { bottom: 1%; left: 1%; }
+  .chip-south { bottom: 1%; right: 1%; }
+  .leave-btn { top: 7%; padding: 4px 10px; }
+  #scoreboard { top: 14%; padding: 6px 9px; min-width: 0; }
+  .sb-title { font-size: .55rem; margin-bottom: 3px; }
+  .sb-tens { font-size: .95rem; }
+  #sb-teams { font-size: .5rem; }
+  .trump-btn { width: 48px; height: 48px; font-size: 1.5rem; }
+  #turn-banner { padding: 3px 12px; }
+  .zone-label { font-size: .55rem; }
+}
+</style>
+</head>
+<body>
+
+<!-- Port of TransitionManager > FadeOverlay (black Image + Canvas Group) -->
+<div id="fade"></div>
+<div id="status-dot" title="server connection"></div>
+<div id="toast"></div>
+<div id="rotate-hint">🔄 <span>Rotate your device · उपकरण घुमाउनुहोस्</span></div>
+
+<!-- ── HOME ─────────────────────────────────────────────────────────── -->
+<section id="scene-home" class="scene">
+  <div class="home-bg">
+    <div class="border-strip top"></div>
+    <div class="border-strip bottom"></div>
+    <div class="home-content">
+      <h1 class="game-title">दस — 10 Mahra</h1>
+      <div class="tagline">Nepali Card Game · 2v2 · Three Tens Win</div>
+      <div class="home-menu">
+        <button class="wood-btn big" id="btn-play" data-i18n="play">PLAY</button>
+        <button class="wood-btn big" id="btn-settings" data-i18n="settings">SETTINGS</button>
+      </div>
+    </div>
+    <div class="home-fan" aria-hidden="true">
+      <div class="dcard back" style="transform:rotate(-28deg) translateY(-6px)"></div>
+      <div class="dcard back" style="transform:rotate(-14deg) translateY(-18px)"></div>
+      <div class="dcard front red" style="transform:rotate(0deg) translateY(-24px)">
+        <span class="suit">♥</span><span class="rank">A</span>
+      </div>
+      <div class="dcard back" style="transform:rotate(14deg) translateY(-18px)"></div>
+      <div class="dcard back" style="transform:rotate(28deg) translateY(-6px)"></div>
+    </div>
+    <p class="version">v1.0.0 &nbsp;|&nbsp; © 2026 &nbsp;|&nbsp; नेपाली तास</p>
+  </div>
+</section>
+
+<!-- ── SETTINGS ─────────────────────────────────────────────────────── -->
+<section id="scene-settings" class="scene">
+  <div class="home-bg dim"></div>
+  <button class="back-btn" id="btn-back" data-i18n="back">← Back</button>
+  <div class="settings-panel">
+    <h2 data-i18n="settings">SETTINGS</h2>
+    <div class="settings-row">
+      <label data-i18n="music">Music Volume</label>
+      <input type="range" id="music-slider" min="0" max="1" step="0.01">
+    </div>
+    <div class="settings-row">
+      <label data-i18n="sfx">Sound FX</label>
+      <input type="range" id="sfx-slider" min="0" max="1" step="0.01">
+    </div>
+    <div class="settings-row">
+      <label data-i18n="speed">Game Speed</label>
+      <select id="speed-select">
+        <option value="Slow">🐢 Slow</option>
+        <option value="Normal">🚶 Normal</option>
+        <option value="Fast">🏃 Fast</option>
+      </select>
+    </div>
+    <div class="settings-row">
+      <label data-i18n="language">Language</label>
+      <div class="lang-toggle">
+        <button class="lang-btn" id="lang-en">English</button>
+        <button class="lang-btn" id="lang-ne">नेपाली</button>
+      </div>
+    </div>
+    <button class="wood-btn" id="btn-reset" data-i18n="reset">Reset to Defaults</button>
+  </div>
+</section>
+
+<!-- ── GAMEPLAY ─────────────────────────────────────────────────────── -->
+<section id="scene-gameplay" class="scene">
+  <div class="table">
+    <div class="connector conn-h"></div>
+    <div class="connector conn-v"></div>
+
+    <div class="zone hand-north">
+      <div class="zone-label lbl-north" id="lbl-north">Player 2 (North)</div>
+      <div class="hand-preview" id="hand-n"></div>
+    </div>
+
+    <div class="zone hand-west">
+      <div class="zone-label lbl-west" id="lbl-west">Player 1 (West)</div>
+      <div class="hand-preview vertical" id="hand-w"></div>
+    </div>
+
+    <div class="zone hand-east">
+      <div class="zone-label lbl-east" id="lbl-east">Player 3 (East)</div>
+      <div class="hand-preview vertical" id="hand-e"></div>
+    </div>
+
+    <div class="trick-area">
+      <div class="trick-card tc-north card card-back" id="tc-north"></div>
+      <div class="trick-card tc-east  card card-back" id="tc-east"></div>
+      <div class="trick-card tc-west  card card-back" id="tc-west"></div>
+      <div class="trick-card tc-south card card-back" id="tc-south"></div>
+      <div class="trick-tag">TRICK AREA</div>
+    </div>
+
+    <div class="zone hand-south">
+      <div class="zone-label lbl-south player-you" id="lbl-south">You (South)</div>
+      <div class="hand-fan" id="hand-south"></div>
+    </div>
+
+    <div id="turn-banner"></div>
+    <span class="chip chip-north" id="score-2"></span>
+    <span class="chip chip-west"  id="score-1"></span>
+    <span class="chip chip-east"  id="score-3"></span>
+    <span class="chip chip-south" id="score-0"></span>
+
+    <button class="leave-btn" id="btn-leave" data-i18n="leave">Leave Game</button>
+
+    <!-- Round / team tens / dealer -->
+    <div id="scoreboard">
+      <div class="sb-title">ROUND <span id="sb-round">1</span></div>
+      <div class="sb-tens"><span id="sb-t0">0</span> TENS <span id="sb-t1">0</span></div>
+      <div id="sb-teams">Your Team vs Opponents · dealer: <span id="sb-dealer">–</span></div>
+    </div>
+    <div id="trump-badge"><span class="tb-label">TRUMP</span> <span id="trump-suit">?</span></div>
+  </div>
+
+  <!-- Trump picker (only shown when you are the picker) -->
+  <div class="modal" id="trump-modal">
+    <div class="modal-box">
+      <h3 data-i18n="pickTrump">Pick Trump</h3>
+      <p data-i18n="pickTrumpBody">Choose the trump suit from your 5 cards.</p>
+      <div class="trump-buttons">
+        <button class="trump-btn black" data-suit="S">♠</button>
+        <button class="trump-btn red"   data-suit="H">♥</button>
+        <button class="trump-btn red"   data-suit="D">♦</button>
+        <button class="trump-btn black" data-suit="C">♣</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Confirm popup (GameplayUI.cs) -->
+  <div class="modal" id="confirm-modal">
+    <div class="modal-box">
+      <h3 data-i18n="leaveTitle">Leave Game?</h3>
+      <p data-i18n="leaveBody">Are you sure you want to return to the main menu?</p>
+      <div class="modal-actions">
+        <button class="wood-btn" id="btn-leave-yes" data-i18n="yes">Yes</button>
+        <button class="wood-btn" id="btn-leave-no" data-i18n="no">No</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Round over -->
+  <div class="modal" id="roundover-modal">
+    <div class="modal-box">
+      <h3 id="roundover-title">Round Over</h3>
+      <ul id="roundover-list"></ul>
+      <div class="modal-actions">
+        <button class="wood-btn" id="btn-again" data-i18n="playAgain">Play Again</button>
+        <button class="wood-btn" id="btn-home" data-i18n="home">Home</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+// ui/game.js — Nepali Card Game front end (inlined for the single HTTP route).
+
+// ── State (the "Inspector slots") ────────────────────────────────────
+const state = {
+  connected: false,
+  scene: 'home',
+  settings: { music: 0.8, sfx: 1.0, speed: 'Normal', language: 'English' },
+  phase: 'idle',            // idle | trump | playing | roundover
+  hand: [],                 // South's cards [{id, rank, suit, red}]
+  counts: [0, 0, 0, 0],     // cards left per seat (AI hands stay hidden)
+  trick: {},                // seat -> card, this trick
+  ledSuit: null,            // suit led this trick (first card played)
+  picker: 0,                // who picks trump this round
+  dealer: 3,                // East deals in round 1
+  tens: [0, 0],             // 10s captured, per TEAM
+  teamCards: [0, 0],        // total cards won, per TEAM
+  round: 1,
+  trump: null,              // 'S' | 'H' | 'D' | 'C' once chosen
+  turn: -1,
+  trickNumber: 0,
+};
+const SEAT_NAME = ['south', 'west', 'north', 'east'];
+const TRUMP_SYMBOL = { S: '♠', H: '♥', D: '♦', C: '♣' };
+const myTeam = 0;           // South is always seat 0 → team 0
+
+const $ = (id) => document.getElementById(id);
+
+// ── Networking ───────────────────────────────────────────────────────
+const net = {
+  ws: null, retry: null,
+  connect() {
+    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    this.ws = new WebSocket(`${proto}//${location.host}/ws`);
+    this.ws.onopen = () => setStatus(true);
+    this.ws.onmessage = (e) => {
+      try { enqueue(JSON.parse(e.data)); } catch { /* ignore bad frame */ }
+    };
+    this.ws.onclose = () => {
+      setStatus(false);
+      this.retry = setTimeout(() => { this.retry = null; this.connect(); }, 2000);
+    };
+    this.ws.onerror = () => this.ws.close();
+  },
+  send(obj) {
+    if (this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify(obj));
+  },
+};
+
+function setStatus(on) {
+  state.connected = on;
+  $('status-dot').classList.toggle('on', on);
+  if (!on && state.scene === 'game') updateTurnUi();
+}
+
+// ── Event queue (coroutines/LeanTween replacement) ──────────────────
+// Server sends whole batches at once (human card + AI replies + trick
+// result); the queue applies them one by one with animation-friendly
+// delays so the game "plays out" instead of teleporting.
+const queue = [];
+let busy = false;
+
+function enqueue(msg) {
+  queue.push(msg);
+  if (!busy) pump();
+}
+function pump() {
+  const msg = queue.shift();
+  if (!msg) { busy = false; renderHand(); updateTurnUi(); return; }  // re-enable input
+  busy = true;
+  try { apply(msg); } catch (err) { console.error('event failed', msg, err); }
+  setTimeout(pump, delayFor(msg));
+}
+function speedFactor() {
+  return { Slow: 1.6, Normal: 1.0, Fast: 0.55 }[state.settings.speed] || 1.0;
+}
+function delayFor(msg) {
+  const f = speedFactor();
+  switch (msg.type) {
+    case 'card_played':    return msg.seat === 0 ? 320 : 560 * f;
+    case 'trick_complete': return 1150 * f;
+    case 'trick_clear':    return 260;
+    case 'transition':     return (msg.duration || 350) + 30;
+    case 'scene':          return 60;
+    case 'deal_part':      return 500 * f;
+    case 'trump_picked':   return 420 * f;
+    case 'round_over':     return 500 * f;
+    case 'play_start':     return 300 * f;
+    default:               return 0;
+  }
+}
+
+// ── Apply a server event ─────────────────────────────────────────────
+function apply(msg) {
+  switch (msg.type) {
+    case 'welcome':
+      state.scene = msg.scene || 'home';
+      state.settings = Object.assign({}, state.settings, msg.settings || {});
+      state.phase = 'idle';
+      showScene(state.scene);
+      applySettings();
+      break;
+    case 'scene':
+      state.scene = msg.name;
+      showScene(msg.name);
+      break;
+    case 'transition':
+      fade(msg.phase, msg.duration);
+      break;
+    case 'settings':
+      state.settings = Object.assign({}, state.settings, msg.settings || {});
+      applySettings();
+      break;
+    case 'deal_part':
+      state.hand = msg.you || [];
+      state.counts = msg.counts || [0, 0, 0, 0];
+      state.picker = msg.picker;
+      state.dealer = msg.dealer;
+      state.round = msg.round || 1;
+      state.tens = msg.tens || [0, 0];
+      state.teamCards = [0, 0];
+      state.trick = {};
+      state.ledSuit = null;
+      state.trickNumber = 0;
+      state.turn = -1;
+      $('roundover-modal').classList.remove('open');
+      $('trump-modal').classList.remove('open');
+      if (msg.phase === 'trump_pick') {
+        state.phase = 'trump';
+        state.trump = null;
+        if (msg.picker === 0) $('trump-modal').classList.add('open');
+      } else {
+        state.phase = 'playing';
+      }
+      renderAll();
+      renderScoreboard();
+      renderTrumpBadge();
+      break;
+    case 'trump_picked':
+      state.trump = msg.suit;
+      $('trump-modal').classList.remove('open');
+      renderTrumpBadge();
+      toast(`${t('trumpIs')} ${msg.symbol}`);
+      break;
+    case 'play_start':
+      state.phase = 'playing';
+      state.turn = msg.turn;
+      state.trump = msg.trump || null;
+      renderTrumpBadge();
+      break;
+    case 'card_played':
+      state.counts[msg.seat] = Math.max(0, (state.counts[msg.seat] || 0) - 1);
+      if (msg.seat === 0)
+        state.hand = state.hand.filter((c) => c.id !== msg.card.id);
+      if (Object.keys(state.trick).length === 0) state.ledSuit = msg.card.suit;
+      state.trick[msg.seat] = msg.card;
+      if (typeof msg.turn === 'number') state.turn = msg.turn;
+      placeTrickCard(msg.seat, msg.card);
+      renderCounts(); renderHand(); cardSound();
+      break;
+    case 'trick_complete':
+      state.tens = msg.tens;
+      state.teamCards = msg.teamCards;
+      state.trickNumber = msg.trickNumber;
+      state.turn = msg.turn;
+      flashWinner(msg.winner);
+      renderScoreboard();
+      break;
+    case 'trick_clear':
+      state.trick = {}; state.ledSuit = null;
+      clearTrick();
+      break;
+    case 'round_over':
+      state.phase = 'roundover';
+      state.turn = -1;
+      state.tens = msg.tens;
+      state.teamCards = msg.teamCards;
+      renderScoreboard();
+      showRoundOver(msg);
+      break;
+    case 'error':
+      toast(msg.message);
+      break;
+  }
+  updateTurnUi();
+}
+
+// ── Scene switching + fade (SceneTransitionManager visual half) ─────
+function showScene(name) {
+  document.querySelectorAll('.scene').forEach((s) => s.classList.remove('active'));
+  const el = $('scene-' + name);
+  if (el) el.classList.add('active');
+}
+function fade(phase, duration) {
+  const el = $('fade');
+  const ms = duration || 350;
+  el.style.transition = `opacity ${ms}ms ease`;
+  el.style.opacity = phase === 'out' ? 1 : 0;
+  el.style.pointerEvents = phase === 'out' ? 'auto' : 'none';
+}
+
+// ── HandLayout — port of the Unity component of the same name ───────
+// overlap is a fraction of card width (−40px at 150px reference ≈ −0.27).
+const HandLayout = {
+  south: { orientation: 'horizontal', arcDegrees: 8, overlap: -0.27, invertArc: false },
+  north: { orientation: 'horizontal', arcDegrees: 5, overlap: -0.27, invertArc: true },
+  east:  { orientation: 'vertical',   arcDegrees: 0, overlap: -0.27, invertArc: false },
+  west:  { orientation: 'vertical',   arcDegrees: 0, overlap: -0.27, invertArc: true },
+};
+
+function cardWidth() {
+  // measure the responsive card size the CSS picked (the "Canvas Scaler")
+  const root = $('hand-south');
+  const probe = document.createElement('div');
+  probe.className = 'card';
+  probe.style.position = 'absolute';
+  probe.style.visibility = 'hidden';
+  probe.style.pointerEvents = 'none';
+  root.appendChild(probe);
+  const w = probe.getBoundingClientRect().width;
+  probe.remove();
+  return w || 64;
+}
+
+// ── Card-face art (ported from card-designs.html) ───────────────────
+// The server sends {id, rank, suit(glyph), red}; everything visual is drawn
+// here as SVG so cards scale from the 40px trick cards to the 84px hand fan.
+const SUIT_PATH = {
+  H: '<path d="M50 90C8 58 4 32 24 20c12-7 22-1 26 10 4-11 14-17 26-10 20 12 16 38-26 70z"/>',
+  D: '<path d="M50 6 88 50 50 94 12 50z"/>',
+  S: '<path d="M50 6C50 6 92 40 88 62c-3 16-24 18-34 6 1 12 5 18 14 24H32c9-6 13-12 14-24-10 12-31 10-34-6C8 40 50 6 50 6z"/>',
+  C: '<circle cx="50" cy="30" r="19"/><circle cx="29" cy="62" r="19"/><circle cx="71" cy="62" r="19"/><path d="M50 52l10 40H40z"/>',
+};
+const GLYPH_KEY = { '♠': 'S', '♥': 'H', '♦': 'D', '♣': 'C' };
+const CREST = {
+  K: '<path d="M18 62 12 26l22 18 16-26 16 26 22-18-6 36z" fill="currentColor"/><rect x="18" y="66" width="64" height="8" rx="2" fill="currentColor"/>',
+  Q: '<path d="M18 62 14 36q18 12 36-14 18 26 36 14l-4 26z" fill="currentColor"/><circle cx="14" cy="32" r="5" fill="currentColor"/><circle cx="50" cy="18" r="6" fill="currentColor"/><circle cx="86" cy="32" r="5" fill="currentColor"/><rect x="18" y="66" width="64" height="8" rx="2" fill="currentColor"/>',
+  J: '<path d="M24 16h52v36q0 18-26 30-26-12-26-30z" fill="currentColor"/><path d="M50 26v40M34 40h32" stroke="var(--cardbg)" stroke-width="5" fill="none"/>',
+};
+// pip positions as [x%, y%] inside the pip field
+const PIPS = {
+  2:  [[.5,.22],[.5,.78]],
+  3:  [[.5,.22],[.5,.5],[.5,.78]],
+  4:  [[0,0],[1,0],[0,1],[1,1]],
+  5:  [[0,0],[1,0],[.5,.5],[0,1],[1,1]],
+  6:  [[0,0],[1,0],[0,.5],[1,.5],[0,1],[1,1]],
+  7:  [[0,0],[1,0],[.5,.25],[0,.5],[1,.5],[0,1],[1,1]],
+  8:  [[0,0],[1,0],[.5,.25],[0,.5],[1,.5],[.5,.75],[0,1],[1,1]],
+  9:  [[0,0],[1,0],[0,.33],[1,.33],[.5,.5],[0,.67],[1,.67],[0,1],[1,1]],
+  10: [[0,0],[1,0],[.5,.17],[0,.33],[1,.33],[0,.67],[1,.67],[.5,.83],[0,1],[1,1]],
+};
+const suitSvg = (k) => `<svg viewBox="0 0 100 100" fill="currentColor">${SUIT_PATH[k]}</svg>`;
+
+function pipSvg(k, x, y, big) {
+  const px = 12 + x * 76, py = 8 + y * 84, size = big ? 34 : 26;
+  const flip = y > .5 ? ` transform="rotate(180 ${px} ${py})"` : '';
+  return `<svg class="cf-pip" x="${px - size / 2}" y="${py - size / 2}"` +
+         ` width="${size}" height="${size}" viewBox="0 0 100 100"` +
+         ` fill="currentColor"${flip}>${SUIT_PATH[k]}</svg>`;
+}
+
+function cardArt(label, n, k) {
+  if (label === 'A') return `<svg viewBox="0 0 100 100" fill="currentColor">${SUIT_PATH[k]}</svg>`;
+  if ('JQK'.includes(label)) {
+    const bg = (k === 'H' || k === 'D') ? '#f5eee0' : '#1e2733';
+    const crest = CREST[label].replace(/var\(--cardbg\)/g, bg);
+    return `<svg viewBox="0 0 100 160" preserveAspectRatio="xMidYMid meet">` +
+           `<rect x="3" y="3" width="94" height="154" rx="10" fill="none" stroke="currentColor" stroke-width="2" opacity=".5"/>` +
+           `<g transform="translate(0,6)">${crest}</g>` +
+           `<line x1="14" y1="80" x2="86" y2="80" stroke="currentColor" stroke-width="2" opacity=".5"/>` +
+           `<g transform="translate(26,92) scale(.48)" fill="currentColor">${SUIT_PATH[k]}</g></svg>`;
+  }
+  const layout = PIPS[n] || PIPS[10];
+  const middle = Math.floor(layout.length / 2);
+  return `<svg viewBox="0 0 100 100" fill="currentColor">` +
+         layout.map(([x, y], i) => pipSvg(k, x, y, layout.length % 2 === 1 && i === middle)).join('') +
+         `</svg>`;
+}
+
+function cardFaceMarkup(card) {
+  const k = GLYPH_KEY[card.suit] || 'S';
+  const n = parseInt(String(card.id).slice(1), 10) || 11;
+  const label = card.rank || String(n);
+  const corner = (br) => `<div class="cf-index${br ? ' br' : ''}">${label}${suitSvg(k)}</div>`;
+  return corner(false) + `<div class="cf-art">${cardArt(label, n, k)}</div>` + corner(true);
+}
+
+function cardElement(card) {
+  const el = document.createElement('div');
+  el.className = 'card card-front ' + (card.red ? 'red' : 'black');
+  el.dataset.id = card.id;
+  el.innerHTML = cardFaceMarkup(card);
+  return el;
+}
+
+function renderHand() {
+  const root = $('hand-south');
+  root.innerHTML = '';
+  const playable = playableCards();
+  const n = state.hand.length;
+  const cfg = HandLayout.south;
+  const cw = cardWidth();
+  const spacing = cw * (1 + cfg.overlap);          // negative overlap = overlap
+  const total = n ? spacing * (n - 1) + cw : 0;
+
+  state.hand.forEach((card, i) => {
+    const el = cardElement(card);
+    const t = n > 1 ? (2 * i) / (n - 1) - 1 : 0;   // −1 … 1 across the fan
+    const sign = cfg.invertArc ? -1 : 1;
+    const angle = sign * t * cfg.arcDegrees;       // edges rotate along the arc
+    const curve = 26 * sign;                       // px; center of the fan lifts
+    const lift = curve * (t * t - 1);              // 0 at edges, max in middle
+    el.style.left = `calc(50% + ${(-total / 2 + i * spacing).toFixed(2)}px)`;
+    el.style.setProperty('--rot', angle.toFixed(2) + 'deg');
+    el.style.setProperty('--lift', lift.toFixed(2) + 'px');
+    el.style.zIndex = 10 + i;
+    el.classList.toggle('playable', playable.has(card.id));
+    el.addEventListener('click', () => onCardClick(card));
+    root.appendChild(el);
+  });
+  root.classList.toggle('decision', playable.size > 0);
+}
+
+function renderCounts() {
+  const seats = { 2: 'hand-n', 1: 'hand-w', 3: 'hand-e' };
+  for (const [seat, id] of Object.entries(seats)) {
+    const el = $(id);
+    el.innerHTML = '';
+    for (let i = 0; i < (state.counts[seat] || 0); i++) {
+      const m = document.createElement('div');
+      m.className = 'mini-card';
+      el.appendChild(m);
+    }
+  }
+}
+
+// ── Trick area (RevealTrickCard / ResetTrickCards equivalents) ──────
+const TRICK_SLOT = { 0: 'tc-south', 1: 'tc-west', 2: 'tc-north', 3: 'tc-east' };
+
+function placeTrickCard(seat, card) {
+  const id = TRICK_SLOT[seat];
+  const slot = $(id);
+  slot.className = `trick-card ${id} card card-front ${card.red ? 'red' : 'black'}`;
+  slot.innerHTML = cardFaceMarkup(card);
+}
+function clearTrick() {
+  for (const id of Object.values(TRICK_SLOT)) {
+    const slot = $(id);
+    slot.className = `trick-card ${id} card card-back`;
+    slot.innerHTML = '';
+  }
+}
+function flashWinner(seat) {
+  const slot = $(TRICK_SLOT[seat]);
+  if (slot) slot.classList.add('won');
+}
+
+// ── Scores / turn ────────────────────────────────────────────────────
+const DIRECTION = ['South', 'West', 'North', 'East'];
+
+function updateScores() {
+  for (let s = 0; s < 4; s++) {
+    const lbl = $(`lbl-${SEAT_NAME[s]}`);
+    if (lbl) lbl.textContent = `${seatLabel(s)} (${DIRECTION[s]})`;
+    // Chips identify each seat's team (0 = you + North, 1 = West + East).
+    const el = $('score-' + s);
+    if (el) el.textContent = `${seatLabel(s)} · T${s % 2}`;
+  }
+}
+function seatLabel(seat) {
+  return [t('you'), t('p1'), t('p2'), t('p3')][seat];
+}
+
+// ── Trump picker / badge / scoreboard ───────────────────────────────
+document.querySelectorAll('.trump-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    if (state.phase !== 'trump' || state.picker !== 0) return;
+    clickSound();
+    net.send({ type: 'pick_trump', suit: btn.dataset.suit });
+  });
+});
+
+function renderTrumpBadge() {
+  const el = $('trump-suit');
+  if (!state.trump) { el.textContent = '?'; el.className = ''; return; }
+  el.textContent = TRUMP_SYMBOL[state.trump] || '?';
+  el.className = (state.trump === 'H' || state.trump === 'D') ? 'red' : 'black';
+}
+
+function renderScoreboard() {
+  $('sb-round').textContent = state.round;
+  $('sb-t0').textContent = state.tens[0] ?? 0;
+  $('sb-t1').textContent = state.tens[1] ?? 0;
+  $('sb-dealer').textContent = seatLabel(state.dealer);
+}
+function updateTurnUi() {
+  const mine = state.phase === 'playing' && state.turn === 0 && !busy && state.connected;
+  const banner = $('turn-banner');
+  banner.textContent = mine ? t('yourTurn') : '';
+  banner.classList.toggle('show', mine);
+  for (let s = 0; s < 4; s++) {
+    $(`lbl-${SEAT_NAME[s]}`)?.classList.toggle('active', state.turn === s && state.phase === 'playing');
+  }
+}
+function renderAll() { renderHand(); renderCounts(); clearTrick(); updateScores(); updateTurnUi(); }
+
+// ── Playing a card ───────────────────────────────────────────────────
+function playableCards() {
+  if (state.phase !== 'playing' || state.turn !== 0 || busy || !state.connected)
+    return new Set();
+  const led = state.ledSuit;
+  if (!led) return new Set(state.hand.map((c) => c.id));      // lead: anything
+  const followers = state.hand.filter((c) => c.suit === led);
+  if (followers.length) return new Set(followers.map((c) => c.id)); // must follow
+  return new Set(state.hand.map((c) => c.id));                // void: anything (trump optional)
+}
+
+function onCardClick(card) {
+  if (state.phase !== 'playing' || state.turn !== 0 || busy) { toast(t('notTurn')); return; }
+  if (!state.connected) return;
+  if (!playableCards().has(card.id)) {
+    toast(t('mustFollow', state.ledSuit));
+    return;
+  }
+  clickSound();
+  net.send({ type: 'play_card', card: card.id });
+}
+
+// ── Round over (team win / tie) ──────────────────────────────────────
+function showRoundOver(msg) {
+  const list = $('roundover-list');
+  list.innerHTML = '';
+  const title = $('roundover-title');
+  if (msg.tie) {
+    title.textContent = t('tie');
+    list.innerHTML = `<li>${t('sameDealer')}</li>`;
+  } else {
+    const mine = msg.winnerTeam === myTeam;
+    title.textContent = mine ? t('yourTeamWins') : t('opponentsWin');
+    title.style.color = mine ? '#7EE8FA' : '#E8C98A';
+    const li = document.createElement('li');
+    li.textContent = t('tensResult', msg.tens[0], msg.tens[1]);
+    list.appendChild(li);
+    if (msg.reason === 'four_tens') {
+      const sweep = document.createElement('li');
+      sweep.textContent = t('sweep');
+      list.appendChild(sweep);
+    }
+  }
+  $('btn-again').textContent = t('nextRound');
+  $('roundover-modal').classList.add('open');
+}
+
+// ── Settings (SettingsUI.cs port) ────────────────────────────────────
+const pending = {};
+let sendTimer = null;
+function sendSetting(key, value) {
+  state.settings[key] = value;
+  pending[key] = value;
+  clearTimeout(sendTimer);
+  sendTimer = setTimeout(() => {       // debounce slider spam
+    for (const [k, v] of Object.entries(pending)) {
+      // numbers must be numbers, strings must be strings — the server checks
+      net.send({ type: 'set_setting', key: k, value: v });
+      delete pending[k];
+    }
+  }, 150);
+}
+
+function applySettings() {
+  const s = state.settings;
+  $('music-slider').value = s.music;
+  $('sfx-slider').value = s.sfx;
+  $('speed-select').value = s.speed;
+  $('lang-en').classList.toggle('active', s.language === 'English');
+  $('lang-ne').classList.toggle('active', s.language === 'Nepali');
+  applyVolumes();
+  applyLang();
+  updateScores();
+  updateTurnUi();
+  renderHand();
+}
+
+function applyVolumes() {
+  // The music slider already reaches every browser in `settings`; a looping
+  // <audio> element can read state.settings.music here (Next Step #5).
+}
+
+$('music-slider').addEventListener('input', (e) => {
+  state.settings.music = +e.target.value; applyVolumes();
+  sendSetting('music', +e.target.value);
+});
+$('sfx-slider').addEventListener('input', (e) => {
+  state.settings.sfx = +e.target.value;
+  sendSetting('sfx', +e.target.value);
+});
+$('speed-select').addEventListener('change', (e) => sendSetting('speed', e.target.value));
+$('lang-en').addEventListener('click', () => sendSetting('language', 'English'));
+$('lang-ne').addEventListener('click', () => sendSetting('language', 'Nepali'));
+$('btn-reset').addEventListener('click', () => net.send({ type: 'reset_settings' }));
+
+// ── Sounds (AudioManager playback half) ──────────────────────────────
+let audioCtx = null;
+function ensureAudio() {
+  if (!audioCtx)
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+}
+document.addEventListener('pointerdown', ensureAudio, { once: false });
+
+function blip(freq, dur, vol) {
+  if (!audioCtx || state.settings.sfx <= 0.01) return;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = 'triangle';
+  osc.frequency.value = freq;
+  gain.gain.setValueAtTime(vol * state.settings.sfx, audioCtx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + dur);
+  osc.connect(gain).connect(audioCtx.destination);
+  osc.start();
+  osc.stop(audioCtx.currentTime + dur);
+}
+function cardSound() { blip(300 + Math.random() * 80, 0.12, 0.22); }
+function clickSound() { blip(520, 0.06, 0.14); }
+
+// ── i18n ─────────────────────────────────────────────────────────────
+const I18N = {
+  English: {
+    play: 'PLAY', settings: 'SETTINGS', back: '← Back', leave: 'Leave Game',
+    leaveTitle: 'Leave Game?',
+    leaveBody: 'Are you sure you want to return to the main menu?',
+    yes: 'Yes', no: 'No', reset: 'Reset to Defaults',
+    music: 'Music Volume', sfx: 'Sound FX', speed: 'Game Speed', language: 'Language',
+    yourTurn: 'YOUR TURN', roundOver: 'Round Over', playAgain: 'Play Again', home: 'Home',
+    you: 'You', p1: 'Player 1', p2: 'Player 2', p3: 'Player 3',
+    notTurn: 'Not your turn',
+    mustFollow: (suit) => `You must follow suit ${suit}`,
+    pickTrump: 'Pick Trump', pickTrumpBody: 'Choose the trump suit from your 5 cards.',
+    trumpIs: 'Trump is', tie: 'Tie', sameDealer: 'Same dealer deals again',
+    yourTeamWins: 'Your team wins!', opponentsWin: 'Opponents win',
+    tensResult: (a, b) => `Tens — Your team ${a} : ${b} Opponents`,
+    sweep: 'All four 10s — sweep!', nextRound: 'Next Round',
+  },
+  Nepali: {
+    play: 'खेल सुरु', settings: 'सेटिङ', back: '← फर्कनुहोस्', leave: 'खेल छोड्नुहोस्',
+    leaveTitle: 'खेल छोड्नुहोस्?',
+    leaveBody: 'के तपाईं मुख्य मेनुमा फर्कन चाहनुहुन्छ?',
+    yes: 'हो', no: 'होइन', reset: 'पूर्वनिर्धारितमा फर्काउनुहोस्',
+    music: 'सङ्गीत भोल्युम', sfx: 'ध्वनि प्रभाव', speed: 'खेल गति', language: 'भाषा',
+    yourTurn: 'तपाईंको पालो', roundOver: 'चरण समाप्त', playAgain: 'फेरि खेल्नुहोस्', home: 'गृह',
+    you: 'तपाईं', p1: 'खेलाडी १', p2: 'खेलाडी २', p3: 'खेलाडी ३',
+    notTurn: 'तपाईंको पालो होइन',
+    mustFollow: (suit) => `तपाईंले ${suit} फलो गर्नुपर्छ`,
+    pickTrump: 'ट्रम्प छान्नुहोस्', pickTrumpBody: 'ट्रम्प रंग छान्नुहोस्।',
+    trumpIs: 'ट्रम्प', tie: 'बराबरी', sameDealer: 'उही डिलरले फेरि बाँड्छ',
+    yourTeamWins: 'तपाईंको टोली विजयी!', opponentsWin: 'प्रतिद्वन्द्वी विजयी',
+    tensResult: (a, b) => `दस — तपाईं ${a} : ${b} प्रतिद्वन्द्वी`,
+    sweep: 'चारै दस — स्वीप!', nextRound: 'अर्को राउन्ड',
+  },
+};
+function t(key, ...args) {
+  const d = I18N[state.settings.language] || I18N.English;
+  const v = (key in d) ? d[key] : I18N.English[key];
+  return typeof v === 'function' ? v(...args) : v;
+}
+function applyLang() {
+  document.querySelectorAll('[data-i18n]').forEach((el) => {
+    el.textContent = t(el.dataset.i18n);
+  });
+  updateScores();
+}
+
+// ── Toast ────────────────────────────────────────────────────────────
+let toastTimer = null;
+function toast(msg) {
+  const el = $('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+}
+
+// ── Buttons (HomeUI.cs / GameplayUI.cs handlers) ─────────────────────
+$('btn-play').addEventListener('click', () => {
+  clickSound();
+  net.send({ type: 'start_game' });        // server: scene + deal
+});
+$('btn-settings').addEventListener('click', () => {
+  clickSound();
+  net.send({ type: 'goto_scene', scene: 'settings' });
+});
+$('btn-back').addEventListener('click', () => {
+  clickSound();
+  net.send({ type: 'goto_scene', scene: 'home' });
+});
+$('btn-leave').addEventListener('click', () => {
+  clickSound();
+  $('confirm-modal').classList.add('open');
+});
+$('btn-leave-no').addEventListener('click', () => $('confirm-modal').classList.remove('open'));
+$('btn-leave-yes').addEventListener('click', () => {
+  $('confirm-modal').classList.remove('open');
+  net.send({ type: 'confirm_leave' });
+});
+$('btn-again').addEventListener('click', () => {
+  clickSound();
+  $('roundover-modal').classList.remove('open');
+  net.send({ type: 'next_round' });   // server keeps/rotates the dealer per the rules
+});
+$('btn-home').addEventListener('click', () => {
+  clickSound();
+  $('roundover-modal').classList.remove('open');
+  net.send({ type: 'goto_scene', scene: 'home' });
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    $('confirm-modal').classList.remove('open');
+  }
+});
+
+let resizeTimer = null;
+window.addEventListener('resize', () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(renderHand, 120);
+});
+
+// ── Boot ─────────────────────────────────────────────────────────────
+// Decorative home-screen card uses the same face renderer as the game.
+const homeShowcase = document.querySelector('.dcard.front');
+if (homeShowcase)
+  homeShowcase.innerHTML = cardFaceMarkup({ id: 'H14', rank: 'A', suit: '♥', red: true });
+showScene('home');
+applySettings();
+net.connect();
+</script>
+</body>
+</html>

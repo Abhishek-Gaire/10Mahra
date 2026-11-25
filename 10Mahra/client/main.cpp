@@ -1,0 +1,66 @@
+// client/main.cpp — boots the server/UI, or runs the headless simulator (#40).
+#include <csignal>
+#include <cstdlib>
+#include <cstdio>
+#include <fstream>
+#include <sstream>
+#include <string>
+
+#include "game_server.hpp"
+#include "simulator.hpp"
+
+volatile sig_atomic_t g_running = 1;
+
+namespace {
+std::string readFile(const std::string& path) {
+    std::ifstream in(path, std::ios::binary);
+    if (!in) return "";
+    std::ostringstream ss;
+    ss << in.rdbuf();
+    return ss.str();
+}
+}  // namespace
+
+int main(int argc, char** argv) {
+    int port = 8080;
+    int simulateGames = 0;
+    std::string htmlPath;  // optional override; default: ui/game.html next to cwd
+    for (int i = 1; i < argc; ++i) {
+        if (std::string(argv[i]) == "--port" && i + 1 < argc) port = std::atoi(argv[++i]);
+        else if (std::string(argv[i]) == "--html" && i + 1 < argc) htmlPath = argv[++i];
+        else if (std::string(argv[i]) == "--simulate" && i + 1 < argc)
+            simulateGames = std::atoi(argv[++i]);
+    }
+
+    if (simulateGames > 0) {
+        try {
+            const auto stats = nepali::sim::run(simulateGames);
+            std::printf("%s\n", nepali::sim::format(stats).c_str());
+            return 0;
+        } catch (const std::exception& e) {
+            std::fprintf(stderr, "simulation failed: %s\n", e.what());
+            return 1;
+        }
+    }
+
+    std::signal(SIGINT, [](int) { g_running = 0; });
+    std::signal(SIGTERM, [](int) { g_running = 0; });
+    std::signal(SIGPIPE, SIG_IGN);  // a closed tab must not kill the server
+
+    std::string html;
+    if (!htmlPath.empty()) {
+        html = readFile(htmlPath);
+    } else {
+        // Prefer the editable UI; fall back to the copy next to the binary.
+        html = readFile("ui/game.html");
+        if (html.empty()) html = readFile("../ui/game.html");
+        if (html.empty()) html = readFile("game.html");
+    }
+    nepali::GameServer server(port, std::move(html));
+
+    std::printf("10 Mahra (दस) C++ server — open http://localhost:%d\n", port);
+    std::fflush(stdout);
+    int rc = server.run();
+    std::printf("server stopped\n");
+    return rc;
+}

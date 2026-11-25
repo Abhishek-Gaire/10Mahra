@@ -1,0 +1,27 @@
+# Build outputs
+10Mahra/build/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+CTestTestfile.cmake
+Testing/
+Makefile
+*.o
+*.a
+*.so
+
+# Generated from ui/game.html by build.sh
+10Mahra/net/embedded_ui.h
+
+# Runtime state (created with defaults on first run)
+10Mahra/settings.json
+
+# Editor / OS noise
+.vscode/
+.idea/
+*.swp
+.DS_Store
+IDEAS_ROADMAP.md.pdf
+IDEAS_ROADMAP.md
+card-designs.html
+10Mahra_Cpp_Tutorial.md
