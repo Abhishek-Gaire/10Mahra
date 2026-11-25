@@ -14,7 +14,8 @@ cd 10Mahra
 curl http://localhost:8080/health   # {"ok":true}
 ```
 
-Options: `--port 9000`, `--html ui/game.html`, `--simulate N`.
+Options: `--port 9000`, `--tcp-port 9001` (native length-prefixed JSON clients),
+`--html ui/game.html`, `--simulate N`.
 
 ## The game in brief
 
@@ -38,10 +39,11 @@ Options: `--port 9000`, `--html ui/game.html`, `--simulate N`.
 └── 10Mahra/
     ├── README.md                   # detailed project overview
     ├── core/                       # pure rules + AI (no sockets/UI)
-    ├── net/                        # HTTP/WebSocket server, settings, audio, scenes
+    ├── net/                        # Transport interface + TCP/Bluetooth/loopback,
+    │                               #   GameRoom host, HTTP/WebSocket bridge
     ├── client/                     # binary entry point
     ├── sim/                        # headless AI-vs-AI simulator
-    ├── tests/                      # doctest unit tests
+    ├── tests/                      # core rules + transport/privacy tests
     ├── ui/game.html                # browser client
     ├── third_party/                # vendored nlohmann/json + doctest
     └── scripts/                    # smoke and privacy integration tests
@@ -54,7 +56,8 @@ dependency, so it can be tested and simulated headlessly.
 
 ```bash
 cd 10Mahra
-./build/nepali_core_tests                # doctest unit tests
+./build/nepali_core_tests                # doctest rules tests
+./build/nepali_net_tests                 # transport + seat-privacy tests
 ./build/nepali_sim 10000                 # fuzz rounds + invariant checks
 ./build/nepali_card_game --simulate 500  # simulator via main binary
 python3 scripts/smoke_test.py 8080       # needs a running server

@@ -74,7 +74,12 @@ Split into three CMake targets (roadmap #27), with a one-way dependency:
 │   ├── card.hpp / deck.hpp       card model + 52-card deck (+ suitFromChar)
 │   └── game_core.hpp / .cpp      rules, two-stage deal, AI, event batches
 ├── net/                          lib nepali_net — links core
-│   ├── game_server.*             HTTP + WebSocket + protocol routing
+│   ├── transport.hpp             #36 Transport interface + length-prefix codec
+│   ├── game_room.*               host layer: seats, privacy routing, commands
+│   ├── loopback_transport.hpp    in-process peers (single-player, tests)
+│   ├── tcp_transport.*           native TCP listener (--tcp-port)
+│   ├── bluetooth_relay_transport.hpp  JNI/RFCOMM byte seam (#35)
+│   ├── game_server.*             HTTP + WebSocket adapter over GameRoom
 │   ├── net_util.hpp              base64, SHA-1, WebSocket framing
 │   ├── settings_store.*          settings.json persistence
 │   ├── audio_manager.hpp         volume state
@@ -85,17 +90,37 @@ Split into three CMake targets (roadmap #27), with a one-way dependency:
 ├── sim/                          header-only simulator + CLI (links core only)
 │   ├── simulator.hpp             headless 4-AI driver + invariant checks
 │   └── sim_main.cpp              `nepali_sim [games]`
-├── tests/                        doctest unit tests (link core only)
-│   └── test_game_core.cpp
+├── tests/                        doctest unit tests
+│   ├── test_game_core.cpp        rules (links core only)
+│   └── test_transport.cpp        #36 transports + room privacy (links net)
 ├── third_party/                  nlohmann/json + doctest (vendored, no downloads)
 ├── ui/game.html                  scenes, CSS, hand layout, game client
 ├── tools/embed_html.py
 └── scripts/ smoke_test.py, privacy_test.py   # integration / privacy checks
 ```
 
-> `settings_store`, `audio_manager` and `scene_manager` still live in `net/`
-> because today's WebSocket server owns them. They move to `client/` when the
-> raylib client replaces the HTML UI (#28).
+> `settings_store`, `audio_manager` and `scene_manager` are owned by `GameRoom`
+> (in `net/`). They move to `client/` when the raylib client replaces the HTML
+> UI (#28).
+
+## Transports (#36)
+
+`Transport` is the only seam that knows how bytes arrive. `GameRoom` owns the
+`GameSession`, peer↔seat mapping and all event routing; a transport just moves
+JSON and reports peer lifecycle. Callbacks only enqueue events — the host
+thread drains them in `GameRoom::pump()`, so `GameSession` is never touched
+from a socket/JNI thread.
+
+| Transport | Wire format | Role |
+|---|---|---|
+| `GameServer` (WebSocket) | RFC 6455 text frames | browser clients, `/health` and static UI |
+| `TcpTransport` | 4-byte length + UTF-8 JSON | native raylib client via `--tcp-port N` (#29) |
+| `BluetoothRelayTransport` | same framing over a byte sink | JNI/RFCOMM bridge for Android (#35) |
+| `LoopbackTransport` | in-process | single-player host and unit tests |
+
+Every private event (`deal_part`) is routed by `GameRoom::emit()` to exactly
+the peer bound to that seat; spectators get none. A socket that has upgraded
+but whose `welcome` is still queued receives no broadcasts.
 
 ## Protocol (client ↔ server)
 
@@ -113,12 +138,14 @@ seat is the current picker/turn.
 
 ## Tests
 
-`./build.sh` produces three binaries: `nepali_card_game`, `nepali_sim` and
-`nepali_core_tests`. With CMake, `ctest` runs the same tests.
+`./build.sh` produces four binaries: `nepali_card_game`, `nepali_sim`,
+`nepali_core_tests` and `nepali_net_tests`. With CMake, `ctest` runs all three
+test suites.
 
 ```bash
 ./build.sh
-./build/nepali_core_tests            # 5 doctest cases, 59 assertions
+./build/nepali_core_tests            # 5 doctest cases, 60 assertions
+./build/nepali_net_tests             # 4 cases: framing, loopback, room privacy, relay
 ./build/nepali_sim 10000             # fuzz 10,000 rounds, print win rates
 ./build/nepali_card_game --simulate 500   # same simulator via the main binary
 ```

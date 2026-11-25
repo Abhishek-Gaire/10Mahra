@@ -4,7 +4,8 @@ project(NepaliCardGame CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-enable_testing()  # #40: ctest runs the core unit tests + a simulator smoke run
+enable_testing()  # #40/#36: ctest runs core, transport tests + a simulator smoke run
+find_package(Threads REQUIRED)
 
 # Layering (roadmap #27): client -> net -> core.
 # core must never include socket or raylib headers; it is plain game rules.
@@ -24,9 +25,11 @@ target_link_libraries(nepali_core PUBLIC nlohmann_json)
 # still owns). Depends on core; later this becomes TCP + Transport/discovery.
 add_library(nepali_net STATIC
     net/game_server.cpp
+    net/game_room.cpp
+    net/tcp_transport.cpp
     net/settings_store.cpp)
 target_include_directories(nepali_net PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/net)
-target_link_libraries(nepali_net PUBLIC nepali_core nlohmann_json)
+target_link_libraries(nepali_net PUBLIC nepali_core nlohmann_json Threads::Threads)
 
 # client: thin bootstrap today, raylib scenes/widgets in roadmap #28.
 add_executable(nepali_card_game
@@ -47,5 +50,11 @@ target_include_directories(nepali_core_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
 target_link_libraries(nepali_core_tests PRIVATE nepali_core)
 add_test(NAME core_tests COMMAND nepali_core_tests)
 add_test(NAME simulate_smoke COMMAND nepali_sim 200)
+
+# #36: transport/host tests link net (room + transports), not just core.
+add_executable(nepali_net_tests
+    tests/test_transport.cpp)
+target_link_libraries(nepali_net_tests PRIVATE nepali_net)
+add_test(NAME transport_tests COMMAND nepali_net_tests)
 
 # The binary falls back to ui/game.html on disk, so no embed step is required.

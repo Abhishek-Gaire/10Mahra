@@ -23,12 +23,15 @@ client → net → core
 - `core/` — pure rules and AI (`card.hpp`, `deck.hpp`, `game_core.*`). No
   sockets, no raylib, no UI. Keep it that way; unit tests and the simulator
   link only this target.
-- `net/` — HTTP/WebSocket bridge, protocol routing, and (for now) settings,
-  audio and scene helpers. Depends on `core`.
+- `net/` — `Transport` interface (#36) with TCP, Bluetooth-relay and loopback
+  implementations, plus `GameRoom` (host/seat/privacy routing) and the
+  HTTP/WebSocket bridge. Depends on `core`. Transport callbacks only enqueue;
+  `GameRoom::pump()` processes them serially.
 - `client/` — thin bootstrap (`main.cpp`); raylib scenes are planned but not
   implemented.
 - `sim/` — header-only AI-vs-AI driver + CLI; links `core` only.
-- `tests/` — doctest cases; link `core` only.
+- `tests/` — `test_game_core.cpp` links `core` only; `test_transport.cpp` links
+  `net` and covers framing, loopback and privacy routing.
 - `third_party/` — vendored `nlohmann/json` and `doctest`. **Never download
   dependencies at build time.**
 - `ui/game.html` — markup, styles and the browser game client. It mirrors
@@ -54,7 +57,11 @@ client → net → core
 Each client receives **only its own seat's cards** (`deal_part.you`) and the
 other seats' **counts**. Spectators receive no hand. `pick_trump` / `play_card`
 must be rejected unless the sender owns the current picker/turn seat.
-`scripts/privacy_test.py` enforces this; never broadcast another seat's hand.
+`GameRoom::emit()` is the single routing point (`deal_part` → one seat,
+everything else → broadcast); all transports go through it.
+`scripts/privacy_test.py` and `tests/test_transport.cpp` enforce this; never
+broadcast another seat's hand, and never let an unregistered socket receive
+events ahead of its `welcome`.
 
 ## Build and test
 
@@ -63,11 +70,15 @@ Run from `10Mahra/`:
 ```bash
 ./build.sh                            # g++ -std=c++17 -O2 -Wall -Wextra; no downloads
 ./build/nepali_card_game              # http://localhost:8080  (--port, --html, --simulate N)
-./build/nepali_core_tests             # doctest cases
+./build/nepali_core_tests             # doctest cases (core only)
+./build/nepali_net_tests              # transport/room tests (#36)
 ./build/nepali_sim 10000              # fuzz rounds + invariant checks
 python3 scripts/smoke_test.py 8080    # needs a running server
 python3 scripts/privacy_test.py 8080
 ```
+
+`--tcp-port N` additionally starts the native length-prefixed-JSON listener
+(#29) through the same `GameRoom`; `--port N` stays the browser/WebSocket side.
 
 CMake equivalent: `cmake -S 10Mahra -B build-cmake && cmake --build build-cmake
 && ctest --test-dir build-cmake`. `build.sh` regenerates
@@ -79,7 +90,10 @@ testing the single-binary fallback.
 - Keep changes small and scoped; prefer editing the existing files and seams
   (`pickTrump()`, `cardPlayable()`, `resolveTrick()`, `finishRound()`).
 - Add or update tests in `tests/test_game_core.cpp` and invariants in
-  `sim/simulator.hpp` when rules change.
+  `sim/simulator.hpp` when rules change; transport/host changes belong in
+  `tests/test_transport.cpp`.
+- New bearers (Bluetooth/JNI, raylib client) implement `Transport` and feed
+  `GameRoom`; do not duplicate seat routing or session calls in the adapter.
 - Generated/runtime files (`build/`, `net/embedded_ui.h`, `settings.json`) and
   `*.pdf` / design drafts are intentionally ignored — don't force-add them
   unless asked.

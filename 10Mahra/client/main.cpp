@@ -23,10 +23,12 @@ std::string readFile(const std::string& path) {
 
 int main(int argc, char** argv) {
     int port = 8080;
+    int tcpPort = 0;  // #36/#29: opt-in native TCP (length-prefixed JSON)
     int simulateGames = 0;
     std::string htmlPath;  // optional override; default: ui/game.html next to cwd
     for (int i = 1; i < argc; ++i) {
         if (std::string(argv[i]) == "--port" && i + 1 < argc) port = std::atoi(argv[++i]);
+        else if (std::string(argv[i]) == "--tcp-port" && i + 1 < argc) tcpPort = std::atoi(argv[++i]);
         else if (std::string(argv[i]) == "--html" && i + 1 < argc) htmlPath = argv[++i];
         else if (std::string(argv[i]) == "--simulate" && i + 1 < argc)
             simulateGames = std::atoi(argv[++i]);
@@ -56,9 +58,10 @@ int main(int argc, char** argv) {
         if (html.empty()) html = readFile("../ui/game.html");
         if (html.empty()) html = readFile("game.html");
     }
-    nepali::GameServer server(port, std::move(html));
+    nepali::GameServer server(port, std::move(html), tcpPort);
 
     std::printf("10 Mahra (दस) C++ server — open http://localhost:%d\n", port);
+    if (tcpPort > 0) std::printf("native TCP listening on port %d\n", tcpPort);
     std::fflush(stdout);
     int rc = server.run();
     std::printf("server stopped\n");

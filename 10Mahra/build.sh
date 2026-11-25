@@ -11,11 +11,12 @@ if command -v python3 >/dev/null 2>&1 && [ -f ui/game.html ]; then
 fi
 
 # Layering (roadmap #27): client -> net -> core. #40 adds sim/tests on core.
-CXXFLAGS="-std=c++17 -O2 -Wall -Wextra -Ithird_party -Icore -Inet -Iclient -Isim"
+CXXFLAGS="-std=c++17 -O2 -Wall -Wextra -pthread -Ithird_party -Icore -Inet -Iclient -Isim"
 
-# Game server / browser UI client.
+# Game server / browser UI client (#36: GameServer is a Transport adapter).
 g++ $CXXFLAGS -o build/nepali_card_game \
-    client/main.cpp core/game_core.cpp net/settings_store.cpp net/game_server.cpp
+    client/main.cpp core/game_core.cpp net/settings_store.cpp \
+    net/game_room.cpp net/tcp_transport.cpp net/game_server.cpp
 
 # Headless AI-vs-AI simulator: ./build/nepali_sim [games]
 g++ $CXXFLAGS -o build/nepali_sim \
@@ -25,4 +26,9 @@ g++ $CXXFLAGS -o build/nepali_sim \
 g++ $CXXFLAGS -o build/nepali_core_tests \
     tests/test_game_core.cpp core/game_core.cpp
 
-echo "Built build/nepali_card_game, build/nepali_sim, build/nepali_core_tests"
+# #36: transport/host tests (loopback, room privacy, framing, Bluetooth relay).
+g++ $CXXFLAGS -o build/nepali_net_tests \
+    tests/test_transport.cpp core/game_core.cpp net/settings_store.cpp \
+    net/game_room.cpp net/tcp_transport.cpp
+
+echo "Built build/nepali_card_game, build/nepali_sim, build/nepali_core_tests, build/nepali_net_tests"

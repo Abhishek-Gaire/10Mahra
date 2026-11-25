@@ -148,19 +148,25 @@ authoritatively. The browser never sees AI hands — only card counts.
 │   ├── card.hpp / deck.hpp            card model, 52-card deck, suitFromChar
 │   └── game_core.hpp / .cpp           ALL rules: deal, trump, play, AI, events
 ├── net/                               nepali_net: links core
-│   ├── game_server.hpp / .cpp         HTTP + WebSocket + protocol routing
+│   ├── transport.hpp                  Transport interface + length-prefix codec (#36)
+│   ├── game_room.hpp / .cpp           host: seats, privacy routing, commands
+│   ├── loopback_transport.hpp         in-process peers (single-player, tests)
+│   ├── tcp_transport.hpp / .cpp       native TCP listener (--tcp-port)
+│   ├── bluetooth_relay_transport.hpp  JNI/RFCOMM byte seam (#35)
+│   ├── game_server.hpp / .cpp         HTTP + WebSocket adapter over GameRoom
 │   ├── settings_store.*               settings.json persistence
 │   ├── audio_manager.hpp              volume state
 │   ├── scene_manager.hpp              fade-out → scene → fade-in events
 │   ├── net_util.hpp                   base64, SHA-1, WebSocket framing
 │   └── embedded_ui.h                  generated from ui/game.html by build.sh
 ├── client/                            executable: links net
-│   └── main.cpp                       flags (--port, --html, --simulate N), boot
+│   └── main.cpp                       flags (--port, --tcp-port, --html, --simulate N)
 ├── sim/                               header-only simulator + CLI (#40, links core)
 │   ├── simulator.hpp                  4-AI driver + invariant checks
 │   └── sim_main.cpp                   `nepali_sim [games]`
-├── tests/                             doctest unit tests (#40, link core only)
-│   └── test_game_core.cpp
+├── tests/                             doctest unit tests
+│   ├── test_game_core.cpp             rules (#40, links core only)
+│   └── test_transport.cpp             transports + room privacy (#36, links net)
 ├── third_party/                       nlohmann/json + doctest, both vendored
 ├── ui/game.html                       scenes, CSS, and the inlined JS client
 ├── tools/embed_html.py                generates embedded_ui.h
@@ -173,6 +179,12 @@ in `core/` that includes a socket or raylib header is a layering violation.
 
 Key design ideas:
 
+- **Transport vs. host (#36).** A `Transport` only moves framed JSON and
+  reports peer lifecycle; `GameRoom` owns `GameSession`, the peer↔seat map and
+  all event routing. `GameServer` is just the WebSocket/HTTP transport. Native
+  TCP (`--tcp-port N`), the Bluetooth relay and the in-process loopback all
+  feed the same room. Callbacks only enqueue; `pump()` processes one serial
+  batch per tick, so rules are never touched from a socket/JNI thread.
 - **Event batches.** A single client action can produce many server events
   (your card + three AI cards + trick result + next turn). They are broadcast
   in order; the browser queues them and applies them one at a time with
@@ -545,8 +557,10 @@ shows the round, per-team tens, trump badge and dealer.
 
 ```bash
 cd 10Mahra
-./build.sh                       # regenerates embedded_ui.h, compiles
+./build.sh                       # regenerates embedded_ui.h, compiles 4 binaries
 ./build/nepali_card_game         # http://localhost:8080
+./build/nepali_core_tests        # rules
+./build/nepali_net_tests         # transports + privacy routing
 python3 scripts/smoke_test.py 8080
 ```
 

@@ -1,0 +1,174 @@
+// tests/test_transport.cpp — #36: transport seam, host routing and privacy.
+// Links nepali_net (not core alone) because it exercises GameRoom.
+#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
+#include <doctest.h>
+
+#include <algorithm>
+#include <string>
+#include <vector>
+
+#include "bluetooth_relay_transport.hpp"
+#include "game_room.hpp"
+#include "loopback_transport.hpp"
+#include "transport.hpp"
+
+using namespace nepali;
+
+namespace {
+
+const nlohmann::json* findFor(const std::vector<LoopbackTransport::Sent>& sent,
+                             PeerId peer, const std::string& type) {
+    for (const auto& s : sent)
+        if (s.peer == peer && s.msg.value("type", "") == type) return &s.msg;
+    return nullptr;
+}
+
+const nlohmann::json* findSeatDeal(const std::vector<LoopbackTransport::Sent>& sent,
+                                   PeerId peer, int seat) {
+    for (const auto& s : sent)
+        if (s.peer == peer && s.msg.value("type", "") == "deal_part" &&
+            s.msg.value("seat", -1) == seat) return &s.msg;
+    return nullptr;
+}
+
+char suitLetter(const std::string& glyph) {
+    if (glyph == "\xE2\x99\xA0") return 'S';
+    if (glyph == "\xE2\x99\xA5") return 'H';
+    if (glyph == "\xE2\x99\xA6") return 'D';
+    return 'C';
+}
+
+}  // namespace
+
+TEST_CASE("framed JSON codec handles split and multiple messages") {
+    std::string buf = encodeFrame("{\"type\":\"one\"}") +
+                      encodeFrame("{\"type\":\"two\"}");
+    buf += "\x00\x00";  // start of a third frame
+
+    std::vector<std::string> frames;
+    CHECK(decodeFrames(buf, frames) == FrameStatus::Ok);
+    REQUIRE(frames.size() == 2);
+    CHECK(frames[0] == "{\"type\":\"one\"}");
+    CHECK(frames[1] == "{\"type\":\"two\"}");
+    CHECK(decodeFrames(buf, frames) == FrameStatus::NeedMore);
+
+    std::string bad = "\xFF\xFF\xFF\xFF";
+    CHECK(decodeFrames(bad, frames) == FrameStatus::Error);
+}
+
+TEST_CASE("loopback transport reports lifecycle and records outbound messages") {
+    LoopbackTransport net;
+    std::vector<TransportEventKind> seen;
+    net.setHandler([&](const TransportEvent& e) { seen.push_back(e.kind); });
+
+    PeerId a = net.connect();
+    PeerId b = net.connect();
+    REQUIRE(seen.size() == 2);
+    CHECK(seen[0] == TransportEventKind::Connected);
+    CHECK(net.send(a, {{"type", "private"}}));
+    net.broadcast({{"type", "public"}});
+
+    auto sent = net.sent();
+    CHECK(std::count_if(sent.begin(), sent.end(), [&](const auto& s) {
+              return s.peer == a && s.msg.value("type", "") == "private";
+          }) == 1);
+    CHECK(std::count_if(sent.begin(), sent.end(), [&](const auto& s) {
+              return s.peer == b && s.msg.value("type", "") == "public";
+          }) == 1);
+
+    net.disconnect(a);
+    CHECK(seen.back() == TransportEventKind::Disconnected);
+}
+
+TEST_CASE("GameRoom sends welcome and private deals to the right peer only") {
+    LoopbackTransport net;
+    GameRoom room(net);
+
+    PeerId south = net.connect();
+    PeerId west = net.connect();
+    room.pump();
+
+    auto sent = net.sent();
+    const auto* wsouth = findFor(sent, south, "welcome");
+    const auto* wwest = findFor(sent, west, "welcome");
+    REQUIRE(wsouth != nullptr);
+    REQUIRE(wwest != nullptr);
+    CHECK((*wsouth)["seat"] == 0);
+    CHECK((*wwest)["seat"] == 1);
+
+    net.clearSent();
+    room.enqueueMessage(south, nlohmann::json{{"type", "start_game"}});
+    room.pump();
+    sent = net.sent();
+
+    const auto* d0 = findSeatDeal(sent, south, 0);
+    const auto* d1 = findSeatDeal(sent, west, 1);
+    REQUIRE(d0 != nullptr);
+    REQUIRE(d1 != nullptr);
+    CHECK((*d0)["you"].size() == 5);
+    CHECK((*d1)["you"].size() == 5);
+    CHECK((*d0)["counts"].get<std::vector<int>>() ==
+          std::vector<int>({5, 5, 5, 5}));
+    const std::string glyph = (*d0)["you"][0]["suit"].get<std::string>();
+    // No seat's hand is ever broadcast to the other peer.
+    CHECK(findSeatDeal(sent, south, 1) == nullptr);
+    CHECK(findSeatDeal(sent, west, 0) == nullptr);
+
+    // West cannot pick for South: the error goes to West alone.
+    net.clearSent();
+    room.enqueueMessage(west, nlohmann::json{{"type", "pick_trump"}, {"suit", "S"}});
+    room.pump();
+    sent = net.sent();
+    CHECK(findFor(sent, west, "error") != nullptr);
+    CHECK(findFor(sent, south, "error") == nullptr);
+    CHECK(room.session().phase() == Phase::TrumpSelection);
+
+    // South picks a held suit; the 13-card deal is still private per seat.
+    net.clearSent();
+    room.enqueueMessage(south, nlohmann::json{{"type", "pick_trump"},
+                                               {"suit", std::string(1, suitLetter(glyph))}});
+    room.pump();
+    sent = net.sent();
+    const auto* full0 = findSeatDeal(sent, south, 0);
+    const auto* full1 = findSeatDeal(sent, west, 1);
+    REQUIRE(full0 != nullptr);
+    REQUIRE(full1 != nullptr);
+    CHECK((*full0)["you"].size() == 13);
+    CHECK((*full1)["you"].size() == 13);
+    CHECK(findSeatDeal(sent, south, 1) == nullptr);
+    CHECK(findSeatDeal(sent, west, 0) == nullptr);
+    CHECK(findFor(sent, south, "play_start") != nullptr);
+}
+
+TEST_CASE("Bluetooth relay uses the shared framing and emits JSON messages") {
+    std::vector<std::pair<PeerId, std::string>> written;
+    std::vector<TransportEvent> seen;
+    BluetoothRelayTransport relay(
+        [&](PeerId peer, const std::string& bytes) {
+            written.push_back({peer, bytes});
+            return true;
+        });
+    relay.setHandler([&](const TransportEvent& e) { seen.push_back(e); });
+
+    PeerId p = relay.connect();
+    REQUIRE(seen.size() == 1);
+    CHECK(seen[0].kind == TransportEventKind::Connected);
+    CHECK(seen[0].peer == p);
+
+    // A frame split across two JNI callbacks must be reassembled.
+    const std::string frame = encodeFrame("{\"type\":\"join\",\"seat\":2}");
+    relay.receive(p, frame.substr(0, 5));
+    CHECK(seen.size() == 1);
+    relay.receive(p, frame.substr(5));
+    REQUIRE(seen.size() == 2);
+    CHECK(seen[1].kind == TransportEventKind::Message);
+    CHECK(nlohmann::json::parse(seen[1].text)["seat"] == 2);
+
+    REQUIRE(relay.send(p, nlohmann::json{{"type", "joined"}, {"seat", 2}}));
+    REQUIRE(written.size() == 1);
+    CHECK(written[0].first == p);
+    std::vector<std::string> decoded;
+    CHECK(decodeFrames(written[0].second, decoded) == FrameStatus::Ok);
+    REQUIRE(decoded.size() == 1);
+    CHECK(nlohmann::json::parse(decoded[0])["type"] == "joined");
+}

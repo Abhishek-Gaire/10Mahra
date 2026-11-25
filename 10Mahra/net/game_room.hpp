@@ -1,0 +1,83 @@
+// net/game_room.hpp — #36 host layer: owns GameSession and all seat/privacy
+// routing. It talks only to a Transport, never to sockets, raylib or HTML.
+//
+// Network callbacks may arrive on other threads; they enqueue events, and the
+// host thread drains them in pump() so the session is always touched serially.
+#pragma once
+
+#include <cstddef>
+#include <deque>
+#include <map>
+#include <mutex>
+#include <string>
+#include <vector>
+
+#include <nlohmann/json.hpp>
+
+#include "audio_manager.hpp"
+#include "game_core.hpp"
+#include "scene_manager.hpp"
+#include "settings_store.hpp"
+#include "transport.hpp"
+
+namespace nepali {
+
+class GameRoom {
+public:
+    explicit GameRoom(Transport& transport);
+
+    // Thread-safe entry points: transports call these from their own threads.
+    void onConnected(PeerId peer);
+    void onDisconnected(PeerId peer);
+    void enqueueMessage(PeerId peer, const std::string& text);
+    void enqueueMessage(PeerId peer, const nlohmann::json& msg);
+
+    // Called by the host/render loop: processes all queued events in order.
+    void pump();
+
+    bool gameActive() const;
+    const GameSession& session() const { return session_; }
+    std::size_t peerCount() const;
+
+    // Used by the server adapter so a socket that has upgraded but whose
+    // Connected event has not been processed yet cannot receive broadcasts
+    // ahead of its `welcome` (the old "c.ws still false" guarantee).
+    bool hasPeer(PeerId peer) const;
+    std::vector<PeerId> peers() const;
+
+private:
+    enum class Kind { Connected, Disconnected, Message };
+    struct Incoming {
+        Kind kind;
+        PeerId peer;
+        nlohmann::json msg;
+    };
+
+    void processConnected(PeerId peer);
+    void processDisconnected(PeerId peer);
+    void processMessage(PeerId peer, const nlohmann::json& msg);
+
+    // #25: private deals go to one seat, everything else is public.
+    void emit(const nlohmann::json& ev);
+    void sendToSeat(int seat, const nlohmann::json& ev);
+    void sendToPeer(PeerId peer, const nlohmann::json& ev);
+    void broadcast(const nlohmann::json& ev);
+
+    int seatOf(PeerId peer) const;
+    nlohmann::json settingsEvent() const;
+    nlohmann::json welcomeEvent(int seat) const;
+    nlohmann::json seatsEvent() const;
+
+    Transport& transport_;
+    mutable std::mutex queueMutex_;
+    std::deque<Incoming> queue_;
+
+    std::map<PeerId, int> seats_;  // peer -> seat (-1 = spectator)
+    GameSession session_;
+    SettingsStore store_;
+    AudioManager audio_;
+    SceneManager scenes_;
+    bool seatsDirty_ = false;
+};
+
+}  // namespace nepali

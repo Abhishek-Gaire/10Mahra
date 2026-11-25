@@ -1,37 +1,47 @@
-// net/game_server.hpp — HTTP + WebSocket front end for the game.
+// net/game_server.hpp — HTTP + WebSocket adapter for the game (#36).
+//
+// This class is the WebSocket Transport implementation. It owns sockets and
+// frames only; all game/seat/privacy logic lives in GameRoom, so TCP and the
+// Bluetooth relay share exactly the same host code.
 #pragma once
 
 #include <csignal>
+#include <memory>
 #include <string>
 #include <vector>
 
 #include <nlohmann/json.hpp>
 
-#include "audio_manager.hpp"
-#include "game_core.hpp"
+#include "game_room.hpp"
 #include "net_util.hpp"
-#include "scene_manager.hpp"
-#include "settings_store.hpp"
+#include "tcp_transport.hpp"
+#include "transport.hpp"
 
 extern volatile sig_atomic_t g_running;  // defined in main.cpp
 
 namespace nepali {
 
-class GameServer {
+class GameServer : public Transport {
 public:
-    GameServer(int port, std::string html);
+    GameServer(int port, std::string html, int tcpPort = 0);
 
     int run();  // blocks until SIGINT/SIGTERM
+
+    // Transport: send/broadcast JSON to WebSocket peers (and TCP peers via
+    // the optional native transport). GameRoom calls these during pump().
+    bool send(PeerId peer, const nlohmann::json& msg) override;
+    void broadcast(const nlohmann::json& msg) override;
+    void close(PeerId peer) override;
 
 private:
     struct Conn {
         int fd = -1;
-        bool ws = false;             // upgraded to WebSocket?
+        bool ws = false;                    // upgraded to WebSocket?
         bool dead = false;
-        bool closeAfterFlush = false;  // plain HTTP: respond then close
+        bool closeAfterFlush = false;       // plain HTTP: respond then close
         std::string inBuf;
         std::string outBuf;
-        int seat = -1;               // #25: -1 = spectator / not joined yet
+        PeerId peer = kInvalidPeer;
     };
 
     bool setupListen();
@@ -45,27 +55,14 @@ private:
     void respond(Conn& c, const std::string& status, const std::string& type,
                  const std::string& body);
 
-    void broadcast(const nlohmann::json& msg);
-    void sendJson(Conn& c, const nlohmann::json& msg);
-    void sendToSeat(int seat, const nlohmann::json& msg);
-    void sendEvent(const nlohmann::json& ev);  // #25: private deals vs public events
-    void onClientMessage(Conn& sender, const std::string& text);
-    void releaseSeat(Conn& c);                 // #25: AI takes over on disconnect
-
-    nlohmann::json settingsEvent() const;
-    nlohmann::json welcomeEvent(int seat) const;
-    nlohmann::json seatsEvent() const;
-
+    PeerId nextPeerId_ = 1;
     int port_;
     std::string html_;
     int listenFd_ = -1;
     std::vector<Conn> conns_;
-    bool seatsDirty_ = false;  // broadcast a `seats` update on the next tick
-
-    SettingsStore store_;
-    AudioManager audio_;
-    SceneManager scenes_;
-    GameSession session_;
+    int tcpPort_ = 0;
+    std::unique_ptr<TcpTransport> tcp_;
+    GameRoom room_;
 };
 
 }  // namespace nepali
