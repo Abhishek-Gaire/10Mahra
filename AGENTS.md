@@ -46,10 +46,17 @@ client → net → core
   trump may be led at any time). Highest trump wins, else highest of led suit.
 - A team capturing **3 tens (10-cards)** wins immediately; 4 tens is a sweep;
   a 2–2 tie after 13 tricks redeals with the same dealer.
-- Dealer rotation is an explicit placeholder in `finishRound()` (3 tens → +1,
-  sweep → −1, tie → unchanged). Don't silently change the house rule.
-- There is **no bidding, no points, no fixed trump, no must-trump-when-void**
-  and no cumulative match — those were Callbreak and were removed. Do not
+- House rules are values in `core/rules.hpp` (`Rules`), set before `newGame()`
+  and delivered in `settings`. Defaults preserve the original game: starting
+  dealer East (3), `House` rotation (3 tens → +1, sweep → −1), ties keep the
+  dealer, and any suit may be named as trump. Don't change the defaults
+  silently; opt-in alternatives are `Clockwise`/`AntiClockwise`/`None`
+  rotation, `RotateDealer` on ties and `mustHoldTrumpSuit`.
+- A **first-to-N match** is opt-in (#13): the player picks the round target
+  before play (`Rules.matchTarget`, default `0` = independent rounds). Each
+  round win adds **one** match win — a 4-ten sweep is still one, not two.
+- There is **no bidding, no points, no fixed trump and no
+  must-trump-when-void** — those were Callbreak and were removed. Do not
   reintroduce them.
 
 ## Privacy invariant (#25)

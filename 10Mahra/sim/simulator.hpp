@@ -168,10 +168,22 @@ inline void checkEvents(const GameSession& s,
                            "wrong round-over reason");
             }
 
+            // #14: verify the configured rotation/tie rules, not just the
+            // original house rule.
             const int nextDealer = j.at("dealer").get<int>();
-            const int expected = rs.tie ? rs.dealer
-                : (rs.reason == "four_tens" ? (rs.dealer + 3) % 4
-                                            : (rs.dealer + 1) % 4);
+            const Rules& rules = s.rules();
+            int expected = rs.dealer;
+            if (!rs.tie || rules.tie == TieRule::RotateDealer) {
+                int step = 0;
+                switch (rules.rotation) {
+                    case DealerRotation::House:
+                        step = (!rs.tie && rs.reason == "four_tens") ? 3 : 1; break;
+                    case DealerRotation::Clockwise:     step = 1; break;
+                    case DealerRotation::AntiClockwise: step = 3; break;
+                    case DealerRotation::None:          step = 0; break;
+                }
+                expected = (rs.dealer + step) % 4;
+            }
             SIM_ASSERT(nextDealer == expected, "dealer rotation is wrong");
             SIM_ASSERT(j.at("picker").get<int>() == (nextDealer + 1) % 4,
                        "next picker must be next dealer + 1");

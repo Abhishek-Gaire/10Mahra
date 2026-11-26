@@ -35,8 +35,10 @@ trick-taking game played with a standard 52-card deck by four players in two
  partnerships. It is *not* Callbreak:
 
 - there is **no bidding**, no fixed ♠ trump, no must-trump-when-void rule;
-- there are **no points**, no cumulative scores, no 5-round match;
-- every round is independent — "one deal, one win, next deal starts fresh".
+- there are **no points or bonuses** — a first-to-N **match** (#13) is opt-in
+  and off by default; a four-ten sweep counts as **one** round win;
+- by default every round is independent — "one deal, one win, next deal starts
+  fresh". Setting a round target before the game adds a match score on top.
 
 The whole round revolves around one thing: **the 10-cards**. The team that
 captures **three tens** wins the round immediately, often before all 13 tricks
@@ -116,7 +118,8 @@ so play stops the moment the third is captured — possibly in the middle of the
 ### 2.6 Round end & dealer rotation
 
 The round ends when either team reaches 3+ tens, or after all 13 tricks.
-Dealer rotation is based on **how the win was made**:
+With the default `House` rule, dealer rotation is based on **how the win was
+made** (the other modes are in `core/rules.hpp`, #14):
 
 | Outcome | Condition | Dealer for next round |
 |---|---|---|
@@ -127,12 +130,19 @@ Dealer rotation is based on **how the win was made**:
 Either winning direction hands the deal to the **losing team**; only which of
 the two losers differs. The next picker is always `(dealer + 1) % 4`.
 
-**Starting dealer:** East (3) → South picks in round 1.
+**Configurable (#14):** `Rules.rotation` can be `House` (default, table above),
+`Clockwise` (`+1` for any decided round), `AntiClockwise` (`−1`), or `None`;
+`Rules.tie` can be `SameDealer` (default) or `RotateDealer`.
+**Starting dealer:** East (3) by default → South picks in round 1; change
+`Rules.startingDealer` before `newGame()`. `Rules.mustHoldTrumpSuit` (default
+`false`) restricts the picker to suits actually held in their five cards.
 
 ### 2.7 What does not exist
 
-No bidding, no special hands, no point scores, no bonuses, no memory between
-rounds. The round number is displayed for orientation only.
+No bidding, no special hands, no point scores, no bonuses. By default there is
+no memory between rounds. With `Rules.matchTarget > 0`, the only cross-round
+memory is **round wins** (first to N, sweep = 1); the round number is otherwise
+just orientation.
 
 ---
 
@@ -222,15 +232,17 @@ Key design ideas:
 |---|---|---|
 | `welcome` | `scene`, `settings` | First event on connect |
 | `transition`, `scene` | `phase`/`duration`, `name` | Fade-through-black scene changes |
-| `deal_part` | `you`, `counts`, `phase`, `picker`, `dealer`, `round`, `tens` | 5 cards with `phase:"trump_pick"`, or 13 cards with `phase:"playing"` |
+| `deal_part` | `you`, `counts`, `phase`, `picker`, `dealer`, `round`, `tens`, `matchWins`, `matchTarget` | 5 cards with `phase:"trump_pick"`, or 13 cards with `phase:"playing"` |
 | `trump_picked` | `picker`, `suit`, `symbol` | Trump announced; full deal follows in the same batch |
 | `play_start` | `turn`, `trump`, `leader` | Play begins; picker leads |
 | `card_played` | `seat`, `card`, `turn` | `turn` is `-1` on the 4th card of a trick |
 | `trick_complete` | `winner`, `trickNumber`, `turn`, `tens`, `teamCards` | Per-team tens `[t0,t1]` and captured cards `[t0,t1]` |
 | `trick_clear` | — | Clear the trick area |
-| `round_over` | `tie`, `winnerTeam`, `reason`, `tens`, `teamCards`, `dealer`, `picker`, `round` | `winnerTeam` is `-1` on a tie; `reason` is `three_tens`, `four_tens` or `tie` |
+| `round_over` | `tie`, `winnerTeam`, `reason`, `tens`, `teamCards`, `dealer`, `picker`, `round`, `matchWins`, `matchTarget`, `matchOver` | `winnerTeam` is `-1` on a tie; `reason` is `three_tens`, `four_tens` or `tie` |
+| `match_over` | `winnerTeam`, `wins`, `target`, `round` | Sent after `round_over` when a team reaches the chosen round target (#13) |
+| `state` | same public fields as `deal_part` + `trick`, `turn`, `rules`, `matchWins` | Reconnect catch-up (#15): only the receiver's hand, never another seat's |
 | `error` | `message` | Out-of-turn pick, invalid suit, illegal card |
-| `settings` | `settings` | Settings broadcast |
+| `settings` | `settings` (includes `rules`) | Settings broadcast; `set_rules` changes it before the game |
 
 ### Timing details that matter
 
@@ -597,17 +609,20 @@ Manual checklist:
 ## 10. Customization points
 
 These are ordinary places to tweak, **not unresolved placeholders**. The
-rules above are the ones currently in force.
+rules above are the ones currently in force. Most house rules are now values
+in `core/rules.hpp` (`Rules`), set before `newGame()` and sent to clients in
+`settings`; the defaults reproduce the original game.
 
 | Want to change | Where |
 |---|---|
-| Starting dealer | `dealer_ = 3` in `GameSession::newGame()` |
-| Dealer rotation | The `if (!tie)` block in `finishRound()` — currently 3 tens → `+1`, sweep → `+3`, tie → unchanged |
-| Trump choice constraint | `pickTrump()` currently allows any suit; add a check against the picker's hand if your rule requires holding the suit |
+| Starting dealer | `Rules.startingDealer` (default `3`) — applied by `newGame()` |
+| Dealer rotation | `Rules.rotation`: `House` (default), `Clockwise`, `AntiClockwise`, `None`, used in `finishRound()` |
+| Trump choice constraint | `Rules.mustHoldTrumpSuit` (default `false`); `pickTrump()` rejects unheld suits, the UI disables them |
+| Tie handling | `Rules.tie`: `SameDealer` (default) or `RotateDealer` |
+| Match length / score | `Rules.matchTarget` (#13): choose before play; `matchWins_` and `matchOver_` live in `GameSession`, a sweep is one win |
 | AI trump choice | `chooseAiTrump()` — currently most-held suit, weighted tiebreak |
 | AI card play | `chooseAiCard()` — currently conservative; a smarter version can trump-cut when the opponents are taking a ten |
-| Tie handling | `finishRound()` — currently redeal by the same dealer |
-| Add points later | Add cumulative score state and a `scoreRound()` in `finishRound()`; `cardsWon_` already tracks captures for a "kos"-style bonus |
+| Rule/save round-trip | `Rules::toJson()`/`fromJson()`, plus `GameSession::toJson()`/`fromJson()` (#15) |
 | Language / labels | `I18N` object and `data-i18n` attributes in `ui/game.html` |
 
 ---

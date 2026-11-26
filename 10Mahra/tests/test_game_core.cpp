@@ -161,6 +161,10 @@ TEST_CASE("snapshot round-trips through deal, trump pick and mid-trick") {
         CHECK(a.teamTens(1) == b.teamTens(1));
         CHECK(a.teamCardsWon(0) == b.teamCardsWon(0));
         CHECK(a.teamCardsWon(1) == b.teamCardsWon(1));
+        CHECK(a.rules().toJson() == b.rules().toJson());
+        CHECK(a.matchWins(0) == b.matchWins(0));
+        CHECK(a.matchWins(1) == b.matchWins(1));
+        CHECK(a.matchOver() == b.matchOver());
         for (int s = 0; s < 4; ++s) CHECK(a.hand(s) == b.hand(s));
         CHECK(sim::totalCards(b) == 52);
     };
@@ -211,6 +215,157 @@ TEST_CASE("snapshot rejects corrupt or incompatible saves without touching state
     bad = good;  bad["tens"] = {9, 0};            CHECK_FALSE(r.fromJson(bad));
     bad = nlohmann::json::object();               CHECK_FALSE(r.fromJson(bad));
     CHECK(r.phase() == Phase::Idle);              // every failure left it alone
+}
+
+TEST_CASE("rules defaults keep the original house game and reject bad values") {
+    Rules r;
+    CHECK(r.startingDealer == 3);
+    CHECK(r.rotation == DealerRotation::House);
+    CHECK_FALSE(r.mustHoldTrumpSuit);
+    CHECK(r.tie == TieRule::SameDealer);
+    CHECK(r.matchTarget == 0);
+    const nlohmann::json j = r.toJson();
+    CHECK(Rules::fromJson(j).toJson() == j);
+
+    nlohmann::json bad = j;
+    bad["startingDealer"] = 9;
+    bad["rotation"] = -2;
+    bad["matchTarget"] = -5;
+    bad["mustHoldTrumpSuit"] = "yes";
+    const Rules fixed = Rules::fromJson(bad);
+    CHECK(fixed.startingDealer == 3);
+    CHECK(fixed.rotation == DealerRotation::House);
+    CHECK(fixed.matchTarget == 0);
+    CHECK_FALSE(fixed.mustHoldTrumpSuit);
+}
+
+TEST_CASE("configurable dealer and hold-suit trump rule") {
+    Rules r;
+    r.startingDealer = 1;
+    r.mustHoldTrumpSuit = true;
+    GameSession g;
+    g.setRules(r);
+    g.setHumanSeats({false, false, true, false});  // seat 2 (picker) is human
+    std::vector<nlohmann::json> events;
+    g.newGame(events);
+    CHECK(g.dealer() == 1);
+    CHECK(g.picker() == 2);                 // always dealer + 1
+
+    Suit missing = Suit::Spades;
+    bool foundMissing = false;
+    for (int s = 0; s < 4; ++s) {
+        const bool held = std::any_of(g.hand(2).begin(), g.hand(2).end(),
+            [&](const Card& c) { return c.suit == static_cast<Suit>(s); });
+        if (!held) { missing = static_cast<Suit>(s); foundMissing = true; break; }
+    }
+    if (foundMissing) {
+        CHECK(g.pickTrump(2, missing, events) == GameSession::PickResult::InvalidSuit);
+        CHECK(g.phase() == Phase::TrumpSelection);
+    }
+    CHECK(g.pickTrump(2, g.hand(2).front().suit, events) == GameSession::PickResult::Ok);
+}
+
+TEST_CASE("dealer rotation modes are configurable") {
+    struct Result { int before, after; std::string reason; bool tie; };
+    // Ties are common (~1/3 of rounds); retry until a decided round so the
+    // direction assertions are deterministic.
+    auto playOne = [](DealerRotation rotation) {
+        for (int attempt = 0; attempt < 20; ++attempt) {
+            Result res{};
+            Rules r;
+            r.rotation = rotation;
+            GameSession g;
+            g.setRules(r);
+            g.setHumanSeats({false, false, false, false});
+            std::vector<nlohmann::json> events;
+            g.newGame(events);           // all AI: newGame can finish round 1
+            for (const auto& ev : events)
+                if (ev["type"] == "deal_part" && ev["phase"] == "trump_pick")
+                    res.before = ev["dealer"].get<int>();
+            sim::playRound(g, events, "rotation");
+            for (const auto& ev : events)
+                if (ev["type"] == "round_over") {
+                    res.after = ev["dealer"].get<int>();
+                    res.reason = ev["reason"].get<std::string>();
+                    res.tie = ev["tie"].get<bool>();
+                }
+            if (!res.tie) return res;
+        }
+        return Result{};                 // 20 ties in a row: effectively impossible
+    };
+
+    const auto clockwise = playOne(DealerRotation::Clockwise);
+    CHECK_FALSE(clockwise.tie);
+    CHECK(clockwise.after == (clockwise.before + 1) % 4);
+
+    const auto anti = playOne(DealerRotation::AntiClockwise);
+    CHECK_FALSE(anti.tie);
+    CHECK(anti.after == (anti.before + 3) % 4);
+
+    const auto none = playOne(DealerRotation::None);
+    CHECK(none.after == none.before);
+
+    const auto house = playOne(DealerRotation::House);
+    const int step = house.reason == "four_tens" ? 3 : 1;
+    CHECK(house.after == (house.before + step) % 4);
+}
+
+TEST_CASE("first-to-N match ends at the target and a sweep counts as one win") {
+    Rules r;
+    r.matchTarget = 2;
+    GameSession g;
+    g.setRules(r);
+    g.setHumanSeats({false, false, false, false});
+    std::vector<nlohmann::json> events;
+
+    int decided = 0, sweeps = 0;
+    // With all seats on AI, startRound() can finish a whole round by itself,
+    // so count its events too — but keep one round per vector, since the
+    // simulator expects a single round_over per batch.
+    auto countAll = [&]() {
+        for (const auto& ev : events)
+            if (ev["type"] == "round_over" && !ev["tie"].get<bool>()) {
+                ++decided;
+                if (ev["reason"] == "four_tens") ++sweeps;
+            }
+        events.clear();
+    };
+    g.newGame(events);
+    countAll();
+    while (!g.matchOver() && decided < 20) {
+        g.startRound(events);
+        sim::playRound(g, events, "match");
+        countAll();
+    }
+    CHECK(g.matchOver());
+    CHECK(decided >= 2);
+    CHECK(g.matchWins(0) + g.matchWins(1) == decided);  // sweep is still one
+    CHECK(std::max(g.matchWins(0), g.matchWins(1)) == 2);
+    CHECK(std::min(g.matchWins(0), g.matchWins(1)) == decided - 2);
+    CHECK(sweeps >= 0);                                 // documented, not forced
+
+    g.setHumanSeats({true, false, false, false});       // stop AI auto-play
+    events.clear();
+    g.newGame(events);                                  // new match clears it
+    CHECK_FALSE(g.matchOver());
+    CHECK(g.matchWins(0) == 0);
+    CHECK(g.matchWins(1) == 0);
+}
+
+TEST_CASE("old snapshots load with house rules and an empty match") {
+    GameSession g;
+    std::vector<nlohmann::json> events;
+    g.newGame(events);
+    nlohmann::json old = g.toJson();
+    old.erase("rules");
+    old.erase("matchWins");
+    old.erase("matchOver");
+    GameSession restored;
+    REQUIRE(restored.fromJson(old));
+    CHECK(restored.rules().startingDealer == 3);
+    CHECK(restored.rules().matchTarget == 0);
+    CHECK(restored.matchWins(0) == 0);
+    CHECK_FALSE(restored.matchOver());
 }
 
 TEST_CASE("reconnect state event exposes only the receiving seat's hand") {

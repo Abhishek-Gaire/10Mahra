@@ -16,6 +16,7 @@ void SettingsStore::load() {
         if (j.contains("sfx") && j["sfx"].is_number()) settings_.sfx = clamp01(j["sfx"].get<double>());
         if (j.contains("speed") && j["speed"].is_string()) setSpeed(j["speed"].get<std::string>());
         if (j.contains("language") && j["language"].is_string()) setLanguage(j["language"].get<std::string>());
+        if (j.contains("rules")) settings_.rules = Rules::fromJson(j["rules"], settings_.rules);
     } catch (const std::exception&) {
         settings_ = Settings();  // corrupt file -> defaults
     }

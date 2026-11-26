@@ -17,7 +17,9 @@ static std::string suitSymbolStr(Suit s) {
 // ------------------------------------------------------------ round setup
 
 void GameSession::newGame(std::vector<nlohmann::json>& events) {
-    dealer_ = 3;                       // SEAM: starting dealer (village default)
+    matchWins_ = {0, 0};               // #13: a new match starts from zero
+    matchOver_ = false;
+    dealer_ = rules_.startingDealer;   // #14: chosen before the game starts
     round_ = 0;
     startRound(events);
 }
@@ -86,6 +88,8 @@ void GameSession::reset() {
     trickNumber_ = 0;
     round_ = 0;
     phase_ = Phase::Idle;
+    matchWins_ = {0, 0};
+    matchOver_ = false;
 }
 
 // #25: only `hands_[seat]` is exposed. Every other seat is a bare count, so
@@ -100,7 +104,9 @@ nlohmann::json GameSession::dealPartEvent(int seat) const {
             {"counts", counts},
             {"phase", phase_ == Phase::TrumpSelection ? "trump_pick" : "playing"},
             {"picker", picker_}, {"dealer", dealer_},
-            {"round", round_}, {"tens", tens_}};
+            {"round", round_}, {"tens", tens_},
+            {"matchWins", matchWins_},
+            {"matchTarget", rules_.matchTarget}};
 }
 
 // ------------------------------------------------------------ #15 snapshot
@@ -146,7 +152,8 @@ nlohmann::json GameSession::toJson() const {
             {"trumpChosen", trumpChosen_}, {"trickNumber", trickNumber_},
             {"tens", tens_}, {"cardsWon", cardsWon_},
             {"hands", hands}, {"deck", cardIds(deck_)}, {"trick", trick},
-            {"humanSeats", humanSeats_}};
+            {"humanSeats", humanSeats_}, {"rules", rules_.toJson()},
+            {"matchWins", matchWins_}, {"matchOver", matchOver_}};
 }
 
 bool GameSession::fromJson(const nlohmann::json& j) {
@@ -247,6 +254,20 @@ bool GameSession::fromJson(const nlohmann::json& j) {
         if ((phase == Phase::RoundOver || phase == Phase::Idle) &&
             (!trick.empty() || turn != -1)) return false;
 
+        // #13/#14: additive fields — saves written before these existed load
+        // with the original house rules and an empty match score.
+        const Rules rules = Rules::fromJson(
+            j.contains("rules") ? j["rules"] : nlohmann::json::object());
+        std::array<int, 2> matchWins{0, 0};
+        if (j.contains("matchWins")) {
+            if (!readPair("matchWins", matchWins, 99)) return false;
+            if (rules.matchTarget > 0 &&
+                (matchWins[0] > rules.matchTarget || matchWins[1] > rules.matchTarget))
+                return false;
+        }
+        const bool matchOver = j.value("matchOver", false);
+        if (matchOver && phase != Phase::RoundOver) return false;
+
         for (int s = 0; s < 4; ++s) hands_[s] = hands[s];
         deck_ = deck;
         trick_ = trick;
@@ -262,6 +283,9 @@ bool GameSession::fromJson(const nlohmann::json& j) {
         round_ = round;
         phase_ = phase;
         humanSeats_ = human;
+        rules_ = rules;
+        matchWins_ = matchWins;
+        matchOver_ = matchOver;
         return true;
     } catch (const std::exception&) {
         return false;
@@ -298,7 +322,9 @@ nlohmann::json GameSession::stateEvent(int seat) const {
             {"trump", trump}, {"trumpChosen", trumpChosen_},
             {"turn", turn_}, {"leader", leader_},
             {"trickNumber", trickNumber_}, {"trick", trick},
-            {"tie", winnerTeam < 0}, {"winnerTeam", winnerTeam}, {"reason", reason}};
+            {"tie", winnerTeam < 0}, {"winnerTeam", winnerTeam}, {"reason", reason},
+            {"rules", rules_.toJson()}, {"matchWins", matchWins_},
+            {"matchTarget", rules_.matchTarget}, {"matchOver", matchOver_}};
 }
 
 // ------------------------------------------------------------ trump
@@ -324,6 +350,10 @@ GameSession::PickResult GameSession::pickTrump(int seat, Suit suit,
                                                std::vector<nlohmann::json>& events) {
     if (phase_ != Phase::TrumpSelection || seat != picker_)
         return PickResult::NotSelecting;
+    // #14: when enabled, the picker may only name a suit actually held in
+    // their 5-card opening hand.
+    if (rules_.mustHoldTrumpSuit && !hasSuit(seat, suit))
+        return PickResult::InvalidSuit;
 
     trump_ = suit;
     trumpChosen_ = true;
@@ -465,13 +495,29 @@ void GameSession::finishRound(std::vector<nlohmann::json>& events) {
     std::string reason = tie ? "tie"
                       : (tens_[winnerTeam] == 4 ? "four_tens" : "three_tens");
 
-    // ⚠️ SEAM — placeholder dealer transfer rule (see §10):
-    //   3-tens win  → dealer passes clockwise   (dealer + 1)
-    //   4-tens sweep → dealer passes anti-clockwise (dealer + 3)
-    //   tie         → dealer unchanged
-    // Both win-directions land on the LOSING team; only which loser differs.
+    // #13: every won round is ONE match win — a four-ten sweep is no different
+    // from a three-ten win. Ties score for nobody.
     if (!tie) {
-        dealer_ = (tens_[winnerTeam] == 4) ? (dealer_ + 3) % 4 : (dealer_ + 1) % 4;
+        ++matchWins_[winnerTeam];
+        if (rules_.matchTarget > 0 && matchWins_[winnerTeam] >= rules_.matchTarget)
+            matchOver_ = true;
+    }
+
+    // #14: dealer rotation. House keeps the original placeholder rule:
+    // 3 tens → +1, sweep → +3, tie → unchanged. The other modes apply one
+    // direction to every decided round; None keeps the dealer.
+    const bool rotate = !tie || rules_.tie == TieRule::RotateDealer;
+    if (rotate) {
+        int step = 0;
+        switch (rules_.rotation) {
+            case DealerRotation::House:
+                step = (!tie && tens_[winnerTeam] == 4) ? 3 : 1;
+                break;
+            case DealerRotation::Clockwise:    step = 1; break;
+            case DealerRotation::AntiClockwise: step = 3; break;
+            case DealerRotation::None:         step = 0; break;
+        }
+        dealer_ = (dealer_ + step) % 4;
     }
     picker_ = (dealer_ + 1) % 4;
 
@@ -481,7 +527,16 @@ void GameSession::finishRound(std::vector<nlohmann::json>& events) {
     events.push_back({{"type", "round_over"}, {"tie", tie},
                       {"winnerTeam", winnerTeam}, {"reason", reason},
                       {"tens", tens_}, {"teamCards", cardsWon_},
-                      {"dealer", dealer_}, {"picker", picker_}, {"round", round_}});
+                      {"dealer", dealer_}, {"picker", picker_}, {"round", round_},
+                      {"matchWins", matchWins_},
+                      {"matchTarget", rules_.matchTarget},
+                      {"matchOver", matchOver_}});
+    if (matchOver_) {
+        const int winner = matchWins_[0] >= rules_.matchTarget ? 0 : 1;
+        events.push_back({{"type", "match_over"}, {"winnerTeam", winner},
+                          {"wins", matchWins_}, {"target", rules_.matchTarget},
+                          {"round", round_}});
+    }
 }
 
 // Placeholder AI: follow with the cheapest winner, else lowest follower;

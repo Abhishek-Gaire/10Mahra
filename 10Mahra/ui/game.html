@@ -206,6 +206,19 @@ select {
 }
 .lang-btn.active { background: #D4A843; color: #1A0A00; border-color: #D4A843; font-weight: 600; }
 #btn-reset { align-self: center; padding: 10px 28px; font-size: clamp(.8rem, 1.6vw, 1rem); }
+input[type=checkbox] { accent-color: #D4A843; width: 18px; height: 18px; cursor: pointer; justify-self: end; }
+
+/* Match length is picked on Home before the game starts (#13). */
+.home-match {
+  display: flex; flex-direction: column; align-items: center; gap: 8px;
+  margin-top: 18px; color: #E8C98A; font-size: clamp(.8rem, 1.5vw, .95rem);
+}
+.match-options { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.match-btn {
+  background: #2A1A0E; color: var(--cream); border: 1px solid #8B5E3C;
+  border-radius: 999px; padding: 6px 14px; cursor: pointer; font: inherit;
+}
+.match-btn.active { background: #D4A843; color: #1A0A00; border-color: #D4A843; font-weight: 700; }
 
 /* ─────────────────────────────────────────────────────────────────────
    GAMEPLAY — the browser's Canvas Scaler
@@ -448,6 +461,7 @@ select {
   font-size: 1.3rem; color: var(--cream); text-align: center;
   font-variant-numeric: tabular-nums; letter-spacing: .1em;
 }
+#sb-match { font-size: .82rem; color: #7EE8FA; text-align: center; margin-top: 2px; }
 #sb-teams { font-size: .68rem; color: #C4A882; text-align: center; margin-top: 4px; }
 
 /* Trump badge — top-right, clearly visible */
@@ -477,6 +491,8 @@ select {
 .trump-btn.red { color: #C0392B; }
 .trump-btn.black { color: #1A1A1A; }
 .trump-btn:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 rgba(0, 0, 0, .35); }
+.trump-btn:disabled { opacity: .3; cursor: not-allowed; filter: saturate(.4); }
+.trump-btn:disabled:active { transform: none; box-shadow: 4px 5px 0 rgba(0, 0, 0, .35); }
 
 /* ─────────────────────────────────────────────────────────────────────
    Modals, toast, status, rotate hint
@@ -609,6 +625,15 @@ select {
         <button class="wood-btn big" id="btn-play" data-i18n="play">PLAY</button>
         <button class="wood-btn big" id="btn-settings" data-i18n="settings">SETTINGS</button>
       </div>
+      <div class="home-match">
+        <label data-i18n="matchLength">Rounds to win (a sweep counts as one)</label>
+        <div class="match-options" id="match-options">
+          <button class="match-btn" data-target="0" data-i18n="unlimited">Unlimited</button>
+          <button class="match-btn" data-target="1">1</button>
+          <button class="match-btn" data-target="3">3</button>
+          <button class="match-btn" data-target="5">5</button>
+        </div>
+      </div>
     </div>
     <div class="home-fan" aria-hidden="true">
       <div class="dcard back" style="transform:rotate(-28deg) translateY(-6px)"></div>
@@ -651,6 +676,38 @@ select {
         <button class="lang-btn" id="lang-en">English</button>
         <button class="lang-btn" id="lang-ne">नेपाली</button>
       </div>
+    </div>
+    <div class="settings-row">
+      <label data-i18n="startingDealer">Starting Dealer</label>
+      <select id="dealer-select">
+        <option value="0">South</option><option value="1">West</option>
+        <option value="2">North</option><option value="3">East</option>
+      </select>
+    </div>
+    <div class="settings-row">
+      <label data-i18n="dealerRotation">Dealer Rotation</label>
+      <select id="rotation-select">
+        <option value="0">House</option><option value="1">Clockwise</option>
+        <option value="2">Anti-clockwise</option><option value="3">None</option>
+      </select>
+    </div>
+    <div class="settings-row">
+      <label data-i18n="tieRule">On Tie</label>
+      <select id="tie-select">
+        <option value="0" data-i18n="sameDealer">Same dealer deals again</option>
+        <option value="1" data-i18n="rotateDealer">Rotate dealer</option>
+      </select>
+    </div>
+    <div class="settings-row">
+      <label data-i18n="mustHoldTrump">Hold suit to name trump</label>
+      <input type="checkbox" id="must-hold-check">
+    </div>
+    <div class="settings-row">
+      <label data-i18n="matchLength">Rounds to win</label>
+      <select id="match-select">
+        <option value="0" data-i18n="unlimited">Unlimited</option>
+        <option value="1">1</option><option value="3">3</option><option value="5">5</option>
+      </select>
     </div>
     <button class="wood-btn" id="btn-reset" data-i18n="reset">Reset to Defaults</button>
   </div>
@@ -702,6 +759,7 @@ select {
     <div id="scoreboard">
       <div class="sb-title">ROUND <span id="sb-round">1</span></div>
       <div class="sb-tens"><span id="sb-t0">0</span> TENS <span id="sb-t1">0</span></div>
+      <div id="sb-match">MATCH 0 : 0</div>
       <div id="sb-teams">Your Team vs Opponents · dealer: <span id="sb-dealer">–</span></div>
     </div>
     <div id="trump-badge"><span class="tb-label">TRUMP</span> <span id="trump-suit">?</span></div>
@@ -745,6 +803,18 @@ select {
       </div>
     </div>
   </div>
+
+  <!-- Match over (#13): reached when a team hits the chosen round target -->
+  <div class="modal" id="matchover-modal">
+    <div class="modal-box">
+      <h3 id="matchover-title" data-i18n="matchOver">Match Over</h3>
+      <p id="matchover-body"></p>
+      <div class="modal-actions">
+        <button class="wood-btn" id="btn-newmatch" data-i18n="newMatch">New Match</button>
+        <button class="wood-btn" id="btn-match-home" data-i18n="home">Home</button>
+      </div>
+    </div>
+  </div>
 </section>
 
 <script>
@@ -754,7 +824,14 @@ select {
 const state = {
   connected: false,
   scene: 'home',
-  settings: { music: 0.8, sfx: 1.0, speed: 'Normal', language: 'English' },
+  settings: {
+    music: 0.8, sfx: 1.0, speed: 'Normal', language: 'English',
+    rules: { startingDealer: 3, rotation: 0, mustHoldTrumpSuit: false,
+             tie: 0, matchTarget: 0 },
+  },
+  matchWins: [0, 0],
+  matchTarget: 0,
+  matchOver: false,
   phase: 'idle',            // idle | trump | playing | roundover
   hand: [],                 // South's cards [{id, rank, suit, red}]
   counts: [0, 0, 0, 0],     // cards left per seat (AI hands stay hidden)
@@ -834,12 +911,22 @@ function delayFor(msg) {
     case 'deal_part':      return 500 * f;
     case 'trump_picked':   return 420 * f;
     case 'round_over':     return 500 * f;
+    case 'match_over':     return 500 * f;
     case 'play_start':     return 300 * f;
     default:               return 0;
   }
 }
 
 // ── Apply a server event ─────────────────────────────────────────────
+function applyMatch(msg) {
+  if (Array.isArray(msg.matchWins)) state.matchWins = msg.matchWins.slice(0, 2);
+  else if (Array.isArray(msg.wins)) state.matchWins = msg.wins.slice(0, 2);
+  if (typeof msg.matchTarget === 'number') state.matchTarget = msg.matchTarget;
+  else if (typeof msg.target === 'number') state.matchTarget = msg.target;
+  if (typeof msg.matchOver === 'boolean') state.matchOver = msg.matchOver;
+  renderScoreboard();
+}
+
 function apply(msg) {
   switch (msg.type) {
     case 'welcome':
@@ -873,7 +960,9 @@ function apply(msg) {
       state.trickNumber = 0;
       state.turn = -1;
       $('roundover-modal').classList.remove('open');
+      $('matchover-modal').classList.remove('open');
       $('trump-modal').classList.remove('open');
+      applyMatch(msg);
       if (msg.phase === 'trump_pick') {
         state.phase = 'trump';
         state.trump = null;
@@ -900,7 +989,9 @@ function apply(msg) {
       state.turn = typeof msg.turn === 'number' ? msg.turn : -1;
       state.trump = msg.trump || null;
       $('roundover-modal').classList.remove('open');
+      $('matchover-modal').classList.remove('open');
       $('trump-modal').classList.remove('open');
+      applyMatch(msg);
       renderAll();                       // clears the trick slots
       state.trick = {};
       state.ledSuit = null;
@@ -916,8 +1007,9 @@ function apply(msg) {
         state.phase = 'playing';
       } else if (msg.phase === 'roundover') {
         state.phase = 'roundover';
-        showRoundOver({ tie: msg.tie, winnerTeam: msg.winnerTeam,
-                        tens: msg.tens, reason: msg.reason });
+        if (state.matchOver) showMatchOver();
+        else showRoundOver({ tie: msg.tie, winnerTeam: msg.winnerTeam,
+                             tens: msg.tens, reason: msg.reason });
       } else {
         state.phase = 'idle';
       }
@@ -964,8 +1056,13 @@ function apply(msg) {
       state.turn = -1;
       state.tens = msg.tens;
       state.teamCards = msg.teamCards;
-      renderScoreboard();
-      showRoundOver(msg);
+      applyMatch(msg);                   // #13: wins + first-to-N target
+      if (state.matchOver) showMatchOver();
+      else showRoundOver(msg);
+      break;
+    case 'match_over':
+      applyMatch(msg);
+      showMatchOver(msg);
       break;
     case 'error':
       toast(msg.message);
@@ -1115,6 +1212,12 @@ function renderTrumpHand() {
   const root = $('trump-hand');
   root.innerHTML = '';
   state.hand.forEach((card) => root.appendChild(cardElement(card)));
+  // #14: when this rule is on, only suits actually held can be named.
+  const mustHold = !!(state.settings.rules && state.settings.rules.mustHoldTrumpSuit);
+  document.querySelectorAll('.trump-btn').forEach((btn) => {
+    const held = state.hand.some((c) => c.suit === btn.dataset.suit);
+    btn.disabled = mustHold && !held;
+  });
 }
 
 function renderCounts() {
@@ -1187,6 +1290,8 @@ function renderScoreboard() {
   $('sb-round').textContent = state.round;
   $('sb-t0').textContent = state.tens[0] ?? 0;
   $('sb-t1').textContent = state.tens[1] ?? 0;
+  $('sb-match').textContent = `${t('match')} ${state.matchWins[0]} : ${state.matchWins[1]}` +
+    (state.matchTarget ? ` · ${t('firstTo')} ${state.matchTarget}` : '');
   $('sb-dealer').textContent = seatLabel(state.dealer);
 }
 function updateTurnUi() {
@@ -1247,6 +1352,17 @@ function showRoundOver(msg) {
   $('roundover-modal').classList.add('open');
 }
 
+// #13: a sweep is one round win, so only the win count is shown here.
+function showMatchOver(msg) {
+  const mine = state.matchWins[myTeam] >= state.matchTarget;
+  $('matchover-title').textContent = mine ? t('youWonMatch') : t('opponentsWonMatch');
+  $('matchover-title').style.color = mine ? '#7EE8FA' : '#E8C98A';
+  $('matchover-body').textContent = t('matchResult',
+    state.matchWins[0], state.matchWins[1], state.matchTarget);
+  $('roundover-modal').classList.remove('open');
+  $('matchover-modal').classList.add('open');
+}
+
 // ── Settings (SettingsUI.cs port) ────────────────────────────────────
 const pending = {};
 let sendTimer = null;
@@ -1263,13 +1379,28 @@ function sendSetting(key, value) {
   }, 150);
 }
 
+function sendRule(key, value) {
+  const rules = Object.assign({}, state.settings.rules, { [key]: value });
+  state.settings.rules = rules;
+  net.send({ type: 'set_rules', rules });
+}
+
 function applySettings() {
   const s = state.settings;
+  const r = s.rules || {};
   $('music-slider').value = s.music;
   $('sfx-slider').value = s.sfx;
   $('speed-select').value = s.speed;
   $('lang-en').classList.toggle('active', s.language === 'English');
   $('lang-ne').classList.toggle('active', s.language === 'Nepali');
+  $('dealer-select').value = r.startingDealer ?? 3;
+  $('rotation-select').value = r.rotation ?? 0;
+  $('tie-select').value = r.tie ?? 0;
+  $('must-hold-check').checked = !!r.mustHoldTrumpSuit;
+  $('match-select').value = r.matchTarget ?? 0;
+  document.querySelectorAll('.match-btn').forEach((b) =>
+    b.classList.toggle('active', Number(b.dataset.target) === (r.matchTarget ?? 0)));
+  applyMatch({ matchTarget: r.matchTarget ?? 0 });
   applyVolumes();
   applyLang();
   updateScores();
@@ -1294,6 +1425,16 @@ $('speed-select').addEventListener('change', (e) => sendSetting('speed', e.targe
 $('lang-en').addEventListener('click', () => sendSetting('language', 'English'));
 $('lang-ne').addEventListener('click', () => sendSetting('language', 'Nepali'));
 $('btn-reset').addEventListener('click', () => net.send({ type: 'reset_settings' }));
+$('dealer-select').addEventListener('change', (e) => sendRule('startingDealer', Number(e.target.value)));
+$('rotation-select').addEventListener('change', (e) => sendRule('rotation', Number(e.target.value)));
+$('tie-select').addEventListener('change', (e) => sendRule('tie', Number(e.target.value)));
+$('must-hold-check').addEventListener('change', (e) => sendRule('mustHoldTrumpSuit', e.target.checked));
+$('match-select').addEventListener('change', (e) => sendRule('matchTarget', Number(e.target.value)));
+document.querySelectorAll('.match-btn').forEach((b) =>
+  b.addEventListener('click', () => {
+    clickSound();
+    sendRule('matchTarget', Number(b.dataset.target));
+  }));
 
 // ── Sounds (AudioManager playback half) ──────────────────────────────
 let audioCtx = null;
@@ -1336,6 +1477,14 @@ const I18N = {
     yourTeamWins: 'Your team wins!', opponentsWin: 'Opponents win',
     tensResult: (a, b) => `Tens — Your team ${a} : ${b} Opponents`,
     sweep: 'All four 10s — sweep!', nextRound: 'Next Round',
+    matchLength: 'Rounds to win (a sweep counts as one)', unlimited: 'Unlimited',
+    startingDealer: 'Starting Dealer', dealerRotation: 'Dealer Rotation',
+    tieRule: 'On Tie', rotateDealer: 'Rotate dealer',
+    mustHoldTrump: 'Hold suit to name trump',
+    match: 'MATCH', firstTo: 'first to',
+    matchOver: 'Match Over', newMatch: 'New Match',
+    youWonMatch: 'You won the match!', opponentsWonMatch: 'Opponents won the match',
+    matchResult: (a, b, target) => `Rounds won — You ${a} : ${b} Opponents · first to ${target}`,
   },
   Nepali: {
     play: 'खेल सुरु', settings: 'सेटिङ', back: '← फर्कनुहोस्', leave: 'खेल छोड्नुहोस्',
@@ -1352,6 +1501,14 @@ const I18N = {
     yourTeamWins: 'तपाईंको टोली विजयी!', opponentsWin: 'प्रतिद्वन्द्वी विजयी',
     tensResult: (a, b) => `दस — तपाईं ${a} : ${b} प्रतिद्वन्द्वी`,
     sweep: 'चारै दस — स्वीप!', nextRound: 'अर्को राउन्ड',
+    matchLength: 'जित्नुपर्ने राउन्ड (स्वीप पनि एक जित)', unlimited: 'असीमित',
+    startingDealer: 'सुरुको डिलर', dealerRotation: 'डिलर घुमाइ',
+    tieRule: 'बराबरीमा', rotateDealer: 'डिलर घुमाउनुहोस्',
+    mustHoldTrump: 'भएको रंग मात्र ट्रम्प',
+    match: 'म्याच', firstTo: 'पहिले',
+    matchOver: 'म्याच समाप्त', newMatch: 'नयाँ म्याच',
+    youWonMatch: 'तपाईंले म्याच जित्नुभयो!', opponentsWonMatch: 'प्रतिद्वन्द्वीले म्याच जिते',
+    matchResult: (a, b, target) => `जितेको राउन्ड — तपाईं ${a} : ${b} प्रतिद्वन्द्वी · पहिले ${target}`,
   },
 };
 function t(key, ...args) {
@@ -1406,6 +1563,16 @@ $('btn-again').addEventListener('click', () => {
 $('btn-home').addEventListener('click', () => {
   clickSound();
   $('roundover-modal').classList.remove('open');
+  net.send({ type: 'goto_scene', scene: 'home' });
+});
+$('btn-newmatch').addEventListener('click', () => {
+  clickSound();
+  $('matchover-modal').classList.remove('open');
+  net.send({ type: 'start_game' });     // newGame resets the match score
+});
+$('btn-match-home').addEventListener('click', () => {
+  clickSound();
+  $('matchover-modal').classList.remove('open');
   net.send({ type: 'goto_scene', scene: 'home' });
 });
 

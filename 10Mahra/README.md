@@ -22,9 +22,15 @@ are spectators with public events only.
 - **Win:** a team that captures **3 tens (10-cards)** wins immediately — the
   round can end before all 13 tricks. All 4 tens is a sweep. A 2–2 tie after 13
   tricks means the same dealer deals again.
-- **Dealer rotation:** 3-tens win → dealer moves clockwise; 4-tens sweep →
-  anti-clockwise; tie → unchanged. (⚠️ Placeholder rule — see the MD's seam.)
-- **No bidding, no points** — rounds are independent.
+- **Dealer rotation:** by default 3-tens win → clockwise; 4-tens sweep →
+  anti-clockwise; tie → unchanged. Other modes are selectable in Settings.
+- **No bidding, no points.** A first-to-N **match** is optional: pick the round
+  target on Home before PLAY. Every round win counts once — a sweep is still
+  one win. Default is unlimited independent rounds.
+
+House rules (starting dealer, rotation, tie handling, "hold the suit to name
+trump", match target) live in `core/rules.hpp` and are sent to clients in
+`settings`; see the tutorial's Customization points section.
 
 ## Quick start
 
@@ -220,7 +226,12 @@ All "10" decisions are in `core/game_core.cpp`, in three seams:
 - `pickTrump()` / `cardPlayable()` — trump selection, follow suit, void → any
 - `resolveTrick()` — highest trump, else highest of the led suit; tens to the
   trick winner's **team**
-- `finishRound()` — 3/4 tens win, tie redeal and dealer rotation
+- `finishRound()` — 3/4 tens win, tie handling, dealer rotation, match wins
+
+Configurable values (not hardcoded decisions) live in `core/rules.hpp` and are
+applied to `GameSession` before `newGame()`; the first-to-N match state
+(`matchWins_`, `matchOver_`) also lives in `GameSession` and is saved in the
+#15 snapshot.
 
 The UI mirrors legality in `playableCards()` inside `ui/game.html` for instant
 feedback (the server remains the authority). All three seams are covered by
@@ -228,9 +239,8 @@ feedback (the server remains the authority). All three seams are covered by
 
 ## Notes
 
-- Dealer-rotation direction (3 tens → +1, 4 tens → −1) and the starting dealer
-  are explicit placeholders in `finishRound()` / `newGame()` — replace them
-  with your exact village rule when you have it.
+- Dealer-rotation direction and the starting dealer are configurable in
+  Settings (`Rules`); the defaults reproduce the original village rule.
 - Server is bound to `INADDR_ANY`; it is a local/LAN game, not hardened for the
   public internet.
 - `settings.json` is written next to the working directory by design (the

@@ -222,7 +222,8 @@ void GameRoom::processMessage(PeerId peer, const nlohmann::json& msg) {
 
     if (type == "start_game") {
         std::vector<nlohmann::json> events;
-        session_.newGame(events);                  // dealer=East, round 1
+        session_.setRules(store_.get().rules);     // #14: lock rules before play
+        session_.newGame(events);                  // chosen dealer, match reset
         scenes_.loadScene("gameplay");
         for (const auto& ev : events) emit(ev);
         snapshotDirty_ = true;
@@ -311,6 +312,12 @@ void GameRoom::processMessage(PeerId peer, const nlohmann::json& msg) {
         else if (key == "language" && msg.contains("value") && msg["value"].is_string())
             store_.setLanguage(msg["value"].get<std::string>());
         audio_.applySettings(store_.get());
+        broadcast(settingsEvent());
+    } else if (type == "set_rules") {
+        // #14: validated in Rules::fromJson — bad values are ignored rather
+        // than trusted from a client. Applied at the next start_game().
+        if (!msg.contains("rules") || !msg["rules"].is_object()) return;
+        store_.setRules(Rules::fromJson(msg["rules"], store_.get().rules));
         broadcast(settingsEvent());
     } else if (type == "reset_settings") {
         store_.resetToDefaults();

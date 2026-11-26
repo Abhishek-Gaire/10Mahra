@@ -227,6 +227,50 @@ TEST_CASE("a reconnecting seat gets a redacted state snapshot, not another hand"
         CHECK(yours.find("\"" + c.id() + "\"") == std::string::npos);
 }
 
+TEST_CASE("set_rules validates input and applies the chosen rules at start_game") {
+    LoopbackTransport net;
+    GameRoom room(net, "");
+    PeerId south = net.connect();
+    room.pump();
+    net.clearSent();
+
+    nlohmann::json rules;
+    rules["startingDealer"] = 2;
+    rules["rotation"] = 1;
+    rules["mustHoldTrumpSuit"] = true;
+    rules["tie"] = 1;
+    rules["matchTarget"] = 3;
+    room.enqueueMessage(south, nlohmann::json{{"type", "set_rules"}, {"rules", rules}});
+    room.pump();
+    auto sent = net.sent();
+    const auto* settings = findFor(sent, south, "settings");
+    REQUIRE(settings != nullptr);
+    CHECK((*settings)["settings"]["rules"]["startingDealer"] == 2);
+    CHECK((*settings)["settings"]["rules"]["matchTarget"] == 3);
+
+    room.enqueueMessage(south, nlohmann::json{{"type", "start_game"}});
+    room.pump();
+    CHECK(room.session().dealer() == 2);
+    CHECK(room.session().rules().rotation == DealerRotation::Clockwise);
+    CHECK(room.session().rules().mustHoldTrumpSuit);
+    CHECK(room.session().rules().matchTarget == 3);
+
+    // Bad values are ignored, and a mid-game change cannot rewrite the
+    // rules the current match is being played with.
+    net.clearSent();
+    nlohmann::json bad;
+    bad["startingDealer"] = 99;
+    bad["matchTarget"] = -1;
+    room.enqueueMessage(south, nlohmann::json{{"type", "set_rules"}, {"rules", bad}});
+    room.pump();
+    sent = net.sent();
+    const auto* after = findFor(sent, south, "settings");
+    REQUIRE(after != nullptr);
+    CHECK((*after)["settings"]["rules"]["startingDealer"] == 2);
+    CHECK((*after)["settings"]["rules"]["matchTarget"] == 3);
+    CHECK(room.session().dealer() == 2);
+}
+
 TEST_CASE("a saved snapshot resumes the round after the host restarts") {
     TempFile file("nepali_snapshot_test.json");
     {

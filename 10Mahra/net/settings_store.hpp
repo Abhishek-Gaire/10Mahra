@@ -5,6 +5,8 @@
 
 #include <nlohmann/json.hpp>
 
+#include "rules.hpp"
+
 namespace nepali {
 
 struct Settings {
@@ -12,9 +14,11 @@ struct Settings {
     double sfx = 1.0;
     std::string speed = "Normal";      // Slow | Normal | Fast
     std::string language = "English";  // English | Nepali
+    Rules rules;                       // #13/#14, chosen before the game starts
 
     nlohmann::json toJson() const {
-        return {{"music", music}, {"sfx", sfx}, {"speed", speed}, {"language", language}};
+        return {{"music", music}, {"sfx", sfx}, {"speed", speed},
+                {"language", language}, {"rules", rules.toJson()}};
     }
 };
 
@@ -30,6 +34,7 @@ public:
     void setSfx(double v)        { settings_.sfx = clamp01(v); save(); }
     void setSpeed(const std::string& v);     // ignored unless Slow/Normal/Fast
     void setLanguage(const std::string& v);  // ignored unless English/Nepali
+    void setRules(const Rules& r) { settings_.rules = r; save(); }
     void resetToDefaults() { settings_ = Settings(); save(); }
 
 private:

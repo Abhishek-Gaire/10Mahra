@@ -7,6 +7,7 @@
 #include <nlohmann/json.hpp>
 
 #include "card.hpp"
+#include "rules.hpp"
 
 namespace nepali {
 
@@ -37,7 +38,14 @@ public:
     const std::array<bool, 4>& humanSeats() const { return humanSeats_; }
     bool isHumanSeat(int seat) const { return humanSeats_[seat]; }
 
-    void newGame(std::vector<nlohmann::json>& events);    // dealer=East, round 1
+    // #14: set before newGame() — the host takes these from settings. The
+    // #13 match target is chosen before play and only reset by newGame().
+    void setRules(const Rules& rules) { rules_ = rules; }
+    const Rules& rules() const { return rules_; }
+    int matchWins(int team) const { return matchWins_[team]; }
+    bool matchOver() const { return matchOver_; }
+
+    void newGame(std::vector<nlohmann::json>& events);    // rules + round 1
     void startRound(std::vector<nlohmann::json>& events); // redeal (keeps dealer rules)
     void reset();
 
@@ -123,6 +131,11 @@ private:
 
     // #25: true = a client plays this seat, false = AI fills it.
     std::array<bool, 4> humanSeats_{true, false, false, false};
+
+    // #13/#14: match score and configurable rules.
+    std::array<int, 2> matchWins_{0, 0};
+    bool matchOver_ = false;
+    Rules rules_;
 };
 
 }  // namespace nepali
