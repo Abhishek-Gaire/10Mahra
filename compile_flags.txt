@@ -1,0 +1,6 @@
+-std=c++17
+-I10Mahra/third_party
+-I10Mahra/core
+-I10Mahra/net
+-I10Mahra/client
+-I10Mahra/sim

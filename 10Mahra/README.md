@@ -173,12 +173,20 @@ seat is the current picker/turn.
 
 ```bash
 ./build.sh
-./build/nepali_core_tests            # 5 doctest cases, 60 assertions
-./build/nepali_net_tests             # 4 cases: framing, loopback, room privacy, relay
+./build/nepali_core_tests            # doctest: rules, snapshots, reconnect privacy
+./build/nepali_net_tests             # doctest: framing, loopback, routing, save/resume
 ./build/nepali_client_transport_tests # 4 cases: real TCP client<->server round-trip
 ./build/nepali_sim 10000             # fuzz 10,000 rounds, print win rates
 ./build/nepali_card_game --simulate 500   # same simulator via the main binary
 ```
+
+### IDE / clangd
+
+The repo-root `compile_flags.txt` carries the same include paths as `build.sh`,
+so clangd (VS Code's C/C++ language server) resolves the vendored
+`third_party/nlohmann/json.hpp` and `doctest.h` with no extra configuration.
+If your editor prefers a `compile_commands.json` from a CMake build, generate
+one with `cmake -S . -B build-cmake -DCMAKE_EXPORT_COMPILE_COMMANDS=ON`.
 
 The simulator drives seat 0 with the AI too (`GameSession::playAiTurn`), and
 checks after every event: 52 cards conserved (hands + deck + trick + captured
