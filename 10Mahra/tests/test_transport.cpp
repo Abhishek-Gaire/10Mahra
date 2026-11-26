@@ -56,6 +56,29 @@ char suitLetter(const std::string& glyph) {
     return 'C';
 }
 
+// A face-card redeal can send the picker back to TrumpSelection. Pick from
+// the newest deal until play starts; drop superseded events so callers still
+// see exactly one 13-card deal.
+void pickUntilPlaying(GameRoom& room, LoopbackTransport& net, PeerId peer) {
+    for (int attempt = 0; attempt < 25 &&
+         room.session().phase() == Phase::TrumpSelection; ++attempt) {
+        const auto sent = net.sent();
+        const nlohmann::json* deal = nullptr;
+        for (auto it = sent.rbegin(); it != sent.rend(); ++it)
+            if (it->peer == peer && it->msg.value("type", "") == "deal_part" &&
+                it->msg.value("phase", "") == "trump_pick") {
+                deal = &it->msg;
+                break;
+            }
+        if (!deal) return;   // the caller's REQUIRE reports the missing deal
+        const std::string glyph = (*deal)["you"][0]["suit"].get<std::string>();
+        net.clearSent();     // leave only the events from this final pick
+        room.enqueueMessage(peer, nlohmann::json{{"type", "pick_trump"},
+                                                 {"suit", std::string(1, suitLetter(glyph))}});
+        room.pump();
+    }
+}
+
 }  // namespace
 
 TEST_CASE("framed JSON codec handles split and multiple messages") {
@@ -155,13 +178,12 @@ TEST_CASE("GameRoom sends welcome and private deals to the right peer only") {
     CHECK((*d1)["you"].size() == 5);
     CHECK((*d0)["counts"].get<std::vector<int>>() ==
           std::vector<int>({5, 5, 5, 5}));
-    const std::string glyph = (*d0)["you"][0]["suit"].get<std::string>();
     // No seat's hand is ever broadcast to the other peer.
     CHECK(findSeatDeal(sent, south, 1) == nullptr);
     CHECK(findSeatDeal(sent, west, 0) == nullptr);
 
-    // West cannot pick for South: the error goes to West alone.
-    net.clearSent();
+    // West cannot pick for South: the error goes to West alone. Keep the deal
+    // events in `sent` — pickUntilPlaying() needs the latest one.
     room.enqueueMessage(west, nlohmann::json{{"type", "pick_trump"}, {"suit", "S"}});
     room.pump();
     sent = net.sent();
@@ -170,10 +192,7 @@ TEST_CASE("GameRoom sends welcome and private deals to the right peer only") {
     CHECK(room.session().phase() == Phase::TrumpSelection);
 
     // South picks a held suit; the 13-card deal is still private per seat.
-    net.clearSent();
-    room.enqueueMessage(south, nlohmann::json{{"type", "pick_trump"},
-                                               {"suit", std::string(1, suitLetter(glyph))}});
-    room.pump();
+    pickUntilPlaying(room, net, south);
     sent = net.sent();
     const auto* full0 = findSeatDeal(sent, south, 0);
     const auto* full1 = findSeatDeal(sent, west, 1);
@@ -276,12 +295,8 @@ TEST_CASE("a reconnecting seat gets a redacted state snapshot, not another hand"
     room.enqueueMessage(south, nlohmann::json{{"type", "start_game"}});
     room.pump();
     auto sent = net.sent();
-    const auto* deal = findSeatDeal(sent, south, 0);
-    REQUIRE(deal != nullptr);
-    const std::string glyph = (*deal)["you"][0]["suit"].get<std::string>();
-    room.enqueueMessage(south, nlohmann::json{{"type", "pick_trump"},
-                                              {"suit", std::string(1, suitLetter(glyph))}});
-    room.pump();
+    REQUIRE(findSeatDeal(sent, south, 0) != nullptr);
+    pickUntilPlaying(room, net, south);
 
     net.disconnect(west);           // seat 1 falls to the AI
     room.pump();
@@ -444,13 +459,7 @@ TEST_CASE("a saved snapshot resumes the round after the host restarts") {
         room.pump();
         room.enqueueMessage(south, nlohmann::json{{"type", "start_game"}});
         room.pump();
-        auto sent = net.sent();
-        const auto* deal = findSeatDeal(sent, south, 0);
-        REQUIRE(deal != nullptr);
-        const std::string glyph = (*deal)["you"][0]["suit"].get<std::string>();
-        room.enqueueMessage(south, nlohmann::json{{"type", "pick_trump"},
-                                                  {"suit", std::string(1, suitLetter(glyph))}});
-        room.pump();
+        pickUntilPlaying(room, net, south);
 
         std::ifstream in(file.path);
         REQUIRE(in.good());

@@ -669,41 +669,64 @@ void GameSession::finishRound(std::vector<nlohmann::json>& events) {
     }
 }
 
-// Placeholder AI: follow with the cheapest winner, else lowest follower;
-// when void play the lowest card (conservative — trumping is optional here).
-Card GameSession::chooseAiCard(int seat) const {
+// #16: card-play policies. Easy picks uniformly among legal cards; Normal is
+// the original conservative policy (cheapest winner, else lowest); Hard adds
+// public-information trick sense — never spend a winner to overtake a partner
+// already taking the trick, and keep trumps when discarding. No memory or
+// hidden-hand inference here: that is #39.
+Card GameSession::chooseAiCard(int seat) {
     const auto& hand = hands_[seat];
     auto byStrength = [](const Card& a, const Card& b) { return a.strength() < b.strength(); };
-
-    if (trick_.empty()) {
-        // Lead: prefer a non-trump high card; lead trump only if nothing else.
-        std::vector<Card> nonTrump;
-        for (const auto& c : hand)
-            if (c.suit != trump_) nonTrump.push_back(c);
-        if (!nonTrump.empty())
-            return *std::max_element(nonTrump.begin(), nonTrump.end(), byStrength);
-        return *std::max_element(hand.begin(), hand.end(), byStrength);
-    }
-
-    const Suit led = trick_.front().card.suit;
-    int currentBest = -1;
-    for (const auto& pc : trick_) {
-        int s = (pc.card.suit == trump_) ? 100 + pc.card.strength()
-                : (pc.card.suit == led)   ? pc.card.strength() : 0;
-        currentBest = std::max(currentBest, s);
-    }
 
     std::vector<Card> legal;
     for (const auto& c : hand)
         if (cardPlayable(seat, c)) legal.push_back(c);
+    if (legal.empty()) return hand.front();   // defensive; a turn always has a card
+
+    if (rules_.aiDifficulty == AiDifficulty::Easy) {
+        std::uniform_int_distribution<std::size_t> pick(0, legal.size() - 1);
+        return legal[pick(aiRng_)];
+    }
+
+    if (trick_.empty()) {
+        // Lead: prefer a non-trump high card; lead trump only if nothing else.
+        std::vector<Card> nonTrump;
+        for (const auto& c : legal)
+            if (c.suit != trump_) nonTrump.push_back(c);
+        const auto& pool = nonTrump.empty() ? legal : nonTrump;
+        return *std::max_element(pool.begin(), pool.end(), byStrength);
+    }
+
+    const Suit led = trick_.front().card.suit;
+    const auto score = [&](const Card& c) {
+        if (c.suit == trump_) return 100 + c.strength();
+        if (c.suit == led)   return c.strength();
+        return 0;
+    };
+    int currentBest = -1, bestSeat = -1;
+    for (const auto& pc : trick_) {
+        const int s = score(pc.card);
+        if (s > currentBest) { currentBest = s; bestSeat = pc.seat; }
+    }
+
     std::sort(legal.begin(), legal.end(), byStrength);
 
-    for (const auto& c : legal) {          // cheapest card that wins
-        int s = (c.suit == trump_) ? 100 + c.strength()
-                : (c.suit == led)   ? c.strength() : 0;
-        if (s > currentBest) return c;
+    // Hard: partner is already winning — don't steal the trick from the team.
+    if (rules_.aiDifficulty == AiDifficulty::Hard &&
+        bestSeat >= 0 && teamOf(bestSeat) == teamOf(seat)) {
+        for (const auto& c : legal)
+            if (score(c) <= currentBest) return c;   // cheapest card that loses
+        // every legal card beats partner: fall through to the cheapest winner
     }
-    return legal.front();                  // can't win: dump lowest
+
+    for (const auto& c : legal)                // cheapest card that wins
+        if (score(c) > currentBest) return c;
+
+    // Can't win: Hard dumps a non-trump first, Normal dumps the lowest card.
+    if (rules_.aiDifficulty == AiDifficulty::Hard)
+        for (const auto& c : legal)
+            if (c.suit != trump_) return c;
+    return legal.front();
 }
 
 }  // namespace nepali

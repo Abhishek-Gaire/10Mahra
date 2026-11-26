@@ -2,6 +2,7 @@
 #pragma once
 
 #include <array>
+#include <random>
 #include <vector>
 
 #include <nlohmann/json.hpp>
@@ -66,6 +67,8 @@ public:
     // #13 match target is chosen before play and only reset by newGame().
     void setRules(const Rules& rules) { rules_ = rules; }
     const Rules& rules() const { return rules_; }
+    // #16: seed the Easy AI's random legal-card picks so tests/sim are repeatable.
+    void setAiSeed(unsigned seed) { aiRng_.seed(seed); }
     int matchWins(int team) const { return matchWins_[team]; }
     bool matchOver() const { return matchOver_; }
     const std::vector<RoundRecord>& history() const { return history_; }
@@ -136,7 +139,7 @@ private:
     bool faceCardInEveryHand() const;
 
     Suit chooseAiTrump(int seat) const;
-    Card chooseAiCard(int seat) const;
+    Card chooseAiCard(int seat);          // #16: consumes RNG on Easy
     bool hasSuit(int seat, Suit suit) const;
 
     std::vector<Card> hands_[4];
@@ -166,6 +169,7 @@ private:
     Rules rules_;
     int redealCount_ = 0;    // face-card rule retries within the current round
     std::vector<RoundRecord> history_;   // #5, newest last, bounded
+    std::mt19937 aiRng_{std::random_device{}()};  // #16: Easy-mode legal picks
 };
 
 }  // namespace nepali

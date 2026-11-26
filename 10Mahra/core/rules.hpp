@@ -12,6 +12,9 @@ namespace nepali {
 // the same step to every decided round. None keeps the dealer.
 enum class DealerRotation : int { House = 0, Clockwise = 1, AntiClockwise = 2, None = 3 };
 enum class TieRule : int { SameDealer = 0, RotateDealer = 1 };
+// #16: card-play strength only — trump choice has one brain for all levels
+// (#17). Hard currently adds public-information trick sense; #39 will extend it.
+enum class AiDifficulty : int { Easy = 0, Normal = 1, Hard = 2 };
 
 struct Rules {
     int startingDealer = 3;                              // 0=South … 3=East
@@ -20,6 +23,7 @@ struct Rules {
     TieRule tie = TieRule::SameDealer;
     int matchTarget = 0;                                 // 0 = unlimited rounds
     bool requireFaceCard = true;                         // redeal if a seat has no J/Q/K/A
+    AiDifficulty aiDifficulty = AiDifficulty::Normal;    // #16: default = today's AI
 
     nlohmann::json toJson() const {
         return {{"startingDealer", startingDealer},
@@ -27,7 +31,8 @@ struct Rules {
                 {"mustHoldTrumpSuit", mustHoldTrumpSuit},
                 {"tie", static_cast<int>(tie)},
                 {"matchTarget", matchTarget},
-                {"requireFaceCard", requireFaceCard}};
+                {"requireFaceCard", requireFaceCard},
+                {"aiDifficulty", static_cast<int>(aiDifficulty)}};
     }
 
     // Unknown/badly typed fields are ignored, so a client can never inject
@@ -60,6 +65,10 @@ struct Rules {
             if (j.contains("matchTarget") && j["matchTarget"].is_number_integer()) {
                 const int v = j["matchTarget"].get<int>();
                 if (v >= 0 && v <= 99) r.matchTarget = v;
+            }
+            if (j.contains("aiDifficulty") && j["aiDifficulty"].is_number_integer()) {
+                const int v = j["aiDifficulty"].get<int>();
+                if (v >= 0 && v <= 2) r.aiDifficulty = static_cast<AiDifficulty>(v);
             }
         } catch (const std::exception&) {
             return fallback;

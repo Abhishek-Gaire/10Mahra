@@ -217,10 +217,14 @@ inline RoundState playRound(GameSession& s, std::vector<nlohmann::json>& events,
     }
 }
 
-inline Stats run(int games, const char* ctx = "simulate") {
+// #16: same driver with explicit rules (and an optional seed for Easy AI).
+inline Stats runWithRules(int games, const Rules& rules,
+                          const char* ctx = "simulate", unsigned aiSeed = 0) {
     if (games <= 0) throw std::runtime_error("simulator: games must be positive");
     Stats st;
     GameSession s;
+    s.setRules(rules);
+    if (aiSeed) s.setAiSeed(aiSeed);
     s.setHumanSeats({false, false, false, false});  // all four seats played by AI
     std::vector<nlohmann::json> events;
     for (int i = 0; i < games; ++i) {
@@ -238,6 +242,10 @@ inline Stats run(int games, const char* ctx = "simulate") {
         }
     }
     return st;
+}
+
+inline Stats run(int games, const char* ctx = "simulate") {
+    return runWithRules(games, Rules{}, ctx);
 }
 
 inline std::string format(const Stats& st) {

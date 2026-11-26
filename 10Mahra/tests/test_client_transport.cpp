@@ -197,8 +197,12 @@ TEST_CASE("native TCP delivers private messages only to their peer") {
         auto b = bob.drainEvents();
         aliceEvents.insert(aliceEvents.end(), a.begin(), a.end());
         bobEvents.insert(bobEvents.end(), b.begin(), b.end());
+        // Wait for the broadcast too: it can land a tick after the private
+        // frames, and the assertions below expect all three messages.
         return !privateHandSeen(aliceEvents).empty() &&
-               !privateHandSeen(bobEvents).empty();
+               !privateHandSeen(bobEvents).empty() &&
+               hasMessage(aliceEvents, publicEvent.dump()) &&
+               hasMessage(bobEvents, publicEvent.dump());
     }));
 
     // Each client got exactly one private frame, and never the other's — #25.

@@ -35,6 +35,57 @@ std::vector<Card> handOf(std::initializer_list<const char*> ids) {
     return hand;
 }
 
+// A valid mid-trick Playing snapshot: seat 0 holds `seat0`, `trick` is on the
+// table, and the rest of the deck is distributed among the other three seats.
+nlohmann::json playSnapshot(const Rules& rules, int turn, Suit trump,
+                            const std::vector<Card>& seat0,
+                            const std::vector<std::pair<int, Card>>& trick) {
+    auto used = [&](const Card& c) {
+        for (const auto& p : trick) if (p.second == c) return true;
+        for (const auto& c0 : seat0) if (c0 == c) return true;
+        return false;
+    };
+    std::vector<Card> rest;
+    for (const Card& c : makeFullDeck()) if (!used(c)) rest.push_back(c);
+    std::vector<Card> hands[4] = {seat0, {}, {}, {}};
+    for (std::size_t i = 0; i < rest.size(); ++i)
+        hands[1 + (i % 3)].push_back(rest[i]);
+
+    nlohmann::json h = nlohmann::json::array();
+    for (int s = 0; s < 4; ++s) {
+        nlohmann::json a = nlohmann::json::array();
+        for (const Card& c : hands[s]) a.push_back(c.id());
+        h.push_back(a);
+    }
+    nlohmann::json tr = nlohmann::json::array();
+    for (const auto& p : trick)
+        tr.push_back({{"seat", p.first}, {"card", p.second.id()}});
+    return {{"version", GameSession::kSnapshotVersion}, {"phase", "playing"},
+            {"round", 1}, {"dealer", 3}, {"picker", 0}, {"leader", turn},
+            {"turn", turn}, {"trump", std::string(1, "SHDC"[static_cast<int>(trump)])},
+            {"trumpChosen", true}, {"trickNumber", 0},
+            {"tens", {0, 0}}, {"cardsWon", {0, 0}},
+            {"hands", h}, {"deck", nlohmann::json::array()}, {"trick", tr},
+            // Only seat 0 is AI: one playAiTurn() observes one pick and stops
+            // at the next (human) seat, even with these deliberately tiny hands.
+            {"humanSeats", {false, true, true, true}},
+            {"rules", rules.toJson()},
+            {"matchWins", {0, 0}}, {"matchOver", false},
+            {"history", nlohmann::json::array()}};
+}
+
+Card firstAiPlay(const nlohmann::json& snap, unsigned seed = 0) {
+    GameSession g;
+    REQUIRE(g.fromJson(snap));
+    if (seed) g.setAiSeed(seed);
+    std::vector<nlohmann::json> events;
+    REQUIRE(g.playAiTurn(events));
+    for (const auto& e : events)
+        if (e["type"] == "card_played" && e["seat"] == 0)
+            return Card::fromId(e["card"]["id"].get<std::string>());
+    return Card();
+}
+
 }  // namespace
 
 TEST_CASE("two-stage deal conserves all 52 cards") {
@@ -61,7 +112,10 @@ TEST_CASE("two-stage deal conserves all 52 cards") {
 }
 
 TEST_CASE("trump pick completes the deal and the picker leads") {
+    Rules rules;
+    rules.requireFaceCard = false;   // this test is about the pick, not redeals
     GameSession g;
+    g.setRules(rules);
     std::vector<nlohmann::json> events;
     g.newGame(events);
 
@@ -90,7 +144,10 @@ TEST_CASE("trump pick completes the deal and the picker leads") {
 }
 
 TEST_CASE("illegal cards and follow-suit violations are rejected") {
+    Rules rules;
+    rules.requireFaceCard = false;   // keep this test's single deal deterministic
     GameSession g;
+    g.setRules(rules);
     std::vector<nlohmann::json> events;
     g.newGame(events);
     g.pickTrump(0, Suit::Clubs, events);
@@ -258,8 +315,109 @@ TEST_CASE("#17 paired seeded comparison keeps both pickers on the same deals") {
     CHECK(again.legacyPickerTens == cmp.legacyPickerTens);
 }
 
-TEST_CASE("snapshot round-trips through deal, trump pick and mid-trick") {
+TEST_CASE("#16 difficulty defaults to Normal and rejects bad values") {
+    Rules r;
+    CHECK(r.aiDifficulty == AiDifficulty::Normal);
+    const nlohmann::json j = r.toJson();
+    CHECK(j["aiDifficulty"] == 1);
+    CHECK(Rules::fromJson(j).aiDifficulty == AiDifficulty::Normal);
+
+    nlohmann::json bad = j;
+    bad["aiDifficulty"] = 9;
+    CHECK(Rules::fromJson(bad).aiDifficulty == AiDifficulty::Normal);
+    bad["aiDifficulty"] = "hard";
+    CHECK(Rules::fromJson(bad).aiDifficulty == AiDifficulty::Normal);
+    bad.erase("aiDifficulty");                        // old saves stay Normal
+    CHECK(Rules::fromJson(bad).aiDifficulty == AiDifficulty::Normal);
+}
+
+TEST_CASE("#16 Easy plays a legal random card, reproducible from a seed") {
+    Rules r;
+    r.aiDifficulty = AiDifficulty::Easy;
+    // An opponent is already winning with trump, so any of the four spades is
+    // a legal, losing pick — exactly what "random legal" should choose from.
+    const std::vector<std::pair<int, Card>> trick = {
+        {1, Card(Suit::Spades, Rank::Ace)}, {2, Card(Suit::Hearts, Rank::Two)},
+        {3, Card(Suit::Hearts, Rank::King)}};
+    const auto snap = playSnapshot(r, 0, Suit::Spades,
+                                   handOf({"S2", "S3", "S4", "S5"}), trick);
+    const Card first = firstAiPlay(snap, 7u);
+    CHECK(first == firstAiPlay(snap, 7u));            // same seed → same pick
+
+    const auto held = handOf({"S2", "S3", "S4", "S5"});
+    bool sawOtherThanNormalLead = false;
+    for (unsigned seed = 1; seed <= 40; ++seed) {
+        const Card c = firstAiPlay(snap, seed);
+        CHECK(std::any_of(held.begin(), held.end(),
+                          [&](const Card& h) { return h == c; }));
+        if (!(c == Card(Suit::Spades, Rank::Five))) sawOtherThanNormalLead = true;
+    }
+    CHECK(sawOtherThanNormalLead);                    // not just the top card
+}
+
+TEST_CASE("#16 Normal keeps the conservative cheapest-winner policy") {
+    Rules r;
+    r.aiDifficulty = AiDifficulty::Normal;
+    // Partner (seat 2) is already taking the trick; Normal still takes with ♠2.
+    const auto snap = playSnapshot(r, 0, Suit::Spades, handOf({"S2", "C3"}),
+                                   {{2, Card(Suit::Hearts, Rank::Ace)},
+                                    {1, Card(Suit::Hearts, Rank::King)}});
+    CHECK(firstAiPlay(snap) == Card(Suit::Spades, Rank::Two));
+}
+
+TEST_CASE("#16 Hard never overtakes a winning partner") {
+    Rules r;
+    r.aiDifficulty = AiDifficulty::Hard;
+    const auto snap = playSnapshot(r, 0, Suit::Spades, handOf({"S2", "C3"}),
+                                   {{2, Card(Suit::Hearts, Rank::Ace)},
+                                    {1, Card(Suit::Hearts, Rank::King)}});
+    CHECK(firstAiPlay(snap) == Card(Suit::Clubs, Rank::Three));
+}
+
+TEST_CASE("#16 Hard keeps trumps when it cannot win the trick") {
+    const std::vector<std::pair<int, Card>> trick = {
+        {3, Card(Suit::Hearts, Rank::King)},
+        {2, Card(Suit::Hearts, Rank::Two)},
+        {1, Card(Suit::Spades, Rank::Ace)},           // opponent wins with trump
+    };
+    Rules r;
+    r.aiDifficulty = AiDifficulty::Hard;
+    const auto hard = playSnapshot(r, 0, Suit::Spades, handOf({"S2", "C3"}), trick);
+    CHECK(firstAiPlay(hard) == Card(Suit::Clubs, Rank::Three));
+
+    r.aiDifficulty = AiDifficulty::Normal;
+    const auto normal = playSnapshot(r, 0, Suit::Spades, handOf({"S2", "C3"}), trick);
+    CHECK(firstAiPlay(normal) == Card(Suit::Spades, Rank::Two));
+}
+
+TEST_CASE("#16 every difficulty completes invariant-checked rounds") {
+    for (AiDifficulty d : {AiDifficulty::Easy, AiDifficulty::Normal, AiDifficulty::Hard}) {
+        Rules r;
+        r.aiDifficulty = d;
+        const auto st = sim::runWithRules(120, r, "difficulty-unit", 17u);
+        CHECK(st.games == 120);
+        CHECK(st.teamWins[0] + st.teamWins[1] + st.ties == 120);
+        CHECK(st.sweeps + st.threeTens + st.ties == 120);
+    }
+}
+
+TEST_CASE("#16 difficulty survives a snapshot round-trip") {
+    Rules r;
+    r.aiDifficulty = AiDifficulty::Hard;
     GameSession g;
+    g.setRules(r);
+    std::vector<nlohmann::json> events;
+    g.newGame(events);
+    GameSession restored;
+    REQUIRE(restored.fromJson(g.toJson()));
+    CHECK(restored.rules().aiDifficulty == AiDifficulty::Hard);
+}
+
+TEST_CASE("snapshot round-trips through deal, trump pick and mid-trick") {
+    Rules rules;
+    rules.requireFaceCard = false;   // a redeal would change the deal under test
+    GameSession g;
+    g.setRules(rules);
     std::vector<nlohmann::json> events;
     g.newGame(events);
 
@@ -561,7 +719,10 @@ TEST_CASE("old snapshots load with house rules and an empty match") {
 }
 
 TEST_CASE("reconnect state event exposes only the receiving seat's hand") {
+    Rules rules;
+    rules.requireFaceCard = false;   // this test needs the picked deal to stick
     GameSession g;
+    g.setRules(rules);
     std::vector<nlohmann::json> events;
     g.newGame(events);
     REQUIRE(g.pickTrump(0, Suit::Spades, events) == GameSession::PickResult::Ok);

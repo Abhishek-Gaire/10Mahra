@@ -757,6 +757,14 @@ input[type=checkbox] { accent-color: #D4A843; width: 18px; height: 18px; cursor:
       <input type="checkbox" id="require-face-check">
     </div>
     <div class="settings-row">
+      <label data-i18n="aiDifficulty">AI difficulty</label>
+      <select id="difficulty-select">
+        <option value="0" data-i18n="easy">Easy (random)</option>
+        <option value="1" data-i18n="normal">Normal</option>
+        <option value="2" data-i18n="hard">Hard</option>
+      </select>
+    </div>
+    <div class="settings-row">
       <label data-i18n="matchLength">Rounds to win</label>
       <select id="match-select">
         <option value="0" data-i18n="unlimited">Unlimited</option>
@@ -903,7 +911,7 @@ const state = {
     music: 0.8, sfx: 1.0, speed: 'Normal', language: 'English',
     playerNames: ['You', 'Hari', 'Sita', 'Ram'],   // #4: South, West, North, East
     rules: { startingDealer: 3, rotation: 0, mustHoldTrumpSuit: false,
-             tie: 0, matchTarget: 0, requireFaceCard: true },
+             tie: 0, matchTarget: 0, requireFaceCard: true, aiDifficulty: 1 },
   },
   matchWins: [0, 0],
   matchTarget: 0,
@@ -1545,6 +1553,7 @@ function applySettings() {
   $('tie-select').value = r.tie ?? 0;
   $('must-hold-check').checked = !!r.mustHoldTrumpSuit;
   $('require-face-check').checked = r.requireFaceCard !== false;  // on by default
+  $('difficulty-select').value = r.aiDifficulty ?? 1;             // #16: Normal
   $('match-select').value = r.matchTarget ?? 0;
   document.querySelectorAll('.match-btn').forEach((b) =>
     b.classList.toggle('active', Number(b.dataset.target) === (r.matchTarget ?? 0)));
@@ -1583,6 +1592,7 @@ $('rotation-select').addEventListener('change', (e) => sendRule('rotation', Numb
 $('tie-select').addEventListener('change', (e) => sendRule('tie', Number(e.target.value)));
 $('must-hold-check').addEventListener('change', (e) => sendRule('mustHoldTrumpSuit', e.target.checked));
 $('require-face-check').addEventListener('change', (e) => sendRule('requireFaceCard', e.target.checked));
+$('difficulty-select').addEventListener('change', (e) => sendRule('aiDifficulty', Number(e.target.value)));
 $('match-select').addEventListener('change', (e) => sendRule('matchTarget', Number(e.target.value)));
 document.querySelectorAll('.match-btn').forEach((b) =>
   b.addEventListener('click', () => {
@@ -1639,6 +1649,7 @@ const I18N = {
     tieRule: 'On Tie', rotateDealer: 'Rotate dealer',
     mustHoldTrump: 'Hold suit to name trump',
     requireFaceCard: 'Redeal if a player has no J/Q/K/A',
+    aiDifficulty: 'AI difficulty', easy: 'Easy (random)', normal: 'Normal', hard: 'Hard',
     match: 'MATCH', firstTo: 'first to',
     matchOver: 'Match Over', newMatch: 'New Match',
     youWonMatch: 'You won the match!', opponentsWonMatch: 'Opponents won the match',
@@ -1672,6 +1683,7 @@ const I18N = {
     tieRule: 'बराबरीमा', rotateDealer: 'डिलर घुमाउनुहोस्',
     mustHoldTrump: 'भएको रंग मात्र ट्रम्प',
     requireFaceCard: 'J/Q/K/A नभए फेरि बाँड्नुहोस्',
+    aiDifficulty: 'कम्प्युटर स्तर', easy: 'सजिलो (अनियमित)', normal: 'सामान्य', hard: 'कठिन',
     match: 'म्याच', firstTo: 'पहिले',
     matchOver: 'म्याच समाप्त', newMatch: 'नयाँ म्याच',
     youWonMatch: 'तपाईंले म्याच जित्नुभयो!', opponentsWonMatch: 'प्रतिद्वन्द्वीले म्याच जिते',

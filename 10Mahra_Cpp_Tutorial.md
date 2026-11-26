@@ -425,10 +425,23 @@ early stop at three tens work.
 
 ### 5.5 AI play (card play)
 
-`chooseAiCard()` is deliberately conservative: on lead it plays the highest
-non-trump card (trump only if that is all it has); when following it plays the
-cheapest card that wins the trick, otherwise its lowest legal card. When void
-it dumps a low card rather than trumping, since trumping is optional here.
+`chooseAiCard()` has three levels (#16), selected by `Rules.aiDifficulty`
+(default `Normal`, so existing saves and games behave as before):
+
+- **Easy** — a uniform random legal card. `GameSession::setAiSeed()` makes the
+  picks repeatable for tests and the simulator.
+- **Normal** — the original conservative policy: on lead it plays the highest
+  non-trump card (trump only if that is all it has); when following, the cheapest
+  card that wins the trick, otherwise its lowest legal card. When void it dumps
+  a low card rather than trumping, since trumping is optional here.
+- **Hard** — Normal plus public-information trick sense: never spend a winner
+  to overtake a partner who is already taking the trick, and keep trumps when
+  discarding a card you cannot win with. No memory or hidden-hand inference:
+  that is #39.
+
+`nepali_sim difficulty [games] [seed]` drives all three levels through the same
+invariant-checked round loop. Trump choice is deliberately unaffected by the
+level (#17's "one brain" decision).
 
 ### 5.6 AI trump choice (#17)
 
@@ -732,7 +745,7 @@ in `core/rules.hpp` (`Rules`), set before `newGame()` and sent to clients in
 | Tie handling | `Rules.tie`: `SameDealer` (default) or `RotateDealer` |
 | Match length / score | `Rules.matchTarget` (#13): choose before play; `matchWins_` and `matchOver_` live in `GameSession`, a sweep is one win |
 | AI trump choice | `chooseAiTrump()` / `scoreSuit()` — weights `kLengthWeight` (3), `kTenBonus` (2.5) and the high-card table; see 5.6 |
-| AI card play | `chooseAiCard()` — currently conservative; a smarter version can trump-cut when the opponents are taking a ten |
+| AI card play | `chooseAiCard()` — Easy (seeded random), Normal (conservative default), Hard (+ partner/trump sense, #16); #39 will add memory and trump-cuts |
 | Rule/save round-trip | `Rules::toJson()`/`fromJson()`, plus `GameSession::toJson()`/`fromJson()` (#15) |
 | Language / labels | `I18N` object and `data-i18n` attributes in `ui/game.html` |
 
