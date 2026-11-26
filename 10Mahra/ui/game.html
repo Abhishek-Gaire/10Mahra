@@ -885,6 +885,46 @@ function apply(msg) {
       renderScoreboard();
       renderTrumpBadge();
       break;
+    case 'state': {
+      // #15 reconnect / resume: one redacted snapshot rebuilds the whole table.
+      state.scene = 'gameplay';
+      showScene('gameplay');
+      state.hand = msg.you || [];
+      state.counts = msg.counts || [0, 0, 0, 0];
+      state.picker = msg.picker;
+      state.dealer = msg.dealer;
+      state.round = msg.round || 1;
+      state.tens = msg.tens || [0, 0];
+      state.teamCards = msg.teamCards || [0, 0];
+      state.trickNumber = msg.trickNumber || 0;
+      state.turn = typeof msg.turn === 'number' ? msg.turn : -1;
+      state.trump = msg.trump || null;
+      $('roundover-modal').classList.remove('open');
+      $('trump-modal').classList.remove('open');
+      renderAll();                       // clears the trick slots
+      state.trick = {};
+      state.ledSuit = null;
+      (msg.trick || []).forEach((pc) => {
+        state.trick[pc.seat] = pc.card;
+        if (!state.ledSuit) state.ledSuit = pc.card.suit;
+        placeTrickCard(pc.seat, pc.card);
+      });
+      if (msg.phase === 'trump_pick') {
+        state.phase = 'trump';
+        if (msg.seat === 0) { renderTrumpHand(); $('trump-modal').classList.add('open'); }
+      } else if (msg.phase === 'playing') {
+        state.phase = 'playing';
+      } else if (msg.phase === 'roundover') {
+        state.phase = 'roundover';
+        showRoundOver({ tie: msg.tie, winnerTeam: msg.winnerTeam,
+                        tens: msg.tens, reason: msg.reason });
+      } else {
+        state.phase = 'idle';
+      }
+      renderScoreboard();
+      renderTrumpBadge();
+      break;
+    }
     case 'trump_picked':
       state.trump = msg.suit;
       $('trump-modal').classList.remove('open');

@@ -4,7 +4,10 @@
 #include <doctest.h>
 
 #include <algorithm>
+#include <cstdio>
+#include <fstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "bluetooth_relay_transport.hpp"
@@ -30,6 +33,18 @@ const nlohmann::json* findSeatDeal(const std::vector<LoopbackTransport::Sent>& s
             s.msg.value("seat", -1) == seat) return &s.msg;
     return nullptr;
 }
+
+// Keeps snapshot tests from leaving files behind, even when a REQUIRE throws.
+struct TempFile {
+    explicit TempFile(std::string p) : path(std::move(p)) {
+        std::remove(path.c_str());
+    }
+    ~TempFile() {
+        std::remove(path.c_str());
+        std::remove((path + ".tmp").c_str());
+    }
+    std::string path;
+};
 
 char suitLetter(const std::string& glyph) {
     if (glyph == "\xE2\x99\xA0") return 'S';
@@ -82,7 +97,7 @@ TEST_CASE("loopback transport reports lifecycle and records outbound messages") 
 
 TEST_CASE("GameRoom sends welcome and private deals to the right peer only") {
     LoopbackTransport net;
-    GameRoom room(net);
+    GameRoom room(net, "");   // no snapshot file in tests
 
     PeerId south = net.connect();
     PeerId west = net.connect();
@@ -171,4 +186,86 @@ TEST_CASE("Bluetooth relay uses the shared framing and emits JSON messages") {
     CHECK(decodeFrames(written[0].second, decoded) == FrameStatus::Ok);
     REQUIRE(decoded.size() == 1);
     CHECK(nlohmann::json::parse(decoded[0])["type"] == "joined");
+}
+
+TEST_CASE("a reconnecting seat gets a redacted state snapshot, not another hand") {
+    LoopbackTransport net;
+    GameRoom room(net, "");
+    PeerId south = net.connect();
+    PeerId west = net.connect();
+    room.pump();
+
+    net.clearSent();
+    room.enqueueMessage(south, nlohmann::json{{"type", "start_game"}});
+    room.pump();
+    auto sent = net.sent();
+    const auto* deal = findSeatDeal(sent, south, 0);
+    REQUIRE(deal != nullptr);
+    const std::string glyph = (*deal)["you"][0]["suit"].get<std::string>();
+    room.enqueueMessage(south, nlohmann::json{{"type", "pick_trump"},
+                                              {"suit", std::string(1, suitLetter(glyph))}});
+    room.pump();
+
+    net.disconnect(west);           // seat 1 falls to the AI
+    room.pump();
+    PeerId rejoin = net.connect();  // auto-seated back into seat 1
+    net.clearSent();
+    room.pump();
+    sent = net.sent();
+
+    const auto* st = findFor(sent, rejoin, "state");
+    REQUIRE(st != nullptr);
+    CHECK((*st)["seat"] == 1);
+    CHECK((*st)["phase"] == "playing");
+    CHECK((*st)["you"].size() == 13);
+    CHECK((*st)["counts"].get<std::vector<int>>().size() == 4);
+    CHECK((*st)["trick"].is_array());
+    CHECK(findFor(sent, south, "state") == nullptr);
+
+    const std::string yours = (*st)["you"].dump();
+    for (const auto& c : room.session().hand(0))
+        CHECK(yours.find("\"" + c.id() + "\"") == std::string::npos);
+}
+
+TEST_CASE("a saved snapshot resumes the round after the host restarts") {
+    TempFile file("nepali_snapshot_test.json");
+    {
+        LoopbackTransport net;
+        GameRoom room(net, file.path);
+        PeerId south = net.connect();
+        room.pump();
+        room.enqueueMessage(south, nlohmann::json{{"type", "start_game"}});
+        room.pump();
+        auto sent = net.sent();
+        const auto* deal = findSeatDeal(sent, south, 0);
+        REQUIRE(deal != nullptr);
+        const std::string glyph = (*deal)["you"][0]["suit"].get<std::string>();
+        room.enqueueMessage(south, nlohmann::json{{"type", "pick_trump"},
+                                                  {"suit", std::string(1, suitLetter(glyph))}});
+        room.pump();
+
+        std::ifstream in(file.path);
+        REQUIRE(in.good());
+        const nlohmann::json disk = nlohmann::json::parse(in);
+        CHECK(disk["version"] == GameSession::kSnapshotVersion);
+        CHECK(disk["phase"] == "playing");
+        CHECK(disk["hands"].size() == 4);       // host-side copy has every hand
+        CHECK(disk["hands"][0].size() == 13);
+    }
+    {
+        LoopbackTransport net;
+        GameRoom room(net, file.path);          // fresh host reads the save
+        CHECK(room.session().phase() == Phase::Playing);
+        CHECK(room.session().roundNumber() == 1);
+        CHECK(room.session().hand(0).size() == 13);
+
+        PeerId south = net.connect();
+        net.clearSent();
+        room.pump();
+        const auto sent2 = net.sent();
+        const auto* st = findFor(sent2, south, "state");
+        REQUIRE(st != nullptr);
+        CHECK((*st)["phase"] == "playing");
+        CHECK((*st)["you"].size() == 13);
+    }
 }

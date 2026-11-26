@@ -26,10 +26,13 @@ int main(int argc, char** argv) {
     int tcpPort = 0;  // #36/#29: opt-in native TCP (length-prefixed JSON)
     int simulateGames = 0;
     std::string htmlPath;  // optional override; default: ui/game.html next to cwd
+    std::string snapshotPath = "snapshot.json";  // #15 save/resume file
     for (int i = 1; i < argc; ++i) {
         if (std::string(argv[i]) == "--port" && i + 1 < argc) port = std::atoi(argv[++i]);
         else if (std::string(argv[i]) == "--tcp-port" && i + 1 < argc) tcpPort = std::atoi(argv[++i]);
         else if (std::string(argv[i]) == "--html" && i + 1 < argc) htmlPath = argv[++i];
+        else if (std::string(argv[i]) == "--snapshot" && i + 1 < argc)
+            snapshotPath = argv[++i];
         else if (std::string(argv[i]) == "--simulate" && i + 1 < argc)
             simulateGames = std::atoi(argv[++i]);
     }
@@ -58,7 +61,7 @@ int main(int argc, char** argv) {
         if (html.empty()) html = readFile("../ui/game.html");
         if (html.empty()) html = readFile("game.html");
     }
-    nepali::GameServer server(port, std::move(html), tcpPort);
+    nepali::GameServer server(port, std::move(html), tcpPort, snapshotPath);
 
     std::printf("10 Mahra (दस) C++ server — open http://localhost:%d\n", port);
     if (tcpPort > 0) std::printf("native TCP listening on port %d\n", tcpPort);

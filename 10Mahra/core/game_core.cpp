@@ -2,6 +2,7 @@
 #include "game_core.hpp"
 
 #include <algorithm>
+#include <set>
 
 #include "deck.hpp"
 
@@ -100,6 +101,204 @@ nlohmann::json GameSession::dealPartEvent(int seat) const {
             {"phase", phase_ == Phase::TrumpSelection ? "trump_pick" : "playing"},
             {"picker", picker_}, {"dealer", dealer_},
             {"round", round_}, {"tens", tens_}};
+}
+
+// ------------------------------------------------------------ #15 snapshot
+
+static const char* phaseName(Phase p) {
+    switch (p) {
+        case Phase::Idle:           return "idle";
+        case Phase::TrumpSelection: return "trump_pick";
+        case Phase::Playing:        return "playing";
+        case Phase::RoundOver:      return "roundover";
+    }
+    return "idle";
+}
+
+static bool phaseFromString(const std::string& text, Phase& out) {
+    if (text == "idle")           out = Phase::Idle;
+    else if (text == "trump_pick") out = Phase::TrumpSelection;
+    else if (text == "playing")    out = Phase::Playing;
+    else if (text == "roundover")  out = Phase::RoundOver;
+    else return false;
+    return true;
+}
+
+// Stores just the card id ("S14") — Card::fromId() is the inverse.
+static nlohmann::json cardIds(const std::vector<Card>& cards) {
+    nlohmann::json out = nlohmann::json::array();
+    for (const auto& c : cards) out.push_back(c.id());
+    return out;
+}
+
+nlohmann::json GameSession::toJson() const {
+    nlohmann::json hands = nlohmann::json::array();
+    for (const auto& h : hands_) hands.push_back(cardIds(h));
+
+    nlohmann::json trick = nlohmann::json::array();
+    for (const auto& pc : trick_)
+        trick.push_back({{"seat", pc.seat}, {"card", pc.card.id()}});
+
+    return {{"version", kSnapshotVersion}, {"phase", phaseName(phase_)},
+            {"round", round_}, {"dealer", dealer_}, {"picker", picker_},
+            {"leader", leader_}, {"turn", turn_},
+            {"trump", std::string(1, suitLetter(trump_))},
+            {"trumpChosen", trumpChosen_}, {"trickNumber", trickNumber_},
+            {"tens", tens_}, {"cardsWon", cardsWon_},
+            {"hands", hands}, {"deck", cardIds(deck_)}, {"trick", trick},
+            {"humanSeats", humanSeats_}};
+}
+
+bool GameSession::fromJson(const nlohmann::json& j) {
+    try {
+        if (!j.is_object() || j.value("version", 0) != kSnapshotVersion) return false;
+
+        Phase phase;
+        if (!phaseFromString(j.value("phase", std::string()), phase)) return false;
+
+        const int round       = j.value("round", -1);
+        const int dealer      = j.value("dealer", -1);
+        const int picker      = j.value("picker", -1);
+        const int leader      = j.value("leader", -1);
+        const int turn        = j.value("turn", -2);
+        const int trickNumber = j.value("trickNumber", -1);
+        const bool trumpChosen = j.value("trumpChosen", false);
+        if (round < 0 || dealer < 0 || dealer > 3 || picker < 0 || picker > 3 ||
+            leader < 0 || leader > 3 || turn < -1 || turn > 3 ||
+            trickNumber < 0 || trickNumber > kCardsPerHand) return false;
+        if (phase != Phase::Idle && round < 1) return false;
+
+        Suit trump = Suit::Spades;
+        const std::string trumpText = j.value("trump", std::string());
+        if (trumpText.size() != 1 || !suitFromChar(trumpText[0], trump)) return false;
+
+        auto readPair = [&](const char* key, std::array<int, 2>& out, int max) {
+            if (!j.contains(key) || !j[key].is_array() || j[key].size() != 2) return false;
+            for (int i = 0; i < 2; ++i) {
+                if (!j[key][i].is_number_integer()) return false;
+                out[i] = j[key][i].get<int>();
+                if (out[i] < 0 || out[i] > max) return false;
+            }
+            return true;
+        };
+        std::array<int, 2> tens{}, cardsWon{};
+        if (!readPair("tens", tens, 4) || !readPair("cardsWon", cardsWon, 52)) return false;
+        if (tens[0] + tens[1] > 4 || cardsWon[0] % 4 || cardsWon[1] % 4 ||
+            cardsWon[0] + cardsWon[1] != 4 * trickNumber) return false;
+
+        // Every card must be well formed and appear exactly once across all
+        // zones — a corrupt save must never produce a duplicated card.
+        std::set<std::string> seen;
+        auto readCards = [&](const nlohmann::json& arr, std::vector<Card>& out) {
+            if (!arr.is_array()) return false;
+            out.clear();
+            for (const auto& e : arr) {
+                if (!e.is_string()) return false;
+                const std::string id = e.get<std::string>();
+                const Card c = Card::fromId(id);
+                if (!c.valid() || c.id() != id || !seen.insert(id).second) return false;
+                out.push_back(c);
+            }
+            return true;
+        };
+
+        if (!j.contains("hands") || !j["hands"].is_array() ||
+            j["hands"].size() != 4) return false;
+        std::vector<Card> hands[4];
+        for (int s = 0; s < 4; ++s)
+            if (!readCards(j["hands"][s], hands[s])) return false;
+
+        std::vector<Card> deck;
+        if (!j.contains("deck") || !readCards(j["deck"], deck)) return false;
+
+        std::vector<PlayedCard> trick;
+        if (!j.contains("trick") || !j["trick"].is_array() ||
+            j["trick"].size() > 3) return false;
+        for (const auto& pc : j["trick"]) {
+            if (!pc.is_object() || !pc.contains("seat") || !pc.contains("card") ||
+                !pc["card"].is_string()) return false;
+            const int seat = pc["seat"].get<int>();
+            if (seat < 0 || seat > 3) return false;
+            const std::string id = pc["card"].get<std::string>();
+            const Card c = Card::fromId(id);
+            if (!c.valid() || c.id() != id || !seen.insert(id).second) return false;
+            trick.push_back({seat, c});
+        }
+
+        std::array<bool, 4> human{};
+        if (!j.contains("humanSeats") || !j["humanSeats"].is_array() ||
+            j["humanSeats"].size() != 4) return false;
+        for (int s = 0; s < 4; ++s) {
+            if (!j["humanSeats"][s].is_boolean()) return false;
+            human[s] = j["humanSeats"][s].get<bool>();
+        }
+
+        int total = static_cast<int>(deck.size()) + static_cast<int>(trick.size())
+                  + cardsWon[0] + cardsWon[1];
+        for (const auto& h : hands) total += static_cast<int>(h.size());
+        if (total != 52) return false;
+
+        // Phase consistency: these are guaranteed by the core, so a snapshot
+        // that breaks them is corrupt rather than merely from an older build.
+        if (phase == Phase::TrumpSelection &&
+            (deck.size() != 32 || turn != -1 || !trick.empty() || trumpChosen)) return false;
+        if (phase == Phase::Playing &&
+            (turn < 0 || !deck.empty() || trick.size() > 3)) return false;
+        if ((phase == Phase::RoundOver || phase == Phase::Idle) &&
+            (!trick.empty() || turn != -1)) return false;
+
+        for (int s = 0; s < 4; ++s) hands_[s] = hands[s];
+        deck_ = deck;
+        trick_ = trick;
+        tens_ = tens;
+        cardsWon_ = cardsWon;
+        trump_ = trump;
+        trumpChosen_ = trumpChosen;
+        dealer_ = dealer;
+        picker_ = picker;
+        leader_ = leader;
+        turn_ = turn;
+        trickNumber_ = trickNumber;
+        round_ = round;
+        phase_ = phase;
+        humanSeats_ = human;
+        return true;
+    } catch (const std::exception&) {
+        return false;
+    }
+}
+
+nlohmann::json GameSession::stateEvent(int seat) const {
+    if (seat < 0) seat = 0;
+    nlohmann::json cards = nlohmann::json::array();
+    for (const auto& c : hands_[seat]) cards.push_back(c.toJson());
+    std::vector<int> counts;
+    for (int s = 0; s < 4; ++s)
+        counts.push_back(static_cast<int>(hands_[s].size()));
+
+    // The current trick is public — those cards are already on the table.
+    nlohmann::json trick = nlohmann::json::array();
+    for (const auto& pc : trick_)
+        trick.push_back({{"seat", pc.seat}, {"card", pc.card.toJson()}});
+
+    nlohmann::json trump = nullptr;
+    if (trumpChosen_) trump = std::string(1, suitLetter(trump_));
+
+    int winnerTeam = -1;
+    std::string reason = "tie";
+    if (phase_ == Phase::RoundOver && (tens_[0] >= 3 || tens_[1] >= 3)) {
+        winnerTeam = tens_[0] >= 3 ? 0 : 1;
+        reason = tens_[winnerTeam] == 4 ? "four_tens" : "three_tens";
+    }
+
+    return {{"type", "state"}, {"seat", seat}, {"you", cards},
+            {"counts", counts}, {"phase", phaseName(phase_)},
+            {"picker", picker_}, {"dealer", dealer_}, {"round", round_},
+            {"tens", tens_}, {"teamCards", cardsWon_},
+            {"trump", trump}, {"trumpChosen", trumpChosen_},
+            {"turn", turn_}, {"leader", leader_},
+            {"trickNumber", trickNumber_}, {"trick", trick},
+            {"tie", winnerTeam < 0}, {"winnerTeam", winnerTeam}, {"reason", reason}};
 }
 
 // ------------------------------------------------------------ trump

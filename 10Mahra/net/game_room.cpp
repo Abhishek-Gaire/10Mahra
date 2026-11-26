@@ -7,12 +7,20 @@
 
 namespace nepali {
 
-GameRoom::GameRoom(Transport& transport)
+GameRoom::GameRoom(Transport& transport, std::string snapshotPath)
     : transport_(transport),
       store_("settings.json"),
-      scenes_([this](const nlohmann::json& ev) { broadcast(ev); }) {
+      scenes_([this](const nlohmann::json& ev) { broadcast(ev); }),
+      snapshots_(std::move(snapshotPath)) {
     store_.load();
     audio_.applySettings(store_.get());
+
+    // #15: resume an in-progress round if a valid save exists. An empty
+    // snapshot path (tests) leaves the host in its normal fresh-game state.
+    nlohmann::json saved;
+    if (snapshots_.load(saved) && session_.fromJson(saved) &&
+        session_.phase() != Phase::Idle)
+        scenes_.loadScene("gameplay", 0.f);
 
     // One place turns transport events into host events, for every transport
     // (loopback, TCP, Bluetooth relay). Callbacks may come from other threads;
@@ -68,11 +76,30 @@ void GameRoom::pump() {
         seatsDirty_ = false;
         broadcast(seatsEvent());
     }
+    // A seat may have flipped to AI on a disconnect: advance it before saving
+    // so a resumed host never waits for a seat that nobody controls.
+    if (snapshotDirty_) {
+        snapshotDirty_ = false;
+        driveAi();
+        snapshots_.save(session_.toJson());
+    }
+}
+
+void GameRoom::driveAi() {
+    std::vector<nlohmann::json> events;
+    while (session_.playAiTurn(events)) {}
+    for (const auto& ev : events) emit(ev);
 }
 
 bool GameRoom::gameActive() const {
     return session_.phase() == Phase::TrumpSelection ||
            session_.phase() == Phase::Playing;
+}
+
+bool GameRoom::resumable() const {
+    const Phase p = session_.phase();
+    return p == Phase::TrumpSelection || p == Phase::Playing ||
+           p == Phase::RoundOver;
 }
 
 std::size_t GameRoom::peerCount() const {
@@ -101,7 +128,7 @@ int GameRoom::seatOf(PeerId peer) const {
 void GameRoom::processConnected(PeerId peer) {
     // Snapshot before adding the peer: a fresh connection must get `welcome`
     // first, not the fade-out/scene broadcasts meant for the other clients.
-    const bool active = gameActive();
+    const bool active = resumable();
     if (!active && scenes_.current() == "gameplay") scenes_.loadScene("home");
 
     seats_[peer] = kInvalidPeer;
@@ -117,24 +144,33 @@ void GameRoom::processConnected(PeerId peer) {
             auto hs = session_.humanSeats();
             hs[seat] = true;
             session_.setHumanSeats(hs);
+            snapshotDirty_ = true;
             break;
         }
     }
 
     const int seat = seatOf(peer);
     sendToPeer(peer, welcomeEvent(seat));
-    // Reconnecting mid-round gets only *its own* hand, never another seat's.
-    if (active && seat >= 0) sendToSeat(seat, session_.dealPartEvent(seat));
+    // #15: a reconnect mid-round gets the full redacted state snapshot — own
+    // hand, public trick, turn/tens — so the client catches up in one event.
+    if (active && seat >= 0) emit(session_.stateEvent(seat));
 }
 
 void GameRoom::processDisconnected(PeerId peer) {
     auto it = seats_.find(peer);
     if (it == seats_.end()) return;
     if (it->second >= 0) {
-        auto hs = session_.humanSeats();
-        hs[it->second] = false;       // AI takes over until someone rejoins
-        session_.setHumanSeats(hs);
-        seatsDirty_ = true;
+        // #37 hands a dropped seat to the AI only while OTHER players are
+        // still at the table. If the last peer leaves (host shutdown), freeze
+        // the round instead: AI would play it out and #15 would resume a
+        // finished game rather than the one the player was in.
+        if (seats_.size() > 1) {
+            auto hs = session_.humanSeats();
+            hs[it->second] = false;
+            session_.setHumanSeats(hs);
+            seatsDirty_ = true;
+            snapshotDirty_ = true;
+        }
     }
     seats_.erase(it);
 }
@@ -155,7 +191,9 @@ void GameRoom::broadcast(const nlohmann::json& ev) {
 }
 
 void GameRoom::emit(const nlohmann::json& ev) {
-    if (ev.value("type", "") == "deal_part")
+    const std::string type = ev.value("type", std::string());
+    // Both deal_part and the reconnect state carry a seat's private hand.
+    if (type == "deal_part" || type == "state")
         sendToSeat(ev.value("seat", -1), ev);
     else
         broadcast(ev);
@@ -187,12 +225,14 @@ void GameRoom::processMessage(PeerId peer, const nlohmann::json& msg) {
         session_.newGame(events);                  // dealer=East, round 1
         scenes_.loadScene("gameplay");
         for (const auto& ev : events) emit(ev);
+        snapshotDirty_ = true;
     } else if (type == "next_round") {
         // Every round is independent; only the dealer carries over.
         if (session_.phase() == Phase::RoundOver) {
             std::vector<nlohmann::json> events;
             session_.startRound(events);
             for (const auto& ev : events) emit(ev);
+            snapshotDirty_ = true;
         }
     } else if (type == "join") {
         const int wanted = msg.value("seat", -1);
@@ -211,8 +251,9 @@ void GameRoom::processMessage(PeerId peer, const nlohmann::json& msg) {
         hs[wanted] = true;
         session_.setHumanSeats(hs);
         sendToPeer(peer, {{"type", "joined"}, {"seat", wanted}});
-        if (gameActive()) sendToSeat(wanted, session_.dealPartEvent(wanted));
+        if (resumable()) emit(session_.stateEvent(wanted));
         seatsDirty_ = true;
+        snapshotDirty_ = true;
     } else if (type == "pick_trump") {
         // #25: a client may only act for its own seat.
         if (seat < 0 || seat != session_.picker()) {
@@ -228,6 +269,7 @@ void GameRoom::processMessage(PeerId peer, const nlohmann::json& msg) {
             result = session_.pickTrump(seat, suit, events);
         if (result == GameSession::PickResult::Ok) {
             for (const auto& ev : events) emit(ev);
+            snapshotDirty_ = true;
         } else {
             sendToPeer(peer, {{"type", "error"},
                               {"message", result == GameSession::PickResult::NotSelecting
@@ -244,6 +286,7 @@ void GameRoom::processMessage(PeerId peer, const nlohmann::json& msg) {
         auto result = session_.playSeatCard(seat, card, events);
         if (result == GameSession::PlayResult::Ok) {
             for (const auto& ev : events) emit(ev);
+            snapshotDirty_ = true;
         } else {
             sendToPeer(peer, {{"type", "error"},
                               {"message", result == GameSession::PlayResult::NotYourTurn
@@ -255,6 +298,7 @@ void GameRoom::processMessage(PeerId peer, const nlohmann::json& msg) {
         if (scene != "home" && scene != "settings" && scene != "gameplay") return;
         if (scene != "gameplay") session_.reset();
         scenes_.loadScene(scene);
+        snapshotDirty_ = true;
     } else if (type == "set_setting") {
         // Never trust the client: check types before touching the store.
         const std::string key = msg.value("key", std::string());
@@ -275,6 +319,7 @@ void GameRoom::processMessage(PeerId peer, const nlohmann::json& msg) {
     } else if (type == "confirm_leave") {
         session_.reset();
         scenes_.loadScene("home");
+        snapshotDirty_ = true;
     }
 }
 

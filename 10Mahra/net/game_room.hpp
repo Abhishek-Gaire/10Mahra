@@ -18,13 +18,16 @@
 #include "game_core.hpp"
 #include "scene_manager.hpp"
 #include "settings_store.hpp"
+#include "snapshot_store.hpp"
 #include "transport.hpp"
 
 namespace nepali {
 
 class GameRoom {
 public:
-    explicit GameRoom(Transport& transport);
+    // `snapshotPath` may be empty to disable #15 persistence (tests, or a
+    // client that only wants an in-memory room).
+    explicit GameRoom(Transport& transport, std::string snapshotPath = "snapshot.json");
 
     // Thread-safe entry points: transports call these from their own threads.
     void onConnected(PeerId peer);
@@ -57,6 +60,13 @@ private:
     void processDisconnected(PeerId peer);
     void processMessage(PeerId peer, const nlohmann::json& msg);
 
+    // #15: after a reconnect/AI takeover, let the AI finish any pending turn
+    // and emit the resulting events before persisting the new state.
+    void driveAi();
+
+    // #15: any non-idle phase can be handed to a reconnecting client.
+    bool resumable() const;
+
     // #25: private deals go to one seat, everything else is public.
     void emit(const nlohmann::json& ev);
     void sendToSeat(int seat, const nlohmann::json& ev);
@@ -77,7 +87,9 @@ private:
     SettingsStore store_;
     AudioManager audio_;
     SceneManager scenes_;
+    SnapshotStore snapshots_;
     bool seatsDirty_ = false;
+    bool snapshotDirty_ = false;
 };
 
 }  // namespace nepali

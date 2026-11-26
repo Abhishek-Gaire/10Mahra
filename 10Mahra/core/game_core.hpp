@@ -26,6 +26,7 @@ public:
 
     static constexpr int kCardsPerHand = 13;
     static constexpr int kFirstDeal    = 5;
+    static constexpr int kSnapshotVersion = 1;
 
     static int teamOf(int seat) { return seat % 2; }
 
@@ -76,6 +77,17 @@ public:
     // Private deal for ONE seat: only that seat's cards, everyone else's as
     // counts. The `"seat"` field lets the server route it to the right client.
     nlohmann::json dealPartEvent(int seat) const;
+
+    // #15: one authoritative snapshot, used both for disk save/resume and as
+    // the source of the redacted reconnect event below. toJson() contains ALL
+    // hands and must never leave the host; fromJson() validates before it
+    // touches any state (returns false on corrupt/incompatible input).
+    nlohmann::json toJson() const;
+    bool fromJson(const nlohmann::json& j);
+
+    // Rejoin catch-up for a single seat: own hand + public table state only.
+    // Same privacy rule as dealPartEvent — no other seat's cards, ever.
+    nlohmann::json stateEvent(int seat) const;
 
 private:
     void dealFirstFive();

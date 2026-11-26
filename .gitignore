@@ -15,6 +15,8 @@ Makefile
 
 # Runtime state (created with defaults on first run)
 10Mahra/settings.json
+10Mahra/snapshot.json
+10Mahra/snapshot.json.tmp
 
 # Editor / OS noise
 .vscode/

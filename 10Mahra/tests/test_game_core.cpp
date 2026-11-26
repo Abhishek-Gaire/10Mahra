@@ -143,3 +143,98 @@ TEST_CASE("simulator fuzzes 200 rounds without breaking an invariant") {
     CHECK(st.teamWins[0] + st.teamWins[1] + st.ties == 200);
     CHECK(st.sweeps + st.threeTens + st.ties == 200);
 }
+
+TEST_CASE("snapshot round-trips through deal, trump pick and mid-trick") {
+    GameSession g;
+    std::vector<nlohmann::json> events;
+    g.newGame(events);
+
+    auto checkSame = [&](const GameSession& a, const GameSession& b) {
+        CHECK(a.phase() == b.phase());
+        CHECK(a.roundNumber() == b.roundNumber());
+        CHECK(a.dealer() == b.dealer());
+        CHECK(a.picker() == b.picker());
+        CHECK(a.trump() == b.trump());
+        CHECK(a.trumpChosen() == b.trumpChosen());
+        CHECK(a.turn() == b.turn());
+        CHECK(a.teamTens(0) == b.teamTens(0));
+        CHECK(a.teamTens(1) == b.teamTens(1));
+        CHECK(a.teamCardsWon(0) == b.teamCardsWon(0));
+        CHECK(a.teamCardsWon(1) == b.teamCardsWon(1));
+        for (int s = 0; s < 4; ++s) CHECK(a.hand(s) == b.hand(s));
+        CHECK(sim::totalCards(b) == 52);
+    };
+    auto roundTrip = [&]() {
+        GameSession restored;
+        REQUIRE(restored.fromJson(g.toJson()));
+        checkSame(g, restored);
+        return restored;
+    };
+
+    roundTrip();                                        // 5-card first deal
+    REQUIRE(g.pickTrump(0, Suit::Hearts, events) == GameSession::PickResult::Ok);
+    roundTrip();                                        // 13 cards, playing
+
+    auto firstPlayable = [](GameSession& s) {
+        for (const auto& c : s.hand(0))
+            if (s.cardPlayable(0, c)) return c;
+        return Card();
+    };
+    const Card card = firstPlayable(g);
+    REQUIRE(g.playSeatCard(0, card, events) == GameSession::PlayResult::Ok);
+    auto restored = roundTrip();                        // mid-trick
+    CHECK(restored.trickCards() == g.trickCards());
+
+    if (g.phase() == Phase::Playing && g.turn() == 0) {
+        const Card a = firstPlayable(g), b = firstPlayable(restored);
+        CHECK(a == b);
+        std::vector<nlohmann::json> ea, eb;
+        REQUIRE(g.playSeatCard(0, a, ea) == GameSession::PlayResult::Ok);
+        REQUIRE(restored.playSeatCard(0, b, eb) == GameSession::PlayResult::Ok);
+        CHECK(ea == eb);                                // identical continuation
+        checkSame(g, restored);
+    }
+}
+
+TEST_CASE("snapshot rejects corrupt or incompatible saves without touching state") {
+    GameSession g;
+    std::vector<nlohmann::json> events;
+    g.newGame(events);
+    const nlohmann::json good = g.toJson();
+
+    nlohmann::json bad = good;  bad["version"] = 99;
+    GameSession r;
+    CHECK_FALSE(r.fromJson(bad));
+    bad = good;  bad["phase"] = "nonsense";       CHECK_FALSE(r.fromJson(bad));
+    bad = good;  bad["hands"][0][0] = "S99";      CHECK_FALSE(r.fromJson(bad));
+    bad = good;  bad["hands"][0] = nlohmann::json::array(); CHECK_FALSE(r.fromJson(bad));
+    bad = good;  bad["tens"] = {9, 0};            CHECK_FALSE(r.fromJson(bad));
+    bad = nlohmann::json::object();               CHECK_FALSE(r.fromJson(bad));
+    CHECK(r.phase() == Phase::Idle);              // every failure left it alone
+}
+
+TEST_CASE("reconnect state event exposes only the receiving seat's hand") {
+    GameSession g;
+    std::vector<nlohmann::json> events;
+    g.newGame(events);
+    REQUIRE(g.pickTrump(0, Suit::Spades, events) == GameSession::PickResult::Ok);
+    const Card card = g.hand(0).front();
+    REQUIRE(g.playSeatCard(0, card, events) == GameSession::PlayResult::Ok);
+
+    const nlohmann::json st = g.stateEvent(0);
+    CHECK(st["type"] == "state");
+    CHECK(st["seat"] == 0);
+    CHECK(st["phase"] == "playing");
+    CHECK(st["you"].size() == g.hand(0).size());
+    CHECK(st["counts"].get<std::vector<int>>().size() == 4);
+    CHECK(st["turn"] == g.turn());
+    CHECK(st["trickNumber"] == g.trickNumber());
+    CHECK(st["tens"].get<std::vector<int>>() ==
+          std::vector<int>({g.teamTens(0), g.teamTens(1)}));
+    CHECK(st["trick"].size() == g.trickCards());
+
+    const std::string yours = st["you"].dump();
+    for (int seat = 1; seat < 4; ++seat)
+        for (const auto& c : g.hand(seat))
+            CHECK(yours.find("\"" + c.id() + "\"") == std::string::npos);
+}

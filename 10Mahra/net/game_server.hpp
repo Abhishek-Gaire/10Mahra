@@ -23,7 +23,8 @@ namespace nepali {
 
 class GameServer : public Transport {
 public:
-    GameServer(int port, std::string html, int tcpPort = 0);
+    GameServer(int port, std::string html, int tcpPort = 0,
+               std::string snapshotPath = "snapshot.json");
 
     int run();  // blocks until SIGINT/SIGTERM
 
