@@ -510,6 +510,22 @@ select {
 .modal-actions { display: flex; gap: 14px; justify-content: center; margin-top: 20px; }
 .modal-actions .wood-btn { padding: 10px 26px; font-size: clamp(.8rem, 1.6vw, 1rem); }
 
+/* Trump pick: keep your own cards plainly readable while you choose. The
+   table is only lightly dimmed (no blur), and your 5 dealt cards are repeated
+   right inside the dialog so they stay visible even on a short screen. */
+#trump-modal { background: rgba(0, 0, 0, .12); backdrop-filter: none; }
+#trump-modal .modal-box { min-width: min(420px, 90vw); }
+.trump-hand {
+  display: flex; flex-wrap: wrap; gap: 8px; justify-content: center;
+  margin: 16px 0 18px;
+}
+.trump-hand .card {
+  --tc-w: clamp(42px, 5vw, 60px);
+  width: var(--tc-w); height: calc(var(--tc-w) * 1.42);
+  flex: 0 0 auto;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, .45);
+}
+
 #toast {
   position: fixed; bottom: 18px; left: 50%; z-index: 95;
   transform: translateX(-50%) translateY(20px); opacity: 0;
@@ -696,6 +712,7 @@ select {
     <div class="modal-box">
       <h3 data-i18n="pickTrump">Pick Trump</h3>
       <p data-i18n="pickTrumpBody">Choose the trump suit from your 5 cards.</p>
+      <div class="trump-hand" id="trump-hand"></div>
       <div class="trump-buttons">
         <button class="trump-btn black" data-suit="S">♠</button>
         <button class="trump-btn red"   data-suit="H">♥</button>
@@ -860,7 +877,7 @@ function apply(msg) {
       if (msg.phase === 'trump_pick') {
         state.phase = 'trump';
         state.trump = null;
-        if (msg.picker === 0) $('trump-modal').classList.add('open');
+        if (msg.picker === 0) { renderTrumpHand(); $('trump-modal').classList.add('open'); }
       } else {
         state.phase = 'playing';
       }
@@ -1051,6 +1068,13 @@ function renderHand() {
     root.appendChild(el);
   });
   root.classList.toggle('decision', playable.size > 0);
+}
+
+// Your 5 deal cards, shown inside the trump dialog so they are easy to read.
+function renderTrumpHand() {
+  const root = $('trump-hand');
+  root.innerHTML = '';
+  state.hand.forEach((card) => root.appendChild(cardElement(card)));
 }
 
 function renderCounts() {
