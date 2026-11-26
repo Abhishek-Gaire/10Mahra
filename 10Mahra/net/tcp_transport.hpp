@@ -22,6 +22,7 @@ public:
 
     bool start();               // create a non-blocking listening socket
     int fd() const { return listenFd_; }
+    int boundPort() const;       // actual port after start() (port 0 = ephemeral)
 
     void onReadable();          // accept new clients on the listening socket
     void onWritable();          // flush pending bytes

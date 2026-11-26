@@ -31,4 +31,12 @@ g++ $CXXFLAGS -o build/nepali_net_tests \
     tests/test_transport.cpp core/game_core.cpp net/settings_store.cpp \
     net/game_room.cpp net/tcp_transport.cpp
 
-echo "Built build/nepali_card_game, build/nepali_sim, build/nepali_core_tests, build/nepali_net_tests"
+# #29: tiny console native client (length-prefixed JSON over TCP).
+g++ $CXXFLAGS -o build/nepali_tcp_client \
+    client/tcp_client_main.cpp net/client_transport.cpp
+
+# #29: native TCP client end-to-end tests.
+g++ $CXXFLAGS -o build/nepali_client_transport_tests \
+    tests/test_client_transport.cpp net/client_transport.cpp net/tcp_transport.cpp
+
+echo "Built build/nepali_card_game, build/nepali_sim, build/nepali_core_tests, build/nepali_net_tests, build/nepali_tcp_client, build/nepali_client_transport_tests"

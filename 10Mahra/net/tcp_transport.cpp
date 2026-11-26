@@ -42,6 +42,15 @@ bool TcpTransport::start() {
     return true;
 }
 
+int TcpTransport::boundPort() const {
+    if (listenFd_ < 0) return 0;
+    sockaddr_in addr{};
+    socklen_t len = sizeof addr;
+    if (::getsockname(listenFd_, reinterpret_cast<sockaddr*>(&addr), &len) < 0)
+        return 0;
+    return ntohs(addr.sin_port);
+}
+
 void TcpTransport::acceptNew() {
     while (true) {
         int fd = ::accept(listenFd_, nullptr, nullptr);

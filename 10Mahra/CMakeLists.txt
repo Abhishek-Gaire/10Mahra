@@ -27,6 +27,7 @@ add_library(nepali_net STATIC
     net/game_server.cpp
     net/game_room.cpp
     net/tcp_transport.cpp
+    net/client_transport.cpp
     net/settings_store.cpp)
 target_include_directories(nepali_net PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/net)
 target_link_libraries(nepali_net PUBLIC nepali_core nlohmann_json Threads::Threads)
@@ -36,6 +37,12 @@ add_executable(nepali_card_game
     client/main.cpp)
 target_include_directories(nepali_card_game PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/sim)
 target_link_libraries(nepali_card_game PRIVATE nepali_net nepali_core)
+
+# #29: tiny console native client — exercises the length-prefixed-JSON TCP
+# link against a host started with `--tcp-port N`, without a UI.
+add_executable(nepali_tcp_client
+    client/tcp_client_main.cpp)
+target_link_libraries(nepali_tcp_client PRIVATE nepali_net nepali_core)
 
 # #40: headless AI-vs-AI simulator (header-only driver + CLI).
 add_executable(nepali_sim
@@ -56,5 +63,11 @@ add_executable(nepali_net_tests
     tests/test_transport.cpp)
 target_link_libraries(nepali_net_tests PRIVATE nepali_net)
 add_test(NAME transport_tests COMMAND nepali_net_tests)
+
+# #29: native TCP client end-to-end tests (real client thread + server codec).
+add_executable(nepali_client_transport_tests
+    tests/test_client_transport.cpp)
+target_link_libraries(nepali_client_transport_tests PRIVATE nepali_net)
+add_test(NAME client_transport_tests COMMAND nepali_client_transport_tests)
 
 # The binary falls back to ui/game.html on disk, so no embed step is required.

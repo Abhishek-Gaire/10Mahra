@@ -152,6 +152,7 @@ authoritatively. The browser never sees AI hands — only card counts.
 │   ├── game_room.hpp / .cpp           host: seats, privacy routing, commands
 │   ├── loopback_transport.hpp         in-process peers (single-player, tests)
 │   ├── tcp_transport.hpp / .cpp       native TCP listener (--tcp-port)
+│   ├── client_transport.hpp / .cpp    #29 native client: network thread + event queue
 │   ├── bluetooth_relay_transport.hpp  JNI/RFCOMM byte seam (#35)
 │   ├── game_server.hpp / .cpp         HTTP + WebSocket adapter over GameRoom
 │   ├── settings_store.*               settings.json persistence
@@ -160,13 +161,15 @@ authoritatively. The browser never sees AI hands — only card counts.
 │   ├── net_util.hpp                   base64, SHA-1, WebSocket framing
 │   └── embedded_ui.h                  generated from ui/game.html by build.sh
 ├── client/                            executable: links net
-│   └── main.cpp                       flags (--port, --tcp-port, --html, --simulate N)
+│   ├── main.cpp                       flags (--port, --tcp-port, --html, --simulate N)
+│   └── tcp_client_main.cpp            #29 tiny console native client
 ├── sim/                               header-only simulator + CLI (#40, links core)
 │   ├── simulator.hpp                  4-AI driver + invariant checks
 │   └── sim_main.cpp                   `nepali_sim [games]`
 ├── tests/                             doctest unit tests
 │   ├── test_game_core.cpp             rules (#40, links core only)
-│   └── test_transport.cpp             transports + room privacy (#36, links net)
+│   ├── test_transport.cpp             transports + room privacy (#36, links net)
+│   └── test_client_transport.cpp      #29 real TCP client↔server (links net)
 ├── third_party/                       nlohmann/json + doctest, both vendored
 ├── ui/game.html                       scenes, CSS, and the inlined JS client
 ├── tools/embed_html.py                generates embedded_ui.h
@@ -185,6 +188,11 @@ Key design ideas:
   TCP (`--tcp-port N`), the Bluetooth relay and the in-process loopback all
   feed the same room. Callbacks only enqueue; `pump()` processes one serial
   batch per tick, so rules are never touched from a socket/JNI thread.
+- **Native client side (#29).** `ClientTransport` uses the same 4-byte-length
+  codec at the other end of the wire. Its network thread owns a non-blocking
+  socket, and the app/render loop calls `drainEvents()` once per frame and
+  `send()` to the host — no socket call blocks the UI. `nepali_tcp_client` is a
+  tiny console client for testing `./build/nepali_card_game --tcp-port N`.
 - **Event batches.** A single client action can produce many server events
   (your card + three AI cards + trick result + next turn). They are broadcast
   in order; the browser queues them and applies them one at a time with
@@ -557,10 +565,11 @@ shows the round, per-team tens, trump badge and dealer.
 
 ```bash
 cd 10Mahra
-./build.sh                       # regenerates embedded_ui.h, compiles 4 binaries
-./build/nepali_card_game         # http://localhost:8080
+./build.sh                       # regenerates embedded_ui.h, compiles 6 binaries
+./build/nepali_card_game         # http://localhost:8080 (+ --tcp-port N for #29)
 ./build/nepali_core_tests        # rules
 ./build/nepali_net_tests         # transports + privacy routing
+./build/nepali_client_transport_tests  # #29 native client round-trip
 python3 scripts/smoke_test.py 8080
 ```
 
