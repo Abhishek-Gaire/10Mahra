@@ -21,9 +21,9 @@
 namespace nepali {
 
 GameServer::GameServer(int port, std::string html, int tcpPort,
-                       std::string snapshotPath)
+                       std::string snapshotPath, std::string statsPath)
     : port_(port), html_(std::move(html)), tcpPort_(tcpPort),
-      room_(*this, std::move(snapshotPath)) {
+      room_(*this, std::move(snapshotPath), std::move(statsPath)) {
     if (html_.empty()) {
 #if __has_include("embedded_ui.h")
         html_ = kEmbeddedUiHtml;

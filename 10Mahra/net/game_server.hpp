@@ -24,7 +24,8 @@ namespace nepali {
 class GameServer : public Transport {
 public:
     GameServer(int port, std::string html, int tcpPort = 0,
-               std::string snapshotPath = "snapshot.json");
+               std::string snapshotPath = "snapshot.json",
+               std::string statsPath = "stats.json");
 
     int run();  // blocks until SIGINT/SIGTERM
 

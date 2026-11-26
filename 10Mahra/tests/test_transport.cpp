@@ -14,6 +14,7 @@
 #include "game_room.hpp"
 #include "loopback_transport.hpp"
 #include "net_util.hpp"
+#include "stats_store.hpp"
 #include "transport.hpp"
 
 using namespace nepali;
@@ -126,7 +127,7 @@ TEST_CASE("loopback transport reports lifecycle and records outbound messages") 
 
 TEST_CASE("GameRoom sends welcome and private deals to the right peer only") {
     LoopbackTransport net;
-    GameRoom room(net, "");   // no snapshot file in tests
+    GameRoom room(net, "", "");   // no snapshot file in tests
 
     PeerId south = net.connect();
     PeerId west = net.connect();
@@ -217,9 +218,55 @@ TEST_CASE("Bluetooth relay uses the shared framing and emits JSON messages") {
     CHECK(nlohmann::json::parse(decoded[0])["type"] == "joined");
 }
 
+TEST_CASE("lifetime stats record rounds/matches and survive a reload") {
+    TempFile file("nepali_stats_test.json");
+    {
+        StatsStore st(file.path);
+        st.recordRound({{"type", "round_over"}, {"tie", false},
+                        {"winnerTeam", 0}, {"reason", "four_tens"}});
+        st.recordRound({{"type", "round_over"}, {"tie", true},
+                        {"winnerTeam", -1}, {"reason", "tie"}});
+        st.recordMatch({{"type", "match_over"}, {"winnerTeam", 0}});
+        CHECK(st.get().rounds == 2);
+        CHECK(st.get().teamWins[0] == 1);
+        CHECK(st.get().ties == 1);
+        CHECK(st.get().sweeps == 1);
+        CHECK(st.get().matches == 1);
+        CHECK(st.get().matchWins[0] == 1);
+    }
+    {
+        StatsStore st(file.path);
+        st.load();
+        CHECK(st.get().rounds == 2);
+        CHECK(st.get().teamWins[0] == 1);
+        st.reset();
+        CHECK(st.get().rounds == 0);
+        CHECK(st.get().matchWins[0] == 0);
+    }
+}
+
+TEST_CASE("welcome carries stats and reset_stats clears them") {
+    LoopbackTransport net;
+    GameRoom room(net, "", "");            // no persistence in tests
+    PeerId south = net.connect();
+    room.pump();
+    auto sent = net.sent();
+    const auto* w = findFor(sent, south, "welcome");
+    REQUIRE(w != nullptr);
+    CHECK((*w)["stats"]["rounds"] == 0);
+
+    net.clearSent();
+    room.enqueueMessage(south, nlohmann::json{{"type", "reset_stats"}});
+    room.pump();
+    const auto statsSent = net.sent();
+    const auto* st = findFor(statsSent, south, "stats");
+    REQUIRE(st != nullptr);
+    CHECK((*st)["stats"]["rounds"] == 0);
+}
+
 TEST_CASE("a reconnecting seat gets a redacted state snapshot, not another hand") {
     LoopbackTransport net;
-    GameRoom room(net, "");
+    GameRoom room(net, "", "");
     PeerId south = net.connect();
     PeerId west = net.connect();
     room.pump();
@@ -258,7 +305,7 @@ TEST_CASE("a reconnecting seat gets a redacted state snapshot, not another hand"
 
 TEST_CASE("set_rules validates input and applies the chosen rules at start_game") {
     LoopbackTransport net;
-    GameRoom room(net, "");
+    GameRoom room(net, "", "");
     PeerId south = net.connect();
     room.pump();
     net.clearSent();
@@ -307,7 +354,7 @@ TEST_CASE("a saved snapshot resumes the round after the host restarts") {
     TempFile file("nepali_snapshot_test.json");
     {
         LoopbackTransport net;
-        GameRoom room(net, file.path);
+        GameRoom room(net, file.path, "");
         PeerId south = net.connect();
         room.pump();
         room.enqueueMessage(south, nlohmann::json{{"type", "start_game"}});
@@ -330,7 +377,7 @@ TEST_CASE("a saved snapshot resumes the round after the host restarts") {
     }
     {
         LoopbackTransport net;
-        GameRoom room(net, file.path);          // fresh host reads the save
+        GameRoom room(net, file.path, "");          // fresh host reads the save
         CHECK(room.session().phase() == Phase::Playing);
         CHECK(room.session().roundNumber() == 1);
         CHECK(room.session().hand(0).size() == 13);

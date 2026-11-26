@@ -361,6 +361,33 @@ TEST_CASE("first-to-N match ends at the target and a sweep counts as one win") {
     CHECK(g.matchWins(1) == 0);
 }
 
+TEST_CASE("round history is recorded, bounded and carried by snapshots") {
+    GameSession g;
+    g.setHumanSeats({false, false, false, false});
+    std::vector<nlohmann::json> events;
+    g.newGame(events);                       // all AI finishes round 1 at once
+    REQUIRE(g.history().size() == 1);
+    CHECK(g.history().back().round == 1);
+
+    for (int i = 0; i < 25; ++i) {
+        events.clear();
+        g.startRound(events);
+    }
+    CHECK(g.history().size() == GameSession::kMaxHistory);
+    CHECK(g.history().back().round == g.roundNumber());
+
+    GameSession restored;
+    REQUIRE(restored.fromJson(g.toJson()));
+    REQUIRE(restored.history().size() == g.history().size());
+    CHECK(restored.history().back().round == g.history().back().round);
+    CHECK(g.stateEvent(0)["history"].size() == g.history().size());
+
+    g.setHumanSeats({true, false, false, false});
+    events.clear();
+    g.newGame(events);                       // a new match clears history
+    CHECK(g.history().empty());
+}
+
 TEST_CASE("face-card rule redeals hands with no J/Q/K/A, AI seats included") {
     Rules on;
     on.requireFaceCard = true;         // the default
@@ -417,8 +444,10 @@ TEST_CASE("old snapshots load with house rules and an empty match") {
     old.erase("rules");
     old.erase("matchWins");
     old.erase("matchOver");
+    old.erase("history");
     GameSession restored;
     REQUIRE(restored.fromJson(old));
+    CHECK(restored.history().empty());
     CHECK(restored.rules().startingDealer == 3);
     CHECK(restored.rules().matchTarget == 0);
     CHECK(restored.matchWins(0) == 0);

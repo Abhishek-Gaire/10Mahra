@@ -232,13 +232,13 @@ Key design ideas:
 | `pick_trump` | `suit`: `"S"`/`"H"`/`"D"`/`"C"` | Picker (South) chooses trump; only valid in the trump pause |
 | `next_round` | — | Only valid after `round_over`; rotates/keeps the dealer |
 | `play_card` | `card`: `"S10"` | Play a card when it is your turn |
-| `goto_scene`, `confirm_leave`, `set_setting`, `reset_settings` | — | Unchanged plumbing |
+| `goto_scene` (`home`/`settings`/`gameplay`/`stats`), `confirm_leave`, `set_setting`, `reset_settings`, `set_rules`, `reset_stats` | — | Scene plumbing, settings, #14 rules, #20 stats reset |
 
 ### Server → client
 
 | `type` | fields | Meaning |
 |---|---|---|
-| `welcome` | `scene`, `settings` | First event on connect |
+| `welcome` | `scene`, `settings`, `stats` | First event on connect; includes lifetime stats (#20) |
 | `transition`, `scene` | `phase`/`duration`, `name` | Fade-through-black scene changes |
 | `deal_part` | `you`, `counts`, `phase`, `picker`, `dealer`, `round`, `tens`, `matchWins`, `matchTarget` | 5 cards with `phase:"trump_pick"`, or 13 cards with `phase:"playing"` |
 | `trump_picked` | `picker`, `suit`, `symbol` | Trump announced; full deal follows in the same batch |
@@ -248,7 +248,8 @@ Key design ideas:
 | `trick_clear` | — | Clear the trick area |
 | `round_over` | `tie`, `winnerTeam`, `reason`, `tens`, `teamCards`, `dealer`, `picker`, `round`, `matchWins`, `matchTarget`, `matchOver` | `winnerTeam` is `-1` on a tie; `reason` is `three_tens`, `four_tens` or `tie` |
 | `match_over` | `winnerTeam`, `wins`, `target`, `round` | Sent after `round_over` when a team reaches the chosen round target (#13) |
-| `state` | same public fields as `deal_part` + `trick`, `turn`, `rules`, `matchWins` | Reconnect catch-up (#15): only the receiver's hand, never another seat's |
+| `state` | same public fields as `deal_part` + `trick`, `turn`, `rules`, `matchWins`, `history` | Reconnect catch-up (#15): only the receiver's hand, never another seat's; #5 history replaces (not appends to) the client list |
+| `stats` | `stats` | Lifetime counters after every `round_over`/`match_over` and on `reset_stats` |
 | `error` | `message` | Out-of-turn pick, invalid suit, illegal card |
 | `settings` | `settings` (includes `rules`) | Settings broadcast; `set_rules` changes it before the game |
 
@@ -426,6 +427,21 @@ early stop at three tens work.
 non-trump card (trump only if that is all it has); when following it plays the
 cheapest card that wins the trick, otherwise its lowest legal card. When void
 it dumps a low card rather than trumping, since trumping is optional here.
+
+### 5.1 Round history and lifetime stats (#5/#20)
+
+`finishRound()` appends a `RoundRecord` (round, winner/dealer, tens, reason,
+match wins after the round) to `GameSession::history_`, capped at 20 entries and
+cleared by `newGame()`. It goes into the #15 snapshot and the reconnect `state`
+event, so a client that reconnects **replaces** its list rather than appending
+to it — otherwise a replayed `round_over` would double-count.
+
+Cumulative counters live outside the session in `net/stats_store.hpp`:
+`StatsStore` records one `round_over` or `match_over` at `GameRoom::emit()` (the
+single authoritative routing point), persists to `stats.json` atomically, and
+broadcasts a `stats` event. It survives new matches and app restarts; `reset_stats`
+clears it. The Stats screen shows rounds, per-team wins, win rate, ties, sweeps,
+matches won and the recent-round list. `--stats <path>` overrides the file.
 
 ---
 

@@ -20,6 +20,7 @@ void GameSession::newGame(std::vector<nlohmann::json>& events) {
     matchWins_ = {0, 0};               // #13: a new match starts from zero
     matchOver_ = false;
     redealCount_ = 0;
+    history_.clear();                  // #5: history is per match
     dealer_ = rules_.startingDealer;   // #14: chosen before the game starts
     round_ = 0;
     startRound(events);
@@ -96,6 +97,7 @@ void GameSession::reset() {
     matchWins_ = {0, 0};
     matchOver_ = false;
     redealCount_ = 0;
+    history_.clear();
 }
 
 // #14 (opt-in, on by default): every seat — human or AI — must hold at least
@@ -167,6 +169,9 @@ nlohmann::json GameSession::toJson() const {
     for (const auto& pc : trick_)
         trick.push_back({{"seat", pc.seat}, {"card", pc.card.id()}});
 
+    nlohmann::json history = nlohmann::json::array();
+    for (const auto& r : history_) history.push_back(r.toJson());
+
     return {{"version", kSnapshotVersion}, {"phase", phaseName(phase_)},
             {"round", round_}, {"dealer", dealer_}, {"picker", picker_},
             {"leader", leader_}, {"turn", turn_},
@@ -175,7 +180,8 @@ nlohmann::json GameSession::toJson() const {
             {"tens", tens_}, {"cardsWon", cardsWon_},
             {"hands", hands}, {"deck", cardIds(deck_)}, {"trick", trick},
             {"humanSeats", humanSeats_}, {"rules", rules_.toJson()},
-            {"matchWins", matchWins_}, {"matchOver", matchOver_}};
+            {"matchWins", matchWins_}, {"matchOver", matchOver_},
+            {"history", history}};
 }
 
 bool GameSession::fromJson(const nlohmann::json& j) {
@@ -290,6 +296,29 @@ bool GameSession::fromJson(const nlohmann::json& j) {
         const bool matchOver = j.value("matchOver", false);
         if (matchOver && phase != Phase::RoundOver) return false;
 
+        // #5: additive — saves from before history existed simply start empty.
+        std::vector<RoundRecord> history;
+        if (j.contains("history")) {
+            if (!j["history"].is_array() || j["history"].size() > kMaxHistory) return false;
+            for (const auto& hr : j["history"]) {
+                if (!hr.is_object() || !hr.contains("round") || !hr.contains("tens") ||
+                    !hr.contains("matchWins")) return false;
+                RoundRecord rec;
+                rec.round = hr["round"].get<int>();
+                rec.winnerTeam = hr.value("winnerTeam", -1);
+                rec.dealer = hr.value("dealer", 0);
+                rec.reason = hr.value("reason", std::string("tie"));
+                auto rt = hr["tens"].get<std::array<int, 2>>();
+                auto rw = hr["matchWins"].get<std::array<int, 2>>();
+                if (rec.round < 0 || rec.winnerTeam < -1 || rec.winnerTeam > 1 ||
+                    rec.dealer < 0 || rec.dealer > 3 || rt[0] < 0 || rt[1] < 0 ||
+                    rw[0] < 0 || rw[1] < 0) return false;
+                rec.tens = rt;
+                rec.matchWins = rw;
+                history.push_back(rec);
+            }
+        }
+
         for (int s = 0; s < 4; ++s) hands_[s] = hands[s];
         deck_ = deck;
         trick_ = trick;
@@ -308,6 +337,7 @@ bool GameSession::fromJson(const nlohmann::json& j) {
         rules_ = rules;
         matchWins_ = matchWins;
         matchOver_ = matchOver;
+        history_ = history;
         return true;
     } catch (const std::exception&) {
         return false;
@@ -330,6 +360,9 @@ nlohmann::json GameSession::stateEvent(int seat) const {
     nlohmann::json trump = nullptr;
     if (trumpChosen_) trump = std::string(1, suitLetter(trump_));
 
+    nlohmann::json history = nlohmann::json::array();
+    for (const auto& r : history_) history.push_back(r.toJson());
+
     int winnerTeam = -1;
     std::string reason = "tie";
     if (phase_ == Phase::RoundOver && (tens_[0] >= 3 || tens_[1] >= 3)) {
@@ -346,7 +379,8 @@ nlohmann::json GameSession::stateEvent(int seat) const {
             {"trickNumber", trickNumber_}, {"trick", trick},
             {"tie", winnerTeam < 0}, {"winnerTeam", winnerTeam}, {"reason", reason},
             {"rules", rules_.toJson()}, {"matchWins", matchWins_},
-            {"matchTarget", rules_.matchTarget}, {"matchOver", matchOver_}};
+            {"matchTarget", rules_.matchTarget}, {"matchOver", matchOver_},
+            {"history", history}};
 }
 
 // ------------------------------------------------------------ trump
@@ -524,6 +558,7 @@ void GameSession::resolveTrick(std::vector<nlohmann::json>& events) {
 
 // ── SEAM 3: round end + dealer rotation ──────────────────────────────
 void GameSession::finishRound(std::vector<nlohmann::json>& events) {
+    const int dealtBy = dealer_;                   // dealer of the round just played
     const bool tie = !roundDecided();              // only possible after 13 tricks
     int winnerTeam = tie ? -1 : (tens_[0] >= 3 ? 0 : 1);
     std::string reason = tie ? "tie"
@@ -558,6 +593,19 @@ void GameSession::finishRound(std::vector<nlohmann::json>& events) {
 
     phase_ = Phase::RoundOver;
     turn_ = -1;
+
+    // #5: remember the round on the host so a reconnecting client sees the
+    // same history. Cap it so a long match cannot grow the save forever.
+    RoundRecord rec;
+    rec.round = round_;
+    rec.winnerTeam = winnerTeam;
+    rec.dealer = dealtBy;
+    rec.tens = tens_;
+    rec.matchWins = matchWins_;
+    rec.reason = reason;
+    history_.push_back(rec);
+    if (history_.size() > kMaxHistory)
+        history_.erase(history_.begin());
 
     events.push_back({{"type", "round_over"}, {"tie", tie},
                       {"winnerTeam", winnerTeam}, {"reason", reason},

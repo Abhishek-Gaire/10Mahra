@@ -26,7 +26,8 @@ client → net → core
 - `net/` — `Transport` interface (#36) with TCP, Bluetooth-relay and loopback
   implementations, plus `GameRoom` (host/seat/privacy routing) and the
   HTTP/WebSocket bridge. Depends on `core`. Transport callbacks only enqueue;
-  `GameRoom::pump()` processes them serially.
+  `GameRoom::pump()` processes them serially. `net/` also holds the small
+  stores for settings, #15 snapshots and #20 lifetime stats.
 - `client/` — thin bootstrap (`main.cpp`); raylib scenes are planned but not
   implemented.
 - `sim/` — header-only AI-vs-AI driver + CLI; links `core` only.

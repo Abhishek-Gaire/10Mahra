@@ -19,6 +19,7 @@
 #include "scene_manager.hpp"
 #include "settings_store.hpp"
 #include "snapshot_store.hpp"
+#include "stats_store.hpp"
 #include "transport.hpp"
 
 namespace nepali {
@@ -27,7 +28,8 @@ class GameRoom {
 public:
     // `snapshotPath` may be empty to disable #15 persistence (tests, or a
     // client that only wants an in-memory room).
-    explicit GameRoom(Transport& transport, std::string snapshotPath = "snapshot.json");
+    explicit GameRoom(Transport& transport, std::string snapshotPath = "snapshot.json",
+                      std::string statsPath = "stats.json");
 
     // Thread-safe entry points: transports call these from their own threads.
     void onConnected(PeerId peer);
@@ -75,6 +77,7 @@ private:
 
     int seatOf(PeerId peer) const;
     nlohmann::json settingsEvent() const;
+    nlohmann::json statsEvent() const;
     nlohmann::json welcomeEvent(int seat) const;
     nlohmann::json seatsEvent() const;
 
@@ -88,6 +91,7 @@ private:
     AudioManager audio_;
     SceneManager scenes_;
     SnapshotStore snapshots_;
+    StatsStore stats_;
     bool seatsDirty_ = false;
     bool snapshotDirty_ = false;
 };

@@ -7,13 +7,16 @@
 
 namespace nepali {
 
-GameRoom::GameRoom(Transport& transport, std::string snapshotPath)
+GameRoom::GameRoom(Transport& transport, std::string snapshotPath,
+                   std::string statsPath)
     : transport_(transport),
       store_("settings.json"),
       scenes_([this](const nlohmann::json& ev) { broadcast(ev); }),
-      snapshots_(std::move(snapshotPath)) {
+      snapshots_(std::move(snapshotPath)),
+      stats_(std::move(statsPath)) {
     store_.load();
     audio_.applySettings(store_.get());
+    stats_.load();                       // #20: lifetime stats survive restarts
 
     // #15: resume an in-progress round if a valid save exists. An empty
     // snapshot path (tests) leaves the host in its normal fresh-game state.
@@ -192,6 +195,15 @@ void GameRoom::broadcast(const nlohmann::json& ev) {
 
 void GameRoom::emit(const nlohmann::json& ev) {
     const std::string type = ev.value("type", std::string());
+    // #20: observe the authoritative round/match events at the single routing
+    // point, so AI and human games are counted identically and only once.
+    if (type == "round_over") {
+        stats_.recordRound(ev);
+        broadcast(statsEvent());
+    } else if (type == "match_over") {
+        stats_.recordMatch(ev);
+        broadcast(statsEvent());
+    }
     // Both deal_part and the reconnect state carry a seat's private hand.
     if (type == "deal_part" || type == "state")
         sendToSeat(ev.value("seat", -1), ev);
@@ -203,9 +215,14 @@ nlohmann::json GameRoom::settingsEvent() const {
     return {{"type", "settings"}, {"settings", store_.get().toJson()}};
 }
 
+nlohmann::json GameRoom::statsEvent() const {
+    return {{"type", "stats"}, {"stats", stats_.get().toJson()}};
+}
+
 nlohmann::json GameRoom::welcomeEvent(int seat) const {
     return {{"type", "welcome"}, {"scene", scenes_.current()}, {"seat", seat},
-            {"settings", store_.get().toJson()}};
+            {"settings", store_.get().toJson()},
+            {"stats", stats_.get().toJson()}};
 }
 
 nlohmann::json GameRoom::seatsEvent() const {
@@ -296,7 +313,8 @@ void GameRoom::processMessage(PeerId peer, const nlohmann::json& msg) {
         }
     } else if (type == "goto_scene") {
         const std::string scene = msg.value("scene", std::string("home"));
-        if (scene != "home" && scene != "settings" && scene != "gameplay") return;
+        if (scene != "home" && scene != "settings" &&
+            scene != "gameplay" && scene != "stats") return;
         if (scene != "gameplay") session_.reset();
         scenes_.loadScene(scene);
         snapshotDirty_ = true;
@@ -323,6 +341,9 @@ void GameRoom::processMessage(PeerId peer, const nlohmann::json& msg) {
         store_.resetToDefaults();
         audio_.applySettings(store_.get());
         broadcast(settingsEvent());
+    } else if (type == "reset_stats") {
+        stats_.reset();
+        broadcast(statsEvent());
     } else if (type == "confirm_leave") {
         session_.reset();
         scenes_.loadScene("home");

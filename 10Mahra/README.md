@@ -48,6 +48,8 @@ Options:
 ./build/nepali_card_game --port 9000
 ./build/nepali_card_game --html ui/game.html   # explicit UI path
 ./build/nepali_card_game --tcp-port 9001        # native TCP link (#29)
+./build/nepali_card_game --snapshot /path/save.json   # #15 save/resume file
+./build/nepali_card_game --stats /path/stats.json     # #20 lifetime stats file
 ```
 
 `curl http://localhost:8080/health` → `{"ok":true}`.
@@ -67,9 +69,12 @@ identical on both.
 - Persistent settings (`settings.json` next to the binary): music, SFX,
   speed, language (English / नेपाली).
 - WebAudio click/card blips honouring the SFX volume.
-- Reconnect handling: mid-round clients get their hand (5 cards during the
-  trump pause, 13 during play) back; a finished or abandoned round normalizes
-  the table back to Home.
+- Reconnect handling: mid-round clients get a redacted state snapshot back;
+  a finished or abandoned round normalizes the table back to Home.
+- **Round history** (#5) on the Stats screen: the last 20 rounds with winner,
+  tens and reason, carried in saves and the reconnect snapshot.
+- **Lifetime stats** (#20) in `stats.json`: rounds, team wins, win rate, ties,
+  sweeps and match wins, counted by the host and resettable from the UI.
 - Optional single-binary mode: `build.sh` embeds the UI into
   `net/embedded_ui.h`, and the server falls back to it when `ui/game.html` is
   missing.

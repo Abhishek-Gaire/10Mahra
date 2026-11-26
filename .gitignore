@@ -17,6 +17,8 @@ Makefile
 10Mahra/settings.json
 10Mahra/snapshot.json
 10Mahra/snapshot.json.tmp
+10Mahra/stats.json
+10Mahra/stats.json.tmp
 
 # Editor / OS noise
 .vscode/

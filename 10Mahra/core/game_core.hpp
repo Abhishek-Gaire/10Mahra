@@ -18,6 +18,22 @@ struct PlayedCard {
     Card card;
 };
 
+// #5: one line of recent-round history, kept by the host so reconnect/resume
+// shows the same list. All fields are public information.
+struct RoundRecord {
+    int round = 0;
+    int winnerTeam = -1;                 // -1 = tie
+    int dealer = 0;
+    std::array<int, 2> tens{0, 0};
+    std::array<int, 2> matchWins{0, 0};
+    std::string reason = "tie";          // three_tens | four_tens | tie
+
+    nlohmann::json toJson() const {
+        return {{"round", round}, {"winnerTeam", winnerTeam}, {"dealer", dealer},
+                {"tens", tens}, {"matchWins", matchWins}, {"reason", reason}};
+    }
+};
+
 enum class Phase { Idle, TrumpSelection, Playing, RoundOver };
 
 class GameSession {
@@ -29,6 +45,7 @@ public:
     static constexpr int kFirstDeal    = 5;
     static constexpr int kSnapshotVersion = 1;
     static constexpr int kMaxFaceRedeals = 25;
+    static constexpr std::size_t kMaxHistory = 20;
 
     static int teamOf(int seat) { return seat % 2; }
 
@@ -45,6 +62,7 @@ public:
     const Rules& rules() const { return rules_; }
     int matchWins(int team) const { return matchWins_[team]; }
     bool matchOver() const { return matchOver_; }
+    const std::vector<RoundRecord>& history() const { return history_; }
 
     void newGame(std::vector<nlohmann::json>& events);    // rules + round 1
     void startRound(std::vector<nlohmann::json>& events); // redeal (keeps dealer rules)
@@ -141,6 +159,7 @@ private:
     bool matchOver_ = false;
     Rules rules_;
     int redealCount_ = 0;    // face-card rule retries within the current round
+    std::vector<RoundRecord> history_;   // #5, newest last, bounded
 };
 
 }  // namespace nepali

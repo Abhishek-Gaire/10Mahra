@@ -220,6 +220,37 @@ input[type=checkbox] { accent-color: #D4A843; width: 18px; height: 18px; cursor:
 }
 .match-btn.active { background: #D4A843; color: #1A0A00; border-color: #D4A843; font-weight: 700; }
 
+/* Stats + round history (#5/#20) */
+.stats-panel {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: min(620px, 92vw); max-height: 86vh; overflow-y: auto;
+  background: rgba(42, 26, 14, .96); border: 2px solid #8B5E3C;
+  border-radius: 14px; padding: clamp(16px, 3vw, 30px);
+  color: var(--cream); z-index: 3;
+}
+.stats-panel h2, .stats-panel h3 {
+  color: #E8C98A; text-align: center; margin: 0 0 12px; letter-spacing: .1em;
+}
+.stats-grid {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 8px 18px; margin-bottom: 14px;
+  font-size: clamp(.8rem, 1.6vw, .95rem);
+}
+.stats-grid div {
+  display: flex; justify-content: space-between; gap: 10px;
+  border-bottom: 1px dashed rgba(139, 94, 60, .4); padding: 5px 2px;
+}
+.stats-grid b { color: #7EE8FA; font-variant-numeric: tabular-nums; }
+.history-list { list-style: none; padding: 0; margin: 0 0 14px; max-height: 30vh; overflow-y: auto; }
+.history-list li {
+  display: flex; justify-content: space-between; gap: 10px;
+  padding: 5px 4px; border-bottom: 1px dashed rgba(139, 94, 60, .35);
+  font-size: clamp(.75rem, 1.5vw, .9rem);
+}
+.history-list .win { color: #7EE8FA; }
+.history-list .loss { color: #E8C98A; }
+.history-list .tie { color: #C4A882; }
+#btn-reset-stats { display: block; margin: 0 auto; padding: 8px 22px; }
+
 /* ─────────────────────────────────────────────────────────────────────
    GAMEPLAY — the browser's Canvas Scaler
    ───────────────────────────────────────────────────────────────────── */
@@ -624,6 +655,7 @@ input[type=checkbox] { accent-color: #D4A843; width: 18px; height: 18px; cursor:
       <div class="home-menu">
         <button class="wood-btn big" id="btn-play" data-i18n="play">PLAY</button>
         <button class="wood-btn big" id="btn-settings" data-i18n="settings">SETTINGS</button>
+        <button class="wood-btn big" id="btn-stats" data-i18n="stats">STATS</button>
       </div>
       <div class="home-match">
         <label data-i18n="matchLength">Rounds to win (a sweep counts as one)</label>
@@ -714,6 +746,27 @@ input[type=checkbox] { accent-color: #D4A843; width: 18px; height: 18px; cursor:
       </select>
     </div>
     <button class="wood-btn" id="btn-reset" data-i18n="reset">Reset to Defaults</button>
+  </div>
+</section>
+
+<!-- ── STATS + recent rounds (#5/#20) ──────────────────────────────── -->
+<section id="scene-stats" class="scene">
+  <div class="home-bg dim"></div>
+  <button class="back-btn" id="btn-stats-back" data-i18n="back">← Back</button>
+  <div class="stats-panel">
+    <h2 data-i18n="statsTitle">Statistics</h2>
+    <div class="stats-grid">
+      <div><span data-i18n="roundsPlayed">Rounds played</span><b id="st-rounds">0</b></div>
+      <div><span data-i18n="yourWins">Your wins</span><b id="st-win0">0</b></div>
+      <div><span data-i18n="opponentWins">Opponent wins</span><b id="st-win1">0</b></div>
+      <div><span data-i18n="winRate">Your win rate</span><b id="st-rate">–</b></div>
+      <div><span data-i18n="ties">Ties</span><b id="st-ties">0</b></div>
+      <div><span data-i18n="sweeps">Sweeps</span><b id="st-sweeps">0</b></div>
+      <div><span data-i18n="matchesWon">Matches won</span><b id="st-matches">0</b></div>
+    </div>
+    <h3 data-i18n="recentRounds">Recent rounds</h3>
+    <ul class="history-list" id="history-list"></ul>
+    <button class="wood-btn" id="btn-reset-stats" data-i18n="resetStats">Reset Stats</button>
   </div>
 </section>
 
@@ -836,6 +889,9 @@ const state = {
   matchWins: [0, 0],
   matchTarget: 0,
   matchOver: false,
+  history: [],              // #5: recent rounds (public, from host)
+  stats: { rounds: 0, teamWins: [0, 0], ties: 0, sweeps: 0,
+           matches: 0, matchWins: [0, 0] },   // #20: lifetime, from host
   phase: 'idle',            // idle | trump | playing | roundover
   hand: [],                 // South's cards [{id, rank, suit, red}]
   counts: [0, 0, 0, 0],     // cards left per seat (AI hands stay hidden)
@@ -922,6 +978,48 @@ function delayFor(msg) {
   }
 }
 
+// ── History + stats (#5/#20) ────────────────────────────────────────
+function recordHistory(msg) {
+  if (typeof msg.round !== 'number') return;
+  if (state.history.some((r) => r.round === msg.round)) return;  // no duplicates
+  state.history.push({
+    round: msg.round, winnerTeam: msg.winnerTeam, dealer: msg.dealer,
+    tens: msg.tens || [0, 0], matchWins: msg.matchWins || state.matchWins,
+    reason: msg.reason || 'tie',
+  });
+  if (state.history.length > 20) state.history.shift();
+  renderStats();
+}
+
+function renderStats() {
+  const s = state.stats || {};
+  const w0 = (s.teamWins && s.teamWins[0]) || 0;
+  const w1 = (s.teamWins && s.teamWins[1]) || 0;
+  const decided = w0 + w1;
+  $('st-rounds').textContent = s.rounds || 0;
+  $('st-win0').textContent = w0;
+  $('st-win1').textContent = w1;
+  $('st-rate').textContent = decided ? `${Math.round(100 * w0 / decided)}%` : '–';
+  $('st-ties').textContent = s.ties || 0;
+  $('st-sweeps').textContent = s.sweeps || 0;
+  const mw = s.matchWins || [0, 0];
+  $('st-matches').textContent = `${mw[0]} : ${mw[1]}`;
+
+  const list = $('history-list');
+  list.innerHTML = '';
+  state.history.slice().reverse().forEach((r) => {
+    const li = document.createElement('li');
+    const cls = r.winnerTeam === -1 ? 'tie' : (r.winnerTeam === 0 ? 'win' : 'loss');
+    const label = r.winnerTeam === -1 ? t('tie')
+                : r.winnerTeam === 0 ? t('yourTeam') : t('opponents');
+    const result = `<span>R${r.round} · <span class="${cls}">${label}</span></span>`;
+    const detail = `${t('tens')} ${(r.tens || [0, 0]).join(':')}` +
+      (r.reason === 'four_tens' ? ` · ${t('sweepShort')}` : '');
+    li.innerHTML = `${result}<span>${detail}</span>`;
+    list.appendChild(li);
+  });
+}
+
 // ── Apply a server event ─────────────────────────────────────────────
 function applyMatch(msg) {
   if (Array.isArray(msg.matchWins)) state.matchWins = msg.matchWins.slice(0, 2);
@@ -938,6 +1036,7 @@ function apply(msg) {
       leavingGame = false;
       state.scene = msg.scene || 'home';
       state.settings = Object.assign({}, state.settings, msg.settings || {});
+      if (msg.stats) state.stats = msg.stats;
       state.phase = 'idle';
       showScene(state.scene);
       applySettings();
@@ -952,6 +1051,10 @@ function apply(msg) {
     case 'settings':
       state.settings = Object.assign({}, state.settings, msg.settings || {});
       applySettings();
+      break;
+    case 'stats':
+      state.stats = msg.stats || state.stats;
+      renderStats();
       break;
     case 'deal_part':
       leavingGame = false;
@@ -984,6 +1087,7 @@ function apply(msg) {
     case 'state': {
       // #15 reconnect / resume: one redacted snapshot rebuilds the whole table.
       leavingGame = false;
+      state.history = msg.history || [];   // #5: replaces, never appends
       state.scene = 'gameplay';
       showScene('gameplay');
       state.hand = msg.you || [];
@@ -1064,6 +1168,7 @@ function apply(msg) {
       state.turn = -1;
       state.tens = msg.tens;
       state.teamCards = msg.teamCards;
+      recordHistory(msg);                // #5: one line per finished round
       applyMatch(msg);                   // #13: wins + first-to-N target
       if (!leavingGame) {
         if (state.matchOver) showMatchOver();
@@ -1481,7 +1586,8 @@ function clickSound() { blip(520, 0.06, 0.14); }
 // ── i18n ─────────────────────────────────────────────────────────────
 const I18N = {
   English: {
-    play: 'PLAY', settings: 'SETTINGS', back: '← Back', leave: 'Leave Game',
+    play: 'PLAY', settings: 'SETTINGS', stats: 'STATS',
+    back: '← Back', leave: 'Leave Game',
     leaveTitle: 'Leave Game?',
     leaveBody: 'Are you sure you want to return to the main menu?',
     yes: 'Yes', no: 'No', reset: 'Reset to Defaults',
@@ -1504,9 +1610,15 @@ const I18N = {
     matchOver: 'Match Over', newMatch: 'New Match',
     youWonMatch: 'You won the match!', opponentsWonMatch: 'Opponents won the match',
     matchResult: (a, b, target) => `Rounds won — You ${a} : ${b} Opponents · first to ${target}`,
+    statsTitle: 'Statistics', roundsPlayed: 'Rounds played',
+    yourWins: 'Your wins', opponentWins: 'Opponent wins', winRate: 'Your win rate',
+    ties: 'Ties', sweeps: 'Sweeps', matchesWon: 'Matches won (you : opponents)',
+    recentRounds: 'Recent rounds', resetStats: 'Reset Stats',
+    yourTeam: 'Your team', opponents: 'Opponents', tens: 'Tens', sweepShort: 'sweep',
   },
   Nepali: {
-    play: 'खेल सुरु', settings: 'सेटिङ', back: '← फर्कनुहोस्', leave: 'खेल छोड्नुहोस्',
+    play: 'खेल सुरु', settings: 'सेटिङ', stats: 'तथ्याङ्क',
+    back: '← फर्कनुहोस्', leave: 'खेल छोड्नुहोस्',
     leaveTitle: 'खेल छोड्नुहोस्?',
     leaveBody: 'के तपाईं मुख्य मेनुमा फर्कन चाहनुहुन्छ?',
     yes: 'हो', no: 'होइन', reset: 'पूर्वनिर्धारितमा फर्काउनुहोस्',
@@ -1529,6 +1641,11 @@ const I18N = {
     matchOver: 'म्याच समाप्त', newMatch: 'नयाँ म्याच',
     youWonMatch: 'तपाईंले म्याच जित्नुभयो!', opponentsWonMatch: 'प्रतिद्वन्द्वीले म्याच जिते',
     matchResult: (a, b, target) => `जितेको राउन्ड — तपाईं ${a} : ${b} प्रतिद्वन्द्वी · पहिले ${target}`,
+    statsTitle: 'तथ्याङ्क', roundsPlayed: 'खेलेको राउन्ड',
+    yourWins: 'तपाईंको जित', opponentWins: 'प्रतिद्वन्द्वीको जित', winRate: 'तपाईंको जित दर',
+    ties: 'बराबरी', sweeps: 'स्वीप', matchesWon: 'जितेको म्याच (तपाईं : प्रतिद्वन्द्वी)',
+    recentRounds: 'हालका राउन्ड', resetStats: 'तथ्याङ्क मेटाउनुहोस्',
+    yourTeam: 'तपाईंको टोली', opponents: 'प्रतिद्वन्द्वी', tens: 'दस', sweepShort: 'स्वीप',
   },
 };
 function t(key, ...args) {
@@ -1561,6 +1678,19 @@ $('btn-play').addEventListener('click', () => {
 $('btn-settings').addEventListener('click', () => {
   clickSound();
   net.send({ type: 'goto_scene', scene: 'settings' });
+});
+$('btn-stats').addEventListener('click', () => {
+  clickSound();
+  renderStats();
+  net.send({ type: 'goto_scene', scene: 'stats' });
+});
+$('btn-stats-back').addEventListener('click', () => {
+  clickSound();
+  net.send({ type: 'goto_scene', scene: 'home' });
+});
+$('btn-reset-stats').addEventListener('click', () => {
+  clickSound();
+  net.send({ type: 'reset_stats' });
 });
 $('btn-back').addEventListener('click', () => {
   clickSound();
