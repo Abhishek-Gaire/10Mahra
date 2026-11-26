@@ -28,6 +28,7 @@ public:
     static constexpr int kCardsPerHand = 13;
     static constexpr int kFirstDeal    = 5;
     static constexpr int kSnapshotVersion = 1;
+    static constexpr int kMaxFaceRedeals = 25;
 
     static int teamOf(int seat) { return seat % 2; }
 
@@ -47,6 +48,8 @@ public:
 
     void newGame(std::vector<nlohmann::json>& events);    // rules + round 1
     void startRound(std::vector<nlohmann::json>& events); // redeal (keeps dealer rules)
+    // `redeal` keeps the same round number and dealer (face-card rule retry).
+    void startRound(std::vector<nlohmann::json>& events, bool redeal);
     void reset();
 
     Phase phase() const { return phase_; }
@@ -106,6 +109,7 @@ private:
     void resolveTrick(std::vector<nlohmann::json>& events);
     void finishRound(std::vector<nlohmann::json>& events);
     bool roundDecided() const { return tens_[0] >= 3 || tens_[1] >= 3; }
+    bool faceCardInEveryHand() const;
 
     Suit chooseAiTrump(int seat) const;
     Card chooseAiCard(int seat) const;
@@ -136,6 +140,7 @@ private:
     std::array<int, 2> matchWins_{0, 0};
     bool matchOver_ = false;
     Rules rules_;
+    int redealCount_ = 0;    // face-card rule retries within the current round
 };
 
 }  // namespace nepali

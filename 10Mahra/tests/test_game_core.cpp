@@ -21,6 +21,14 @@ Suit ledSuit(const std::vector<nlohmann::json>& events) {
     return Suit::Spades;  // caller guarantees a partial trick
 }
 
+bool handHasFaceCard(const nlohmann::json& cards) {
+    for (const auto& c : cards) {
+        const std::string rank = c.value("rank", std::string());
+        if (rank == "J" || rank == "Q" || rank == "K" || rank == "A") return true;
+    }
+    return false;
+}
+
 }  // namespace
 
 TEST_CASE("two-stage deal conserves all 52 cards") {
@@ -224,6 +232,7 @@ TEST_CASE("rules defaults keep the original house game and reject bad values") {
     CHECK_FALSE(r.mustHoldTrumpSuit);
     CHECK(r.tie == TieRule::SameDealer);
     CHECK(r.matchTarget == 0);
+    CHECK(r.requireFaceCard);            // on by default
     const nlohmann::json j = r.toJson();
     CHECK(Rules::fromJson(j).toJson() == j);
 
@@ -350,6 +359,54 @@ TEST_CASE("first-to-N match ends at the target and a sweep counts as one win") {
     CHECK_FALSE(g.matchOver());
     CHECK(g.matchWins(0) == 0);
     CHECK(g.matchWins(1) == 0);
+}
+
+TEST_CASE("face-card rule redeals hands with no J/Q/K/A, AI seats included") {
+    Rules on;
+    on.requireFaceCard = true;         // the default
+    GameSession g;
+    g.setRules(on);
+    g.setHumanSeats({false, false, false, false});
+    for (int round = 0; round < 200; ++round) {
+        std::vector<nlohmann::json> events;
+        if (round == 0) g.newGame(events);
+        else            g.startRound(events);
+
+        int fullDeals = 0;
+        int redealDealer = -1;
+        for (const auto& ev : events) {
+            if (ev["type"] == "deal_part" && ev["phase"] == "trump_pick") {
+                const int dealer = ev["dealer"].get<int>();
+                if (redealDealer == -1) redealDealer = dealer;
+                CHECK(redealDealer == dealer);          // same dealer across redeals
+                CHECK(ev["round"] == g.roundNumber());  // same round number
+            }
+            if (ev["type"] == "deal_part" && ev["phase"] == "playing") {
+                ++fullDeals;
+                CHECK(handHasFaceCard(ev["you"]));      // all 4 seats, AI included
+            }
+        }
+        CHECK(fullDeals == 4);
+    }
+}
+
+TEST_CASE("the face-card rule can be turned off") {
+    Rules off;
+    off.requireFaceCard = false;
+    GameSession g;
+    g.setRules(off);
+    g.setHumanSeats({false, false, false, false});
+    int faceLessHands = 0;
+    for (int round = 0; round < 300; ++round) {
+        std::vector<nlohmann::json> events;
+        if (round == 0) g.newGame(events);
+        else            g.startRound(events);
+        for (const auto& ev : events)
+            if (ev["type"] == "deal_part" && ev["phase"] == "playing" &&
+                !handHasFaceCard(ev["you"]))
+                ++faceLessHands;
+    }
+    CHECK(faceLessHands > 0);   // without the rule, face-less hands are allowed
 }
 
 TEST_CASE("old snapshots load with house rules and an empty match") {

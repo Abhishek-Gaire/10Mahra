@@ -19,13 +19,15 @@ struct Rules {
     bool mustHoldTrumpSuit = false;
     TieRule tie = TieRule::SameDealer;
     int matchTarget = 0;                                 // 0 = unlimited rounds
+    bool requireFaceCard = true;                         // redeal if a seat has no J/Q/K/A
 
     nlohmann::json toJson() const {
         return {{"startingDealer", startingDealer},
                 {"rotation", static_cast<int>(rotation)},
                 {"mustHoldTrumpSuit", mustHoldTrumpSuit},
                 {"tie", static_cast<int>(tie)},
-                {"matchTarget", matchTarget}};
+                {"matchTarget", matchTarget},
+                {"requireFaceCard", requireFaceCard}};
     }
 
     // Unknown/badly typed fields are ignored, so a client can never inject
@@ -49,6 +51,8 @@ struct Rules {
             }
             if (j.contains("mustHoldTrumpSuit") && j["mustHoldTrumpSuit"].is_boolean())
                 r.mustHoldTrumpSuit = j["mustHoldTrumpSuit"].get<bool>();
+            if (j.contains("requireFaceCard") && j["requireFaceCard"].is_boolean())
+                r.requireFaceCard = j["requireFaceCard"].get<bool>();
             if (j.contains("tie") && j["tie"].is_number_integer()) {
                 const int v = j["tie"].get<int>();
                 if (v >= 0 && v <= 1) r.tie = static_cast<TieRule>(v);

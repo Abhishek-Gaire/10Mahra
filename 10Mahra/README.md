@@ -24,6 +24,9 @@ are spectators with public events only.
   tricks means the same dealer deals again.
 - **Dealer rotation:** by default 3-tens win → clockwise; 4-tens sweep →
   anti-clockwise; tie → unchanged. Other modes are selectable in Settings.
+- **Face-card rule (on by default):** after all 13 cards are dealt, every seat
+  — AI included — needs at least one **J/Q/K/A**; otherwise the same dealer
+  redeals the round. Toggle it in Settings.
 - **No bidding, no points.** A first-to-N **match** is optional: pick the round
   target on Home before PLAY. Every round win counts once — a sweep is still
   one win. Default is unlimited independent rounds.

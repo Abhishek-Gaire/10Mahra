@@ -247,6 +247,7 @@ TEST_CASE("set_rules validates input and applies the chosen rules at start_game"
     REQUIRE(settings != nullptr);
     CHECK((*settings)["settings"]["rules"]["startingDealer"] == 2);
     CHECK((*settings)["settings"]["rules"]["matchTarget"] == 3);
+    CHECK((*settings)["settings"]["rules"]["requireFaceCard"] == true);  // on by default
 
     room.enqueueMessage(south, nlohmann::json{{"type", "start_game"}});
     room.pump();
@@ -261,6 +262,7 @@ TEST_CASE("set_rules validates input and applies the chosen rules at start_game"
     nlohmann::json bad;
     bad["startingDealer"] = 99;
     bad["matchTarget"] = -1;
+    bad["requireFaceCard"] = false;      // valid toggle still takes effect
     room.enqueueMessage(south, nlohmann::json{{"type", "set_rules"}, {"rules", bad}});
     room.pump();
     sent = net.sent();
@@ -268,6 +270,7 @@ TEST_CASE("set_rules validates input and applies the chosen rules at start_game"
     REQUIRE(after != nullptr);
     CHECK((*after)["settings"]["rules"]["startingDealer"] == 2);
     CHECK((*after)["settings"]["rules"]["matchTarget"] == 3);
+    CHECK((*after)["settings"]["rules"]["requireFaceCard"] == false);
     CHECK(room.session().dealer() == 2);
 }
 

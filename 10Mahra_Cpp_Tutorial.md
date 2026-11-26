@@ -137,6 +137,14 @@ the two losers differs. The next picker is always `(dealer + 1) % 4`.
 `Rules.startingDealer` before `newGame()`. `Rules.mustHoldTrumpSuit` (default
 `false`) restricts the picker to suits actually held in their five cards.
 
+**Face-card rule (#14, on by default):** after the *full 13-card deal*, every
+seat — including all three AI — must hold at least one **J/Q/K/A**. If any seat
+has none, the whole deal is discarded and the round is redealt by the **same
+dealer with the same round number**. `pickTrump()` retries at most 25 times so
+this can never loop forever, and drops the failed `trump_picked`/deal events so
+clients only ever see the successful deal. Set `Rules.requireFaceCard = false`
+to disable it.
+
 ### 2.7 What does not exist
 
 No bidding, no special hands, no point scores, no bonuses. By default there is
@@ -618,6 +626,7 @@ in `core/rules.hpp` (`Rules`), set before `newGame()` and sent to clients in
 | Starting dealer | `Rules.startingDealer` (default `3`) — applied by `newGame()` |
 | Dealer rotation | `Rules.rotation`: `House` (default), `Clockwise`, `AntiClockwise`, `None`, used in `finishRound()` |
 | Trump choice constraint | `Rules.mustHoldTrumpSuit` (default `false`); `pickTrump()` rejects unheld suits, the UI disables them |
+| Face-card redeal | `Rules.requireFaceCard` (default `true`) + `faceCardInEveryHand()` in `pickTrump()` |
 | Tie handling | `Rules.tie`: `SameDealer` (default) or `RotateDealer` |
 | Match length / score | `Rules.matchTarget` (#13): choose before play; `matchWins_` and `matchOver_` live in `GameSession`, a sweep is one win |
 | AI trump choice | `chooseAiTrump()` — currently most-held suit, weighted tiebreak |

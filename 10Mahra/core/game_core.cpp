@@ -19,13 +19,18 @@ static std::string suitSymbolStr(Suit s) {
 void GameSession::newGame(std::vector<nlohmann::json>& events) {
     matchWins_ = {0, 0};               // #13: a new match starts from zero
     matchOver_ = false;
+    redealCount_ = 0;
     dealer_ = rules_.startingDealer;   // #14: chosen before the game starts
     round_ = 0;
     startRound(events);
 }
 
 void GameSession::startRound(std::vector<nlohmann::json>& events) {
-    ++round_;
+    startRound(events, false);
+}
+
+void GameSession::startRound(std::vector<nlohmann::json>& events, bool redeal) {
+    if (!redeal) ++round_;               // a face-card redeal is the same round
     for (auto& h : hands_) h.clear();
     trick_.clear();
     tens_ = {0, 0};
@@ -90,6 +95,23 @@ void GameSession::reset() {
     phase_ = Phase::Idle;
     matchWins_ = {0, 0};
     matchOver_ = false;
+    redealCount_ = 0;
+}
+
+// #14 (opt-in, on by default): every seat — human or AI — must hold at least
+// one J/Q/K/A after the full 13-card deal, otherwise the round is redealt.
+bool GameSession::faceCardInEveryHand() const {
+    for (const auto& hand : hands_) {
+        bool found = false;
+        for (const auto& c : hand)
+            if (c.rank == Rank::Jack || c.rank == Rank::Queen ||
+                c.rank == Rank::King || c.rank == Rank::Ace) {
+                found = true;
+                break;
+            }
+        if (!found) return false;
+    }
+    return true;
 }
 
 // #25: only `hands_[seat]` is exposed. Every other seat is a bare count, so
@@ -355,6 +377,7 @@ GameSession::PickResult GameSession::pickTrump(int seat, Suit suit,
     if (rules_.mustHoldTrumpSuit && !hasSuit(seat, suit))
         return PickResult::InvalidSuit;
 
+    const std::size_t marker = events.size();
     trump_ = suit;
     trumpChosen_ = true;
     events.push_back({{"type", "trump_picked"}, {"picker", seat},
@@ -362,6 +385,17 @@ GameSession::PickResult GameSession::pickTrump(int seat, Suit suit,
                       {"symbol", suitSymbolStr(suit)}});
 
     dealRestAndSort();                 // 4 + 4 more → 13 each
+
+    // Face-card rule: if ANY seat (AI included) has no J/Q/K/A, throw this
+    // deal away and redeal with the same dealer/round. Retry a bounded number
+    // of times so a pathological RNG can never hang the host.
+    if (rules_.requireFaceCard && !faceCardInEveryHand() &&
+        ++redealCount_ <= kMaxFaceRedeals) {
+        events.resize(marker);         // discard trump_picked and the bad deal
+        startRound(events, true);
+        return PickResult::Ok;
+    }
+
     // Advance the phase *before* announcing the full deal, otherwise this
     // 13-card deal_part is tagged "trump_pick" and reopens the picker UI.
     phase_ = Phase::Playing;
@@ -495,6 +529,7 @@ void GameSession::finishRound(std::vector<nlohmann::json>& events) {
     std::string reason = tie ? "tie"
                       : (tens_[winnerTeam] == 4 ? "four_tens" : "three_tens");
 
+    redealCount_ = 0;                  // next round gets a fresh retry budget
     // #13: every won round is ONE match win — a four-ten sweep is no different
     // from a three-ten win. Ties score for nobody.
     if (!tie) {
