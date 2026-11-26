@@ -311,6 +311,20 @@ void GameRoom::processMessage(PeerId peer, const nlohmann::json& msg) {
                                    ? "It is not your turn."
                                    : "You must follow suit if you can."}});
         }
+    } else if (type == "hint") {
+        // #10: suggest a card from the requester's own hand. Only that seat
+        // receives the answer, and asking never changes the game state.
+        if (seat < 0 || seat != session_.turn() ||
+            session_.phase() != Phase::Playing) {
+            sendToPeer(peer, {{"type", "error"}, {"message", "It is not your turn."}});
+            return;
+        }
+        const Card card = session_.hintCard(seat);
+        if (!card.valid()) {
+            sendToPeer(peer, {{"type", "error"}, {"message", "No hint available."}});
+            return;
+        }
+        sendToPeer(peer, {{"type", "hint"}, {"seat", seat}, {"card", card.id()}});
     } else if (type == "goto_scene") {
         const std::string scene = msg.value("scene", std::string("home"));
         if (scene != "home" && scene != "settings" &&

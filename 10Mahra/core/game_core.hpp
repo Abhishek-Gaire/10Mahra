@@ -108,6 +108,11 @@ public:
     // Legality is public so tests/simulator can assert it directly.
     bool cardPlayable(int seat, const Card& card) const;
 
+    // #10: the card the AI would play for this seat right now (a hint).
+    // Only valid on that seat's turn during play; never mutates state or the
+    // live AI RNG, so asking for a hint cannot change what the AI does next.
+    Card hintCard(int seat) const;
+
     // Card-conservation diagnostics: hands + deck + trick + captured == 52.
     int undealtCount() const { return static_cast<int>(deck_.size()); }
     int trickCards()   const { return static_cast<int>(trick_.size()); }
@@ -140,6 +145,7 @@ private:
 
     Suit chooseAiTrump(int seat) const;
     Card chooseAiCard(int seat);          // #16: consumes RNG on Easy
+    Card chooseAiCardFor(int seat, std::mt19937& rng) const;  // #10: shared by hint
     bool hasSuit(int seat, Suit suit) const;
 
     std::vector<Card> hands_[4];

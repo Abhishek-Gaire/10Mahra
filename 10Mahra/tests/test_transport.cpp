@@ -450,6 +450,52 @@ TEST_CASE("set_player_name broadcasts validated names to every seat (#4)") {
     room.pump();
 }
 
+TEST_CASE("a hint goes only to the seat that asked, and only on its turn") {
+    LoopbackTransport net;
+    GameRoom room(net, "", "");
+    PeerId south = net.connect();
+    PeerId west = net.connect();
+    room.pump();
+    net.clearSent();
+    room.enqueueMessage(south, nlohmann::json{{"type", "start_game"}});
+    room.pump();
+
+    // At the trump pause there is no card to suggest.
+    room.enqueueMessage(south, nlohmann::json{{"type", "hint"}});
+    room.pump();
+    auto sent = net.sent();
+    REQUIRE(findFor(sent, south, "error") != nullptr);
+    CHECK(findFor(sent, south, "hint") == nullptr);
+
+    pickUntilPlaying(room, net, south);
+    const auto dealt = net.sent();          // keep the vector alive for the pointer
+    const auto* deal = findSeatDeal(dealt, south, 0);
+    REQUIRE(deal != nullptr);
+
+    net.clearSent();
+    room.enqueueMessage(south, nlohmann::json{{"type", "hint"}});
+    room.pump();
+    sent = net.sent();
+    const auto* hint = findFor(sent, south, "hint");
+    REQUIRE(hint != nullptr);
+    CHECK((*hint)["seat"] == 0);
+    const std::string id = (*hint)["card"].get<std::string>();
+    CHECK(Card::fromId(id).valid());
+    CHECK(findFor(sent, west, "hint") == nullptr);   // #25: no cross-seat leak
+
+    bool held = false;
+    for (const auto& c : (*deal)["you"])
+        if (c.value("id", std::string()) == id) held = true;
+    CHECK(held);
+
+    net.clearSent();
+    room.enqueueMessage(west, nlohmann::json{{"type", "hint"}});
+    room.pump();
+    sent = net.sent();
+    CHECK(findFor(sent, west, "error") != nullptr);
+    CHECK(findFor(sent, south, "hint") == nullptr);
+}
+
 TEST_CASE("a saved snapshot resumes the round after the host restarts") {
     TempFile file("nepali_snapshot_test.json");
     {

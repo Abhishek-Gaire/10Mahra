@@ -443,6 +443,14 @@ early stop at three tens work.
 invariant-checked round loop. Trump choice is deliberately unaffected by the
 level (#17's "one brain" decision).
 
+**Hint button (#10).** `GameSession::hintCard(seat)` returns what the AI would
+play for that seat right now, using the same `chooseAiCard()` policy. It is only
+valid on that seat's turn during play, never mutates the session, and picks from
+a *copy* of the AI RNG so asking for a hint cannot change what the AI does next.
+The browser sends `{"type":"hint"}`; `GameRoom` replies with a `hint` event to
+that seat alone (`card` id), and the client highlights the card. A new deal or a
+played card clears the highlight.
+
 ### 5.6 AI trump choice (#17)
 
 `chooseAiTrump()` runs **once per round**, at the trump pause, when the picker
@@ -746,6 +754,7 @@ in `core/rules.hpp` (`Rules`), set before `newGame()` and sent to clients in
 | Match length / score | `Rules.matchTarget` (#13): choose before play; `matchWins_` and `matchOver_` live in `GameSession`, a sweep is one win |
 | AI trump choice | `chooseAiTrump()` / `scoreSuit()` — weights `kLengthWeight` (3), `kTenBonus` (2.5) and the high-card table; see 5.6 |
 | AI card play | `chooseAiCard()` — Easy (seeded random), Normal (conservative default), Hard (+ partner/trump sense, #16); #39 will add memory and trump-cuts |
+| Hint button | `GameSession::hintCard()` (#10) reuses `chooseAiCard()` with a copied RNG; `hint` event routes only to the asking seat |
 | Rule/save round-trip | `Rules::toJson()`/`fromJson()`, plus `GameSession::toJson()`/`fromJson()` (#15) |
 | Language / labels | `I18N` object and `data-i18n` attributes in `ui/game.html` |
 

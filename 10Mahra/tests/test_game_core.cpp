@@ -39,7 +39,8 @@ std::vector<Card> handOf(std::initializer_list<const char*> ids) {
 // table, and the rest of the deck is distributed among the other three seats.
 nlohmann::json playSnapshot(const Rules& rules, int turn, Suit trump,
                             const std::vector<Card>& seat0,
-                            const std::vector<std::pair<int, Card>>& trick) {
+                            const std::vector<std::pair<int, Card>>& trick,
+                            bool seat0Human = false) {
     auto used = [&](const Card& c) {
         for (const auto& p : trick) if (p.second == c) return true;
         for (const auto& c0 : seat0) if (c0 == c) return true;
@@ -68,7 +69,7 @@ nlohmann::json playSnapshot(const Rules& rules, int turn, Suit trump,
             {"hands", h}, {"deck", nlohmann::json::array()}, {"trick", tr},
             // Only seat 0 is AI: one playAiTurn() observes one pick and stops
             // at the next (human) seat, even with these deliberately tiny hands.
-            {"humanSeats", {false, true, true, true}},
+            {"humanSeats", {seat0Human, true, true, true}},
             {"rules", rules.toJson()},
             {"matchWins", {0, 0}}, {"matchOver", false},
             {"history", nlohmann::json::array()}};
@@ -399,6 +400,62 @@ TEST_CASE("#16 every difficulty completes invariant-checked rounds") {
         CHECK(st.teamWins[0] + st.teamWins[1] + st.ties == 120);
         CHECK(st.sweeps + st.threeTens + st.ties == 120);
     }
+}
+
+TEST_CASE("#10 hint suggests a legal card only on your turn") {
+    Rules r;                                  // Normal policy
+    const auto snap = playSnapshot(r, 0, Suit::Spades, handOf({"S2", "C3"}),
+                                   {{2, Card(Suit::Hearts, Rank::Ace)},
+                                    {1, Card(Suit::Hearts, Rank::King)}}, true);
+    GameSession g;
+    REQUIRE(g.fromJson(snap));
+    CHECK_FALSE(g.hintCard(1).valid());       // not that seat's turn
+    const Card hint = g.hintCard(0);
+    REQUIRE(hint.valid());
+    CHECK(g.cardPlayable(0, hint));
+    CHECK(hint == Card(Suit::Spades, Rank::Two));  // Normal's cheapest winner
+    CHECK(g.hand(0).size() == 2);             // asking never mutates state
+    CHECK(g.turn() == 0);
+
+    GameSession fresh;
+    std::vector<nlohmann::json> events;
+    fresh.newGame(events);                    // still at the trump pause
+    CHECK_FALSE(fresh.hintCard(0).valid());
+}
+
+TEST_CASE("#10 hint uses a copy of the AI RNG and stays deterministic") {
+    Rules r;
+    r.aiDifficulty = AiDifficulty::Easy;
+    const auto snap = playSnapshot(r, 0, Suit::Spades, handOf({"S2", "S3", "S4", "S5"}),
+                                   {{1, Card(Suit::Spades, Rank::Ace)},
+                                    {2, Card(Suit::Hearts, Rank::Two)},
+                                    {3, Card(Suit::Hearts, Rank::King)}}, true);
+    GameSession g;
+    REQUIRE(g.fromJson(snap));
+    g.setAiSeed(7u);
+    const Card first = g.hintCard(0);
+    CHECK(first == g.hintCard(0));            // repeated hints are stable
+
+    // One of two identical games asks for a hint first; neither may change
+    // what the AI subsequently plays.
+    GameSession a, b;
+    REQUIRE(a.fromJson(snap));
+    REQUIRE(b.fromJson(snap));
+    a.setAiSeed(7u);
+    b.setAiSeed(7u);
+    CHECK(a.hintCard(0).valid());
+    a.setHumanSeats({false, true, true, true});
+    b.setHumanSeats({false, true, true, true});
+    std::vector<nlohmann::json> ea, eb;
+    REQUIRE(a.playAiTurn(ea));
+    REQUIRE(b.playAiTurn(eb));
+    auto firstPlay = [](const std::vector<nlohmann::json>& ev) {
+        for (const auto& e : ev)
+            if (e["type"] == "card_played" && e["seat"] == 0)
+                return Card::fromId(e["card"]["id"].get<std::string>());
+        return Card();
+    };
+    CHECK(firstPlay(ea) == firstPlay(eb));
 }
 
 TEST_CASE("#16 difficulty survives a snapshot round-trip") {

@@ -675,6 +675,17 @@ void GameSession::finishRound(std::vector<nlohmann::json>& events) {
 // already taking the trick, and keep trumps when discarding. No memory or
 // hidden-hand inference here: that is #39.
 Card GameSession::chooseAiCard(int seat) {
+    return chooseAiCardFor(seat, aiRng_);
+}
+
+Card GameSession::hintCard(int seat) const {
+    if (seat < 0 || seat > 3 || phase_ != Phase::Playing || turn_ != seat)
+        return Card::invalid();
+    std::mt19937 rng = aiRng_;            // a copy: hints must not consume picks
+    return chooseAiCardFor(seat, rng);
+}
+
+Card GameSession::chooseAiCardFor(int seat, std::mt19937& rng) const {
     const auto& hand = hands_[seat];
     auto byStrength = [](const Card& a, const Card& b) { return a.strength() < b.strength(); };
 
@@ -685,7 +696,7 @@ Card GameSession::chooseAiCard(int seat) {
 
     if (rules_.aiDifficulty == AiDifficulty::Easy) {
         std::uniform_int_distribution<std::size_t> pick(0, legal.size() - 1);
-        return legal[pick(aiRng_)];
+        return legal[pick(rng)];
     }
 
     if (trick_.empty()) {

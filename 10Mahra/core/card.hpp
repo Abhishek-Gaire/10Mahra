@@ -20,6 +20,10 @@ struct Card {
     Card() = default;
     Card(Suit s, Rank r) : suit(s), rank(r) {}
 
+    // Explicit "no card" answer (e.g. a hint outside your turn). The default
+    // constructor is ♠2, which is a perfectly valid playable card.
+    static Card invalid() { return Card(Suit::Spades, static_cast<Rank>(0)); }
+
     // Wire format: "S14" = ♠A. This is what the browser sends back on click.
     static Card fromId(const std::string& id) {
         Card c;

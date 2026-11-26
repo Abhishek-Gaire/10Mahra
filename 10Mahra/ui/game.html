@@ -435,6 +435,11 @@ input[type=checkbox] { accent-color: #D4A843; width: 18px; height: 18px; cursor:
   box-shadow: 0 0 0 2px #D4A843, 0 12px 22px rgba(0, 0, 0, .55);
 }
 .hand-fan.decision .card:not(.playable) { opacity: .45; filter: saturate(.7); }
+.hand-fan .card.hint {
+  --hover: -18px;
+  z-index: 98 !important;
+  box-shadow: 0 0 0 3px #7EE8FA, 0 10px 22px rgba(0, 0, 0, .55);
+}
 
 /* turn / team markers */
 #turn-banner {
@@ -479,6 +484,20 @@ input[type=checkbox] { accent-color: #D4A843; width: 18px; height: 18px; cursor:
   transition: background .15s, border-color .15s;
 }
 .leave-btn:hover { background: rgba(0, 0, 0, .58); border-color: var(--gold); }
+
+/* #10: hint button + the highlighted suggested card */
+.hint-btn {
+  position: absolute; top: 10%; right: 3%; z-index: 20;
+  background: rgba(0, 0, 0, .34);
+  color: var(--cream);
+  border: 1px solid rgba(212, 168, 67, .45);
+  border-radius: 8px; padding: 6px 14px;
+  font-size: clamp(.62rem, 1.05vw, .82rem);
+  letter-spacing: .06em; cursor: pointer;
+  transition: background .15s, border-color .15s;
+}
+.hint-btn:hover:not(:disabled) { background: rgba(0, 0, 0, .58); border-color: var(--gold); }
+.hint-btn:disabled { opacity: .35; cursor: default; }
 
 /* 10 Mahra scoreboard (top-left, under the Leave button) */
 #scoreboard {
@@ -628,6 +647,7 @@ input[type=checkbox] { accent-color: #D4A843; width: 18px; height: 18px; cursor:
   .chip-east  { bottom: 1%; left: 1%; }
   .chip-south { bottom: 1%; right: 1%; }
   .leave-btn { top: 7%; padding: 4px 10px; }
+  .hint-btn { top: 7%; padding: 4px 10px; }
   #scoreboard { top: 14%; padding: 6px 9px; min-width: 0; }
   .sb-title { font-size: .55rem; margin-bottom: 3px; }
   .sb-tens { font-size: .95rem; }
@@ -837,6 +857,7 @@ input[type=checkbox] { accent-color: #D4A843; width: 18px; height: 18px; cursor:
     <span class="chip chip-south" id="score-0"></span>
 
     <button class="leave-btn" id="btn-leave" data-i18n="leave">Leave Game</button>
+    <button class="hint-btn" id="btn-hint" data-i18n="hint" disabled>Hint</button>
 
     <!-- Round / team tens / dealer -->
     <div id="scoreboard">
@@ -921,6 +942,7 @@ const state = {
            matches: 0, matchWins: [0, 0] },   // #20: lifetime, from host
   phase: 'idle',            // idle | trump | playing | roundover
   hand: [],                 // South's cards [{id, rank, suit, red}]
+  hintId: null,             // #10: card id highlighted by the last hint
   counts: [0, 0, 0, 0],     // cards left per seat (AI hands stay hidden)
   trick: {},                // seat -> card, this trick
   ledSuit: null,            // suit led this trick (first card played)
@@ -1086,6 +1108,7 @@ function apply(msg) {
     case 'deal_part':
       leavingGame = false;
       state.hand = msg.you || [];
+      state.hintId = null;                 // a new deal invalidates any hint
       state.counts = msg.counts || [0, 0, 0, 0];
       state.picker = msg.picker;
       state.dealer = msg.dealer;
@@ -1118,6 +1141,7 @@ function apply(msg) {
       state.scene = 'gameplay';
       showScene('gameplay');
       state.hand = msg.you || [];
+      state.hintId = null;                 // a new deal invalidates any hint
       state.counts = msg.counts || [0, 0, 0, 0];
       state.picker = msg.picker;
       state.dealer = msg.dealer;
@@ -1166,9 +1190,17 @@ function apply(msg) {
       state.phase = 'playing';
       state.turn = msg.turn;
       state.trump = msg.trump || null;
+      state.hintId = null;
       renderTrumpBadge();
       break;
+    case 'hint':
+      // #10: server-side suggestion; highlight that card in your own hand.
+      state.hintId = msg.card;
+      renderHand();
+      toast(t('hintSuggested'));
+      break;
     case 'card_played':
+      state.hintId = null;                 // the trick changed; hint is stale
       state.counts[msg.seat] = Math.max(0, (state.counts[msg.seat] || 0) - 1);
       if (msg.seat === 0)
         state.hand = state.hand.filter((c) => c.id !== msg.card.id);
@@ -1349,6 +1381,7 @@ function renderHand() {
     el.style.setProperty('--lift', lift.toFixed(2) + 'px');
     el.style.zIndex = 10 + i;
     el.classList.toggle('playable', playable.has(card.id));
+    el.classList.toggle('hint', state.hintId === card.id);   // #10
     el.addEventListener('click', () => onCardClick(card));
     root.appendChild(el);
   });
@@ -1448,6 +1481,7 @@ function updateTurnUi() {
   const banner = $('turn-banner');
   banner.textContent = mine ? t('yourTurn') : '';
   banner.classList.toggle('show', mine);
+  $('btn-hint').disabled = !mine;          // #10
   for (let s = 0; s < 4; s++) {
     $(`lbl-${SEAT_NAME[s]}`)?.classList.toggle('active', state.turn === s && state.phase === 'playing');
   }
@@ -1637,7 +1671,7 @@ const I18N = {
     eastName: 'East (AI)',
     yourTurn: 'YOUR TURN', roundOver: 'Round Over', playAgain: 'Play Again', home: 'Home',
     you: 'You', p1: 'Player 1', p2: 'Player 2', p3: 'Player 3',
-    notTurn: 'Not your turn',
+    notTurn: 'Not your turn', hint: 'Hint', hintSuggested: 'Suggested card highlighted',
     mustFollow: (suit) => `You must follow suit ${suit}`,
     pickTrump: 'Pick Trump', pickTrumpBody: 'Choose the trump suit from your 5 cards.',
     trumpIs: 'Trump is', tie: 'Tie', sameDealer: 'Same dealer deals again',
@@ -1671,7 +1705,7 @@ const I18N = {
     northName: 'उत्तर (साथी)', eastName: 'पूर्व (कम्प्युटर)',
     yourTurn: 'तपाईंको पालो', roundOver: 'चरण समाप्त', playAgain: 'फेरि खेल्नुहोस्', home: 'गृह',
     you: 'तपाईं', p1: 'खेलाडी १', p2: 'खेलाडी २', p3: 'खेलाडी ३',
-    notTurn: 'तपाईंको पालो होइन',
+    notTurn: 'तपाईंको पालो होइन', hint: 'सुझाव', hintSuggested: 'सुझाव गरिएको कार्ड हाइलाइट गरियो',
     mustFollow: (suit) => `तपाईंले ${suit} फलो गर्नुपर्छ`,
     pickTrump: 'ट्रम्प छान्नुहोस्', pickTrumpBody: 'ट्रम्प रंग छान्नुहोस्।',
     trumpIs: 'ट्रम्प', tie: 'बराबरी', sameDealer: 'उही डिलरले फेरि बाँड्छ',
@@ -1742,6 +1776,11 @@ $('btn-reset-stats').addEventListener('click', () => {
 $('btn-back').addEventListener('click', () => {
   clickSound();
   net.send({ type: 'goto_scene', scene: 'home' });
+});
+$('btn-hint').addEventListener('click', () => {
+  if (state.phase !== 'playing' || state.turn !== 0 || busy) return;
+  state.hintId = null; renderHand();
+  net.send({ type: 'hint' });              // #10: server uses chooseAiCard()
 });
 $('btn-leave').addEventListener('click', () => {
   clickSound();
