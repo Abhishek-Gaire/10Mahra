@@ -880,7 +880,7 @@ const net = {
 function setStatus(on) {
   state.connected = on;
   $('status-dot').classList.toggle('on', on);
-  if (!on && state.scene === 'game') updateTurnUi();
+  if (!on && state.scene === 'gameplay') updateTurnUi();
 }
 
 // ── Event queue (coroutines/LeanTween replacement) ──────────────────
@@ -889,6 +889,7 @@ function setStatus(on) {
 // delays so the game "plays out" instead of teleporting.
 const queue = [];
 let busy = false;
+let leavingGame = false;   // suppress stale round/match-over dialogs after Home
 
 function enqueue(msg) {
   queue.push(msg);
@@ -934,6 +935,7 @@ function applyMatch(msg) {
 function apply(msg) {
   switch (msg.type) {
     case 'welcome':
+      leavingGame = false;
       state.scene = msg.scene || 'home';
       state.settings = Object.assign({}, state.settings, msg.settings || {});
       state.phase = 'idle';
@@ -952,6 +954,7 @@ function apply(msg) {
       applySettings();
       break;
     case 'deal_part':
+      leavingGame = false;
       state.hand = msg.you || [];
       state.counts = msg.counts || [0, 0, 0, 0];
       state.picker = msg.picker;
@@ -980,6 +983,7 @@ function apply(msg) {
       break;
     case 'state': {
       // #15 reconnect / resume: one redacted snapshot rebuilds the whole table.
+      leavingGame = false;
       state.scene = 'gameplay';
       showScene('gameplay');
       state.hand = msg.you || [];
@@ -1061,12 +1065,14 @@ function apply(msg) {
       state.tens = msg.tens;
       state.teamCards = msg.teamCards;
       applyMatch(msg);                   // #13: wins + first-to-N target
-      if (state.matchOver) showMatchOver();
-      else showRoundOver(msg);
+      if (!leavingGame) {
+        if (state.matchOver) showMatchOver();
+        else showRoundOver(msg);
+      }
       break;
     case 'match_over':
       applyMatch(msg);
-      showMatchOver(msg);
+      if (!leavingGame) showMatchOver(msg);   // queued event from the round just ended
       break;
     case 'error':
       toast(msg.message);
@@ -1080,6 +1086,12 @@ function showScene(name) {
   document.querySelectorAll('.scene').forEach((s) => s.classList.remove('active'));
   const el = $('scene-' + name);
   if (el) el.classList.add('active');
+  // A scene change wins over any lingering modal/fade from the old scene:
+  // otherwise a stale round/match-over dialog can swallow all clicks.
+  document.querySelectorAll('.modal.open').forEach((m) => m.classList.remove('open'));
+  const fade = $('fade');
+  fade.style.opacity = '0';
+  fade.style.pointerEvents = 'none';
 }
 function fade(phase, duration) {
   const el = $('fade');
@@ -1561,6 +1573,7 @@ $('btn-leave').addEventListener('click', () => {
 $('btn-leave-no').addEventListener('click', () => $('confirm-modal').classList.remove('open'));
 $('btn-leave-yes').addEventListener('click', () => {
   $('confirm-modal').classList.remove('open');
+  leavingGame = true;
   net.send({ type: 'confirm_leave' });
 });
 $('btn-again').addEventListener('click', () => {
@@ -1570,16 +1583,19 @@ $('btn-again').addEventListener('click', () => {
 });
 $('btn-home').addEventListener('click', () => {
   clickSound();
+  leavingGame = true;
   $('roundover-modal').classList.remove('open');
   net.send({ type: 'goto_scene', scene: 'home' });
 });
 $('btn-newmatch').addEventListener('click', () => {
   clickSound();
+  leavingGame = true;
   $('matchover-modal').classList.remove('open');
   net.send({ type: 'start_game' });     // newGame resets the match score
 });
 $('btn-match-home').addEventListener('click', () => {
   clickSound();
+  leavingGame = true;
   $('matchover-modal').classList.remove('open');
   net.send({ type: 'goto_scene', scene: 'home' });
 });

@@ -13,6 +13,7 @@
 #include "bluetooth_relay_transport.hpp"
 #include "game_room.hpp"
 #include "loopback_transport.hpp"
+#include "net_util.hpp"
 #include "transport.hpp"
 
 using namespace nepali;
@@ -69,6 +70,34 @@ TEST_CASE("framed JSON codec handles split and multiple messages") {
 
     std::string bad = "\xFF\xFF\xFF\xFF";
     CHECK(decodeFrames(bad, frames) == FrameStatus::Error);
+}
+
+TEST_CASE("masked WebSocket frames over 127 bytes decode (signed-char trap)") {
+    const std::string plain(200, 'x');
+    std::string payload = plain;
+    const unsigned char mask[4] = {0x11, 0x22, 0x33, 0x44};
+    for (std::size_t i = 0; i < payload.size(); ++i)
+        payload[i] = static_cast<char>(static_cast<unsigned char>(payload[i]) ^ mask[i % 4]);
+
+    std::string frame;
+    frame.push_back(static_cast<char>(0x81));          // FIN + text
+    frame.push_back(static_cast<char>(0x80 | 126));    // masked, 16-bit length
+    frame.push_back(static_cast<char>(0));             // length high byte
+    frame.push_back(static_cast<char>(200));           // >= 128: negative as char
+    frame.append(reinterpret_cast<const char*>(mask), 4);
+    frame += payload;
+
+    WsFrame decoded;
+    REQUIRE(decodeWsFrame(frame, decoded) == WsFrameStatus::Ok);
+    CHECK(decoded.opcode == 0x1);
+    CHECK(decoded.payload == plain);
+    CHECK(frame.empty());
+
+    // The server's own frames use the same extended-length path.
+    std::string out;
+    appendWsTextFrame(out, plain);
+    CHECK(out.size() == 2 + 2 + plain.size());
+    CHECK(out.substr(0, 4) == std::string("\x81\x7E\x00\xC8", 4));
 }
 
 TEST_CASE("loopback transport reports lifecycle and records outbound messages") {

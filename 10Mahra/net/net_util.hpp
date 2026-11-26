@@ -114,12 +114,16 @@ inline WsFrameStatus decodeWsFrame(std::string& in, WsFrame& out) {
 
     if (len == 126) {
         if (in.size() < 4) return WsFrameStatus::NeedMore;
-        len = (size_t(unsigned(in[2])) << 8) | unsigned(in[3]);
+        // Length bytes >= 128 are negative as plain `char`; widen through
+        // unsigned char or the frame is read as gigantic and stalls forever.
+        len = (size_t(static_cast<unsigned char>(in[2])) << 8) |
+              static_cast<unsigned char>(in[3]);
         headerLen = 4;
     } else if (len == 127) {
         if (in.size() < 10) return WsFrameStatus::NeedMore;
         len = 0;
-        for (int i = 0; i < 8; ++i) len = (len << 8) | unsigned(in[2 + i]);
+        for (int i = 0; i < 8; ++i)
+            len = (len << 8) | static_cast<unsigned char>(in[2 + i]);
         headerLen = 10;
     }
 
