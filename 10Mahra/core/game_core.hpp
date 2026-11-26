@@ -36,6 +36,12 @@ struct RoundRecord {
 
 enum class Phase { Idle, TrumpSelection, Playing, RoundOver };
 
+// #17: AI trump choice — pure, deterministic scoring over a hand. Free
+// functions so the unit tests and the simulator can exercise them directly.
+double highCardPoints(Rank r);          // A=4 K=3 Q=2 J=1 9..6=0.5, else 0
+double scoreSuit(const std::vector<Card>& hand, Suit suit);
+Suit chooseAiTrump(const std::vector<Card>& hand);
+
 class GameSession {
 public:
     enum class PlayResult { Ok, NotYourTurn, IllegalCard };

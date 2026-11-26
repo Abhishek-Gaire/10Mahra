@@ -29,6 +29,12 @@ bool handHasFaceCard(const nlohmann::json& cards) {
     return false;
 }
 
+std::vector<Card> handOf(std::initializer_list<const char*> ids) {
+    std::vector<Card> hand;
+    for (const char* id : ids) hand.push_back(Card::fromId(id));
+    return hand;
+}
+
 }  // namespace
 
 TEST_CASE("two-stage deal conserves all 52 cards") {
@@ -150,6 +156,106 @@ TEST_CASE("simulator fuzzes 200 rounds without breaking an invariant") {
     CHECK(st.games == 200);
     CHECK(st.teamWins[0] + st.teamWins[1] + st.ties == 200);
     CHECK(st.sweeps + st.threeTens + st.ties == 200);
+}
+
+TEST_CASE("#17 worked examples pick the specified suit") {
+    struct Row { std::vector<Card> hand; Suit pick; };
+    const std::vector<Row> rows = {
+        {handOf({"H13", "H10", "S14", "S13", "D3"}),  Suit::Spades},
+        {handOf({"S10", "S14", "H13", "H7",  "D3"}),  Suit::Spades},
+        {handOf({"H14", "H10", "H5",  "S13", "D12"}), Suit::Hearts},
+        {handOf({"C7",  "D4",  "H9",  "S3",  "S2"}),  Suit::Spades},
+        {handOf({"H13", "H3",  "C12", "C11", "D4"}),  Suit::Hearts},
+    };
+    for (const auto& row : rows) CHECK(chooseAiTrump(row.hand) == row.pick);
+}
+
+TEST_CASE("#17 scoreSuit and highCardPoints match the spec table") {
+    CHECK(highCardPoints(Rank::Ace) == 4.0);
+    CHECK(highCardPoints(Rank::King) == 3.0);
+    CHECK(highCardPoints(Rank::Queen) == 2.0);
+    CHECK(highCardPoints(Rank::Jack) == 1.0);
+    CHECK(highCardPoints(Rank::Nine) == 0.5);
+    CHECK(highCardPoints(Rank::Six) == 0.5);
+    CHECK(highCardPoints(Rank::Ten) == 0.0);   // paid by the tens bonus only
+    CHECK(highCardPoints(Rank::Five) == 0.0);
+    CHECK(highCardPoints(Rank::Two) == 0.0);
+
+    const auto row1 = handOf({"H13", "H10", "S14", "S13", "D3"});
+    CHECK(scoreSuit(row1, Suit::Spades)   == 13.0);
+    CHECK(scoreSuit(row1, Suit::Hearts)   == 11.5);
+    CHECK(scoreSuit(row1, Suit::Diamonds) == 3.0);
+    CHECK(scoreSuit(row1, Suit::Clubs)    == 0.0);
+
+    const auto row2 = handOf({"S10", "S14", "H13", "H7", "D3"});
+    CHECK(scoreSuit(row2, Suit::Spades) == 12.5);
+    CHECK(scoreSuit(row2, Suit::Hearts) == 9.5);
+
+    const auto row3 = handOf({"H14", "H10", "H5", "S13", "D12"});
+    CHECK(scoreSuit(row3, Suit::Hearts)   == 15.5);
+    CHECK(scoreSuit(row3, Suit::Spades)   == 6.0);
+    CHECK(scoreSuit(row3, Suit::Diamonds) == 5.0);
+
+    const auto row4 = handOf({"C7", "D4", "H9", "S3", "S2"});
+    CHECK(scoreSuit(row4, Suit::Spades)   == 6.0);
+    CHECK(scoreSuit(row4, Suit::Hearts)   == 3.5);
+    CHECK(scoreSuit(row4, Suit::Diamonds) == 3.0);
+    CHECK(scoreSuit(row4, Suit::Clubs)    == 3.5);
+
+    const auto row5 = handOf({"H13", "H3", "C12", "C11", "D4"});
+    CHECK(scoreSuit(row5, Suit::Hearts) == 9.0);
+    CHECK(scoreSuit(row5, Suit::Clubs)  == 9.0);
+    CHECK(scoreSuit(row5, Suit::Diamonds) == 3.0);
+}
+
+TEST_CASE("#17 exact ties use tens, then top card, then suit order") {
+    // Tens win the tie even though ♥'s top card (Q) outranks ♠'s 10.
+    const auto tens = handOf({"S10", "S2", "H12", "H7", "D3"});
+    CHECK(scoreSuit(tens, Suit::Spades) == scoreSuit(tens, Suit::Hearts));
+    CHECK(chooseAiTrump(tens) == Suit::Spades);
+
+    // Top card breaks the tie when neither suit holds a ten (worked row 5).
+    const auto top = handOf({"H13", "H3", "C12", "C11", "D4"});
+    CHECK(scoreSuit(top, Suit::Hearts) == scoreSuit(top, Suit::Clubs));
+    CHECK(chooseAiTrump(top) == Suit::Hearts);
+
+    // Last resort: equal score, equal top card, later suit wins (♠ > ♥).
+    const auto order = handOf({"S5", "S4", "H5", "H4", "D2"});
+    CHECK(scoreSuit(order, Suit::Spades) == scoreSuit(order, Suit::Hearts));
+    CHECK(chooseAiTrump(order) == Suit::Spades);
+}
+
+TEST_CASE("#17 weak hands pick a held suit and void suits score zero") {
+    const auto weak = handOf({"C7", "D4", "H9", "S3", "S2"});
+    const Suit pick = chooseAiTrump(weak);
+    CHECK(pick == Suit::Spades);
+    CHECK(std::any_of(weak.begin(), weak.end(),
+                      [&](const Card& c) { return c.suit == pick; }));
+
+    const auto voidClubs = handOf({"S14", "S13", "S12", "H14", "H13"});
+    CHECK(scoreSuit(voidClubs, Suit::Clubs) == 0.0);
+    CHECK(chooseAiTrump(voidClubs) == Suit::Spades);  // held suit scores >= 3
+}
+
+TEST_CASE("#17 the same five cards always give the same suit") {
+    const auto hand = handOf({"H13", "H10", "S14", "S13", "D3"});
+    for (int i = 0; i < 50; ++i)
+        CHECK(chooseAiTrump(hand) == Suit::Spades);
+}
+
+TEST_CASE("#17 paired seeded comparison keeps both pickers on the same deals") {
+    const auto cmp = sim::compareTrumpPickers(200, 17u);
+    CHECK(cmp.games == 200);
+    CHECK(cmp.bothWon + cmp.onlyNewWon + cmp.onlyLegacyWon + cmp.neitherWon == 200);
+    CHECK(cmp.newPickerTens >= 0);
+    CHECK(cmp.legacyPickerTens >= 0);
+
+    // Same seed → same deals → identical results (no hidden randomness).
+    const auto again = sim::compareTrumpPickers(200, 17u);
+    CHECK(again.newPickerWins == cmp.newPickerWins);
+    CHECK(again.legacyPickerWins == cmp.legacyPickerWins);
+    CHECK(again.newPickerTens == cmp.newPickerTens);
+    CHECK(again.legacyPickerTens == cmp.legacyPickerTens);
 }
 
 TEST_CASE("snapshot round-trips through deal, trump pick and mid-trick") {

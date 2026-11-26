@@ -8,6 +8,10 @@
 
 namespace nepali {
 
+// #17: AI trump-choice weights — one place to tune.
+constexpr double kLengthWeight = 3.0;
+constexpr double kTenBonus     = 2.5;
+
 static char suitLetter(Suit s) { return "SHDC"[static_cast<int>(s)]; }
 static std::string suitSymbolStr(Suit s) {
     Card c(s, Rank::Ten);
@@ -385,21 +389,64 @@ nlohmann::json GameSession::stateEvent(int seat) const {
 
 // ------------------------------------------------------------ trump
 
-// ── SEAM: AI trump heuristic — most-held suit among its 5 cards ──────
-// (ties broken by total rank weight). Replace freely.
-Suit GameSession::chooseAiTrump(int seat) const {
-    std::array<int, 4> count{0, 0, 0, 0};
-    std::array<int, 4> weight{0, 0, 0, 0};
-    for (const auto& c : hands_[seat]) {
-        ++count[static_cast<int>(c.suit)];
-        weight[static_cast<int>(c.suit)] += c.strength();
+// ── SEAM: #17 AI trump heuristic ─────────────────────────────────────
+// Score = length × kLengthWeight + highCardPoints + (holds the 10 ? kTenBonus).
+// All scores are exact multiples of 0.5, so exact double comparison is safe.
+double highCardPoints(Rank r) {
+    switch (r) {
+        case Rank::Ace:   return 4.0;
+        case Rank::King:  return 3.0;
+        case Rank::Queen: return 2.0;
+        case Rank::Jack:  return 1.0;
+        case Rank::Nine:  case Rank::Eight:
+        case Rank::Seven: case Rank::Six: return 0.5;
+        case Rank::Ten:   return 0.0;   // paid by kTenBonus only
+        default:          return 0.0;   // 5, 4, 3, 2
     }
-    int best = 0;
-    for (int s = 1; s < 4; ++s)
-        if (count[s] > count[best] ||
-            (count[s] == count[best] && weight[s] > weight[best]))
-            best = s;
-    return static_cast<Suit>(best);
+}
+
+double scoreSuit(const std::vector<Card>& hand, Suit suit) {
+    double score = 0.0;
+    bool holdsTen = false;
+    for (const Card& c : hand) {
+        if (c.suit != suit) continue;
+        score += kLengthWeight + highCardPoints(c.rank);
+        if (c.rank == Rank::Ten) holdsTen = true;
+    }
+    if (holdsTen) score += kTenBonus;
+    return score;
+}
+
+Suit chooseAiTrump(const std::vector<Card>& hand) {
+    struct Pick {
+        double score;
+        bool   holdsTen;
+        int    topCard;    // highest rank held in the suit, 0 if void
+        int    suitOrder;  // ♠=0 > ♥=1 > ♦=2 > ♣=3 (lower enum wins ties)
+    };
+    Pick best{0.0, false, 0, 0};
+    for (int s = 0; s < 4; ++s) {
+        const Suit suit = static_cast<Suit>(s);
+        Pick p{scoreSuit(hand, suit), false, 0, s};
+        for (const Card& c : hand) {
+            if (c.suit != suit) continue;
+            if (c.rank == Rank::Ten) p.holdsTen = true;
+            p.topCard = std::max(p.topCard, static_cast<int>(c.rank));
+        }
+        // Highest score wins. Exact ties: tens, then top card, then suit order.
+        const bool better = s == 0
+            || p.score > best.score
+            || (p.score == best.score &&
+                (p.holdsTen != best.holdsTen ? p.holdsTen
+                 : p.topCard != best.topCard ? p.topCard > best.topCard
+                 : p.suitOrder < best.suitOrder));
+        if (better) best = p;
+    }
+    return static_cast<Suit>(best.suitOrder);
+}
+
+Suit GameSession::chooseAiTrump(int seat) const {
+    return ::nepali::chooseAiTrump(hands_[seat]);
 }
 
 GameSession::PickResult GameSession::pickTrump(int seat, Suit suit,

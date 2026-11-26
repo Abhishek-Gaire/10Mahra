@@ -2,17 +2,34 @@
 #include <cstdlib>
 #include <iostream>
 #include <stdexcept>
+#include <string>
 
 #include "simulator.hpp"
 
 int main(int argc, char** argv) {
-    int games = 1000;
-    if (argc > 1) games = std::atoi(argv[1]);
-    if (argc > 2) {
-        std::cerr << "usage: nepali_sim [games]\n";
-        return 2;
-    }
     try {
+        // #17: `nepali_sim compare [games] [seed]` runs the same seeded deals
+        // twice — once per trump picker — to isolate the trump choice.
+        if (argc > 1 && std::string(argv[1]) == "compare") {
+            int games = 10000;
+            unsigned seed = 17u;
+            if (argc > 2) games = std::atoi(argv[2]);
+            if (argc > 3) seed = static_cast<unsigned>(std::strtoul(argv[3], nullptr, 10));
+            if (argc > 4) {
+                std::cerr << "usage: nepali_sim compare [games] [seed]\n";
+                return 2;
+            }
+            std::cout << nepali::sim::format(
+                nepali::sim::compareTrumpPickers(games, seed)) << '\n';
+            return 0;
+        }
+
+        int games = 1000;
+        if (argc > 1) games = std::atoi(argv[1]);
+        if (argc > 2) {
+            std::cerr << "usage: nepali_sim [games] | nepali_sim compare [games] [seed]\n";
+            return 2;
+        }
         const nepali::sim::Stats st = nepali::sim::run(games);
         std::cout << nepali::sim::format(st) << '\n';
     } catch (const std::exception& e) {

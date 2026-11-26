@@ -4,11 +4,13 @@
 
 #include <array>
 #include <cstddef>
+#include <random>
 #include <sstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
 
+#include "deck.hpp"
 #include "game_core.hpp"
 
 namespace nepali {
@@ -81,9 +83,11 @@ inline void checkEvents(const GameSession& s,
                            std::to_string(expected) + ")");
             SIM_ASSERT(j.at("you").size() == static_cast<size_t>(expected),
                        "South's deal_part hand has the wrong size");
+            // Set the dealer on either stage: a validation batch may start at
+            // the trump pick (so this is the first deal_part it sees).
+            rs.dealer = j.at("dealer").get<int>();
+            SIM_ASSERT(0 <= rs.dealer && rs.dealer <= 3, "dealer out of range");
             if (first) {
-                rs.dealer = j.at("dealer").get<int>();
-                SIM_ASSERT(0 <= rs.dealer && rs.dealer <= 3, "dealer out of range");
                 rs.tens = {0, 0};
                 rs.cardsWon = {0, 0};
                 rs.tricks = 0;
@@ -249,6 +253,134 @@ inline std::string format(const Stats& st) {
         << "   three-tens wins: " << st.threeTens
         << "   avg tricks/round: "
         << (static_cast<double>(st.tricks) / static_cast<double>(st.games));
+    return out.str();
+}
+
+// ------------------------------------------------------------ #17: trump comparison
+// The pre-#17 placeholder: most-held suit, ties broken by total rank weight.
+// Kept here (test/simulator code only) as the baseline. The game never calls it.
+inline Suit chooseAiTrumpLegacy(const std::vector<Card>& hand) {
+    std::array<int, 4> count{0, 0, 0, 0}, weight{0, 0, 0, 0};
+    for (const Card& c : hand) {
+        ++count[static_cast<int>(c.suit)];
+        weight[static_cast<int>(c.suit)] += c.strength();
+    }
+    int best = 0;
+    for (int s = 1; s < 4; ++s)
+        if (count[s] > count[best] ||
+            (count[s] == count[best] && weight[s] > weight[best]))
+            best = s;
+    return static_cast<Suit>(best);
+}
+
+struct TrumpComparison {
+    long long games = 0;
+    long long newPickerWins = 0;      // picker team won with the #17 heuristic
+    long long legacyPickerWins = 0;   // picker team won with the old heuristic
+    long long newPickerTens = 0;      // tens captured by the picker team
+    long long legacyPickerTens = 0;
+    long long newSweeps = 0;          // picker team took all four tens
+    long long legacySweeps = 0;
+    long long bothWon = 0;            // paired outcomes (same deal, both pickers)
+    long long onlyNewWon = 0;
+    long long onlyLegacyWon = 0;
+    long long neitherWon = 0;
+};
+
+inline nlohmann::json cardIdArray(const std::vector<Card>& cards) {
+    nlohmann::json out = nlohmann::json::array();
+    for (const Card& c : cards) out.push_back(c.id());
+    return out;
+}
+
+// A valid trump-pause snapshot built from a seeded deal. Using fromJson()
+// keeps the comparison honest: both pickers get byte-identical state.
+inline nlohmann::json dealSnapshot(const std::vector<Card> hands[4],
+                                   const std::vector<Card>& deck,
+                                   int dealer, int picker, const Rules& rules) {
+    nlohmann::json h = nlohmann::json::array();
+    for (int s = 0; s < 4; ++s) h.push_back(cardIdArray(hands[s]));
+    return {{"version", GameSession::kSnapshotVersion}, {"phase", "trump_pick"},
+            {"round", 1}, {"dealer", dealer}, {"picker", picker},
+            {"leader", picker}, {"turn", -1}, {"trump", "S"},
+            {"trumpChosen", false}, {"trickNumber", 0},
+            {"tens", {0, 0}}, {"cardsWon", {0, 0}},
+            {"hands", h}, {"deck", cardIdArray(deck)},
+            {"trick", nlohmann::json::array()},
+            {"humanSeats", {true, true, true, true}},  // no auto-play before pick
+            {"rules", rules.toJson()},
+            {"matchWins", {0, 0}}, {"matchOver", false},
+            {"history", nlohmann::json::array()}};
+}
+
+// Play one seeded deal twice — only the trump suit differs. Card play is the
+// same chooseAiCard() in both runs, so any gap is due to the trump pick alone.
+inline TrumpComparison compareTrumpPickers(int games, unsigned seed = 17u) {
+    const char* ctx = "trump-compare";   // SIM_ASSERT's message context
+    if (games <= 0) throw std::runtime_error("trump comparison: games must be positive");
+    TrumpComparison cmp;
+    Rules rules;
+    rules.requireFaceCard = false;   // no redeals: both runs keep the same 13 cards
+    rules.matchTarget = 0;
+    std::mt19937 rng{seed};
+
+    for (int i = 0; i < games; ++i) {
+        std::vector<Card> deck = makeFullDeck();
+        shuffleDeck(deck, rng);
+        std::vector<Card> hands[4];
+        for (int n = 0; n < GameSession::kFirstDeal; ++n)
+            for (int seat = 0; seat < 4; ++seat) {
+                hands[seat].push_back(deck.front());
+                deck.erase(deck.begin());
+            }
+        const int dealer = i % 4;
+        const int picker = (dealer + 1) % 4;
+        const nlohmann::json deal = dealSnapshot(hands, deck, dealer, picker, rules);
+
+        auto playVariant = [&](Suit suit) {
+            GameSession g;
+            g.setRules(rules);
+            SIM_ASSERT(g.fromJson(deal), "comparison deal snapshot was rejected");
+            std::vector<nlohmann::json> ev;
+            SIM_ASSERT(g.pickTrump(picker, suit, ev) == GameSession::PickResult::Ok,
+                       "comparison trump pick failed");
+            g.setHumanSeats({false, false, false, false});  // now drive all seats
+            return playRound(g, ev, "trump-compare");
+        };
+
+        const RoundState fresh = playVariant(::nepali::chooseAiTrump(hands[picker]));
+        const RoundState legacy = playVariant(chooseAiTrumpLegacy(hands[picker]));
+        const int pickerTeam = GameSession::teamOf(picker);
+        const bool freshWon = !fresh.tie && fresh.winnerTeam == pickerTeam;
+        const bool legacyWon = !legacy.tie && legacy.winnerTeam == pickerTeam;
+
+        ++cmp.games;
+        if (freshWon)  ++cmp.newPickerWins;
+        if (legacyWon) ++cmp.legacyPickerWins;
+        cmp.newPickerTens  += fresh.tens[pickerTeam];
+        cmp.legacyPickerTens += legacy.tens[pickerTeam];
+        cmp.newSweeps  += (!fresh.tie && fresh.tens[pickerTeam] == 4);
+        cmp.legacySweeps += (!legacy.tie && legacy.tens[pickerTeam] == 4);
+        if (freshWon && legacyWon) ++cmp.bothWon;
+        else if (freshWon)         ++cmp.onlyNewWon;
+        else if (legacyWon)        ++cmp.onlyLegacyWon;
+        else                       ++cmp.neitherWon;
+    }
+    return cmp;
+}
+
+inline std::string format(const TrumpComparison& cmp) {
+    std::ostringstream out;
+    const auto pct = [&](long long n) {
+        return 100.0 * static_cast<double>(n) / static_cast<double>(cmp.games);
+    };
+    out << "paired deals: " << cmp.games
+        << "\n#17 picker team wins: " << cmp.newPickerWins << " (" << pct(cmp.newPickerWins) << "%)"
+        << "\nlegacy picker team wins: " << cmp.legacyPickerWins << " (" << pct(cmp.legacyPickerWins) << "%)"
+        << "\npicker-team tens: #17 " << cmp.newPickerTens << " vs legacy " << cmp.legacyPickerTens
+        << "\nsweeps: #17 " << cmp.newSweeps << " vs legacy " << cmp.legacySweeps
+        << "\npairs: both " << cmp.bothWon << ", only #17 " << cmp.onlyNewWon
+        << ", only legacy " << cmp.onlyLegacyWon << ", neither " << cmp.neitherWon;
     return out.str();
 }
 

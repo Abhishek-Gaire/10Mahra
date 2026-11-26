@@ -362,8 +362,9 @@ GameSession::PickResult GameSession::pickTrump(int seat, Suit suit,
 }
 ```
 
-`chooseAiTrump()` is a simple placeholder heuristic: the most-held suit among
-the picker's five cards, ties broken by total rank weight.
+When the picker is an AI, `chooseAiTrump()` names the suit. It scores each suit
+from the picker's five cards with a small formula (#17); see
+[5.6 AI trump choice](#56-ai-trump-choice-17).
 
 ### 5.3 Legality and trick resolution
 
@@ -422,12 +423,89 @@ void GameSession::finishRound(std::vector<nlohmann::json>& events) {
 `roundDecided()` is checked after **every** trick, which is what makes the
 early stop at three tens work.
 
-### 5.5 AI play
+### 5.5 AI play (card play)
 
 `chooseAiCard()` is deliberately conservative: on lead it plays the highest
 non-trump card (trump only if that is all it has); when following it plays the
 cheapest card that wins the trick, otherwise its lowest legal card. When void
 it dumps a low card rather than trumping, since trumping is optional here.
+
+### 5.6 AI trump choice (#17)
+
+`chooseAiTrump()` runs **once per round**, at the trump pause, when the picker
+is an AI. It sees only the picker's own **5 cards**, the same information a
+human picker has. It never looks at other hands and never at the 8 cards that
+arrive after the announcement. It returns one suit and does nothing else:
+`chooseAiCard()` (card play, #39) is unchanged.
+
+**The formula** — every suit gets a score, the highest score becomes trump:
+
+```text
+score(suit) = length × 3
+            + highCardPoints
+            + (holds the 10 of that suit ? 2.5 : 0)
+
+highCardPoints (per card of the suit):
+    A = 4   K = 3   Q = 2   J = 1   9, 8, 7, 6 = 0.5   5, 4, 3, 2 = 0
+    (the 10 itself adds 0 here; it is paid by the tens bonus only)
+```
+
+**Ties** are broken deterministically, so the same hand always gives the same
+suit:
+
+1. the suit in which the picker holds the 10;
+2. the suit with the higher top card (A > K > Q > J > 10 > 9 ...);
+3. suit order ♠ > ♥ > ♦ > ♣ (the later suit in ♣ < ♦ < ♥ < ♠ wins).
+
+**Worked examples** (weights as above)
+
+| Hand | ♠ | ♥ | ♦ | ♣ | Pick |
+|---|---|---|---|---|---|
+| ♥K ♥10 ♠A ♠K ♦3 | 6 + 7 = **13** | 6 + 3 + 2.5 = 11.5 | 3 | 0 | **♠** |
+| ♠10 ♠A ♥K ♥7 ♦3 | 6 + 4 + 2.5 = **12.5** | 6 + 3 + 0.5 = 9.5 | 3 | 0 | **♠** |
+| ♥A ♥10 ♥5 ♠K ♦Q | 3 + 3 = 6 | 9 + 4 + 2.5 = **15.5** | 3 + 2 = 5 | 0 | **♥** |
+| ♣7 ♦4 ♥9 ♠3 ♠2 (weak hand) | 6 + 0 = **6** | 3 + 0.5 = 3.5 | 3 | 3.5 | **♠** |
+| ♥K ♥3 ♣Q ♣J ♦4 (tie) | 0 | 6 + 3 + 0 = 9 | 3 | 6 + 2 + 1 = 9 | **♥** (tiebreak 2: K beats Q) |
+
+The first row is the main sanity check. The ♥10 is protected by only a K, and the
+♠A ♠K pair owns the two highest trumps, so the formula picks ♠ even though ♥
+holds a ten.
+
+**Design decisions**
+
+| Topic | Decision |
+|---|---|
+| Information | Own 5 cards only (hard rule). No peeking, no partner guessing |
+| Weak hands | No special case. The same formula and tiebreaks apply to every hand |
+| Randomness | None. Deterministic, so unit tests are exact |
+| Difficulty (#16) | One brain for all levels. Easy/Normal/Hard differ in card play only |
+| Card play | Unchanged. Trump-aware leading belongs to #39 |
+| `Rules.mustHoldTrumpSuit` | Already satisfied: an unheld suit scores 0, any held suit scores at least 3 |
+
+**Code shape** (`core/game_core.cpp`): `chooseAiTrump()` stays the single entry
+point. It loops over the four suits and calls a helper `scoreSuit(hand, suit)`,
+which uses named constants at the top of the file (`kLengthWeight`, `kTenBonus`,
+and the high-card table). Tuning is a one-line edit. The tiebreak is a short
+comparison inside the loop. The old heuristic is kept only as a test/simulator
+baseline (see below), not used in the game.
+
+**Tests**
+
+- Unit tests (`nepali_core_tests`): fixed hand → expected suit, covering the rows
+  in the table above, one test per tiebreak step, and `scoreSuit()` values
+  checked directly.
+- Simulator (#40): `nepali_sim compare [games] [seed]` runs the **same seeded
+  deals** twice — once with the new picker, once with the old
+  `chooseAiTrumpLegacy()` baseline — with card play identical in both runs, so
+  any difference comes from the trump pick alone.
+
+Measured over 20,000 paired deals (seed 17, face-card redeals off so both runs
+keep the same 13 cards), picker-team round wins were **38.7% with the #17
+heuristic vs 38.4% with the old heuristic** (tens 40,838 vs 40,679; sweeps 439
+vs 418). The gap is small but consistently in the new heuristic's favour —
+expected, since the old one already weighed suit length and raw strength.
+
+The full specification is in `IDEA_17_Trump_Choice_Spec.md`.
 
 ### 5.1 Round history and lifetime stats (#5/#20)
 
@@ -628,6 +706,7 @@ It plays six consecutive rounds so dealer rotation and AI pickers are covered.
 
 Manual checklist:
 
+0. (After #17) An AI picker names the suit with the highest `scoreSuit()`; the same 5 cards always give the same suit.
 1. PLAY deals **5** cards and opens the trump picker (you are round 1's picker).
 2. Choosing a suit updates the badge, delivers the other 8 cards, and you lead.
 3. Later rounds with an AI picker announce trump and deal in one animated batch.
@@ -652,7 +731,7 @@ in `core/rules.hpp` (`Rules`), set before `newGame()` and sent to clients in
 | Face-card redeal | `Rules.requireFaceCard` (default `true`) + `faceCardInEveryHand()` in `pickTrump()` |
 | Tie handling | `Rules.tie`: `SameDealer` (default) or `RotateDealer` |
 | Match length / score | `Rules.matchTarget` (#13): choose before play; `matchWins_` and `matchOver_` live in `GameSession`, a sweep is one win |
-| AI trump choice | `chooseAiTrump()` — currently most-held suit, weighted tiebreak |
+| AI trump choice | `chooseAiTrump()` / `scoreSuit()` — weights `kLengthWeight` (3), `kTenBonus` (2.5) and the high-card table; see 5.6 |
 | AI card play | `chooseAiCard()` — currently conservative; a smarter version can trump-cut when the opponents are taking a ten |
 | Rule/save round-trip | `Rules::toJson()`/`fromJson()`, plus `GameSession::toJson()`/`fromJson()` (#15) |
 | Language / labels | `I18N` object and `data-i18n` attributes in `ui/game.html` |
