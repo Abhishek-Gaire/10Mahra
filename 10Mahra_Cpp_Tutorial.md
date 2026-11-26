@@ -233,6 +233,7 @@ Key design ideas:
 | `next_round` | — | Only valid after `round_over`; rotates/keeps the dealer |
 | `play_card` | `card`: `"S10"` | Play a card when it is your turn |
 | `goto_scene` (`home`/`settings`/`gameplay`/`stats`), `confirm_leave`, `set_setting`, `reset_settings`, `set_rules`, `reset_stats` | — | Scene plumbing, settings, #14 rules, #20 stats reset |
+| `set_player_name` | `seat` (0–3), `name` (string) | #4: rename a seat; blank/trimmed-to-empty restores that seat's default |
 
 ### Server → client
 
@@ -251,7 +252,7 @@ Key design ideas:
 | `state` | same public fields as `deal_part` + `trick`, `turn`, `rules`, `matchWins`, `history` | Reconnect catch-up (#15): only the receiver's hand, never another seat's; #5 history replaces (not appends to) the client list |
 | `stats` | `stats` | Lifetime counters after every `round_over`/`match_over` and on `reset_stats` |
 | `error` | `message` | Out-of-turn pick, invalid suit, illegal card |
-| `settings` | `settings` (includes `rules`) | Settings broadcast; `set_rules` changes it before the game |
+| `settings` | `settings` (includes `rules` and `playerNames`) | Settings broadcast; `set_rules` changes rules before the game, `set_player_name` changes the four seat names (#4) |
 
 ### Timing details that matter
 
@@ -553,6 +554,12 @@ There is **no separate `ui/game.js`** — the client script is inlined in
 
 The round-over heading is `<h3 id="roundover-title">Round Over</h3>` so the
 win/tie screen can rewrite it.
+
+The settings scene has four text inputs (`#name-0` … `#name-3`, #4). On `change`
+each sends `set_player_name`; the host answers with a `settings` broadcast.
+`seatLabel(seat)` reads `settings.playerNames[seat]` and falls back to the
+localized `you`/`p1`/`p2`/`p3` string, so seat chips and the dealer label use
+the edited names. Names are host settings, not per-seat private data.
 
 ### 8.2 Client state
 

@@ -182,6 +182,7 @@ button, input, select { font-family: inherit; }
   padding: clamp(16px, 3vw, 34px);
   display: flex; flex-direction: column; gap: clamp(12px, 2.2vh, 22px);
   box-shadow: 0 24px 60px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 235, 190, .1);
+  max-height: 92vh; overflow-y: auto;   /* #4: fits the name rows on small phones */
   z-index: 3;
 }
 .settings-panel h2 {
@@ -194,10 +195,11 @@ button, input, select { font-family: inherit; }
   font-size: clamp(.85rem, 1.6vw, 1rem);
 }
 input[type=range] { accent-color: #D4A843; width: 100%; cursor: pointer; }
-select {
+select, input[type=text] {
   background: #2A1A0E; color: var(--cream); border: 1px solid #8B5E3C;
   border-radius: 6px; padding: 8px 10px; font: inherit; cursor: pointer;
 }
+input[type=text] { width: 100%; box-sizing: border-box; cursor: text; }
 .lang-toggle { display: flex; gap: 10px; justify-content: flex-end; }
 .lang-btn {
   background: #2A1A0E; color: var(--cream); border: 1px solid #8B5E3C;
@@ -710,6 +712,22 @@ input[type=checkbox] { accent-color: #D4A843; width: 18px; height: 18px; cursor:
       </div>
     </div>
     <div class="settings-row">
+      <label data-i18n="yourName">Your name</label>
+      <input type="text" id="name-0" maxlength="20" autocomplete="off">
+    </div>
+    <div class="settings-row">
+      <label data-i18n="westName">West (AI)</label>
+      <input type="text" id="name-1" maxlength="20" autocomplete="off">
+    </div>
+    <div class="settings-row">
+      <label data-i18n="northName">North (partner)</label>
+      <input type="text" id="name-2" maxlength="20" autocomplete="off">
+    </div>
+    <div class="settings-row">
+      <label data-i18n="eastName">East (AI)</label>
+      <input type="text" id="name-3" maxlength="20" autocomplete="off">
+    </div>
+    <div class="settings-row">
       <label data-i18n="startingDealer">Starting Dealer</label>
       <select id="dealer-select">
         <option value="0">South</option><option value="1">West</option>
@@ -883,6 +901,7 @@ const state = {
   scene: 'home',
   settings: {
     music: 0.8, sfx: 1.0, speed: 'Normal', language: 'English',
+    playerNames: ['You', 'Hari', 'Sita', 'Ram'],   // #4: South, West, North, East
     rules: { startingDealer: 3, rotation: 0, mustHoldTrumpSuit: false,
              tie: 0, matchTarget: 0, requireFaceCard: true },
   },
@@ -1388,7 +1407,8 @@ function updateScores() {
   }
 }
 function seatLabel(seat) {
-  return [t('you'), t('p1'), t('p2'), t('p3')][seat];
+  const custom = (state.settings.playerNames || [])[seat];
+  return custom || [t('you'), t('p1'), t('p2'), t('p3')][seat];
 }
 
 // ── Trump picker / badge / scoreboard ───────────────────────────────
@@ -1514,6 +1534,12 @@ function applySettings() {
   $('speed-select').value = s.speed;
   $('lang-en').classList.toggle('active', s.language === 'English');
   $('lang-ne').classList.toggle('active', s.language === 'Nepali');
+  const names = s.playerNames || [];
+  const fallbacks = [t('you'), t('p1'), t('p2'), t('p3')];
+  for (let i = 0; i < 4; i++) {
+    const input = $(`name-${i}`);
+    if (document.activeElement !== input) input.value = names[i] || fallbacks[i];
+  }
   $('dealer-select').value = r.startingDealer ?? 3;
   $('rotation-select').value = r.rotation ?? 0;
   $('tie-select').value = r.tie ?? 0;
@@ -1546,6 +1572,11 @@ $('sfx-slider').addEventListener('input', (e) => {
 $('speed-select').addEventListener('change', (e) => sendSetting('speed', e.target.value));
 $('lang-en').addEventListener('click', () => sendSetting('language', 'English'));
 $('lang-ne').addEventListener('click', () => sendSetting('language', 'Nepali'));
+for (let i = 0; i < 4; i++) {
+  $(`name-${i}`).addEventListener('change', (e) => {
+    net.send({ type: 'set_player_name', seat: i, name: e.target.value });
+  });
+}
 $('btn-reset').addEventListener('click', () => net.send({ type: 'reset_settings' }));
 $('dealer-select').addEventListener('change', (e) => sendRule('startingDealer', Number(e.target.value)));
 $('rotation-select').addEventListener('change', (e) => sendRule('rotation', Number(e.target.value)));
@@ -1592,6 +1623,8 @@ const I18N = {
     leaveBody: 'Are you sure you want to return to the main menu?',
     yes: 'Yes', no: 'No', reset: 'Reset to Defaults',
     music: 'Music Volume', sfx: 'Sound FX', speed: 'Game Speed', language: 'Language',
+    yourName: 'Your name', westName: 'West (AI)', northName: 'North (partner)',
+    eastName: 'East (AI)',
     yourTurn: 'YOUR TURN', roundOver: 'Round Over', playAgain: 'Play Again', home: 'Home',
     you: 'You', p1: 'Player 1', p2: 'Player 2', p3: 'Player 3',
     notTurn: 'Not your turn',
@@ -1623,6 +1656,8 @@ const I18N = {
     leaveBody: 'के तपाईं मुख्य मेनुमा फर्कन चाहनुहुन्छ?',
     yes: 'हो', no: 'होइन', reset: 'पूर्वनिर्धारितमा फर्काउनुहोस्',
     music: 'सङ्गीत भोल्युम', sfx: 'ध्वनि प्रभाव', speed: 'खेल गति', language: 'भाषा',
+    yourName: 'तपाईंको नाम', westName: 'पश्चिम (कम्प्युटर)',
+    northName: 'उत्तर (साथी)', eastName: 'पूर्व (कम्प्युटर)',
     yourTurn: 'तपाईंको पालो', roundOver: 'चरण समाप्त', playAgain: 'फेरि खेल्नुहोस्', home: 'गृह',
     you: 'तपाईं', p1: 'खेलाडी १', p2: 'खेलाडी २', p3: 'खेलाडी ३',
     notTurn: 'तपाईंको पालो होइन',

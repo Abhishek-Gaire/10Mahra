@@ -14,6 +14,7 @@
 #include "game_room.hpp"
 #include "loopback_transport.hpp"
 #include "net_util.hpp"
+#include "settings_store.hpp"
 #include "stats_store.hpp"
 #include "transport.hpp"
 
@@ -348,6 +349,90 @@ TEST_CASE("set_rules validates input and applies the chosen rules at start_game"
     CHECK((*after)["settings"]["rules"]["matchTarget"] == 3);
     CHECK((*after)["settings"]["rules"]["requireFaceCard"] == false);
     CHECK(room.session().dealer() == 2);
+}
+
+TEST_CASE("player names are validated and persisted (#4)") {
+    TempFile file("nepali_settings_test.json");
+    {
+        SettingsStore store(file.path);
+        store.load();
+        CHECK(store.get().playerNames[0] == "You");
+        CHECK(store.get().playerNames[2] == "Sita");
+        CHECK(store.get().playerNames[3] == "Ram");
+
+        store.setPlayerName(0, "  Aarati  ");          // trimmed
+        store.setPlayerName(1, "Ba\nd\x7f" "C");       // controls dropped
+        store.setPlayerName(2, "   ");                 // blank -> default
+        store.setPlayerName(9, "ignored");             // bad seat
+        CHECK(store.get().playerNames[0] == "Aarati");
+        CHECK(store.get().playerNames[1] == "BadC");
+        CHECK(store.get().playerNames[2] == "Sita");
+        CHECK(store.get().playerNames[3] == "Ram");
+        CHECK(store.get().toJson()["playerNames"].size() == 4);
+
+        // The cap counts UTF-8 code points, never cutting a multi-byte letter.
+        std::string devanagari;
+        for (int i = 0; i < 25; ++i) devanagari += "\xE0\xA4\xB0";  // र
+        store.setPlayerName(3, devanagari);
+        CHECK(store.get().playerNames[3].size() == 3 * Settings::kMaxNameLength);
+    }
+    {
+        SettingsStore store(file.path);
+        store.load();
+        CHECK(store.get().playerNames[0] == "Aarati");
+        CHECK(store.get().playerNames[1] == "BadC");
+    }
+}
+
+TEST_CASE("set_player_name broadcasts validated names to every seat (#4)") {
+    LoopbackTransport net;
+    GameRoom room(net, "", "");
+    PeerId south = net.connect();
+    PeerId west = net.connect();
+    room.pump();
+    net.clearSent();
+
+    room.enqueueMessage(south, nlohmann::json{{"type", "set_player_name"},
+                                              {"seat", 0}, {"name", "  Aarati  "}});
+    room.pump();
+    auto sent = net.sent();
+    for (PeerId peer : {south, west}) {
+        const auto* settings = findFor(sent, peer, "settings");
+        REQUIRE(settings != nullptr);
+        CHECK((*settings)["settings"]["playerNames"][0] == "Aarati");
+    }
+
+    // Bad seat / wrong type are ignored entirely; a blank name restores the
+    // friendly default and is announced like any other settings change.
+    net.clearSent();
+    room.enqueueMessage(south, nlohmann::json{{"type", "set_player_name"},
+                                              {"seat", 4}, {"name", "Nope"}});
+    room.enqueueMessage(south, nlohmann::json{{"type", "set_player_name"},
+                                              {"seat", 1}, {"name", 42}});
+    room.pump();
+    const auto ignoredSent = net.sent();
+    CHECK(findFor(ignoredSent, south, "settings") == nullptr);
+
+    room.enqueueMessage(south, nlohmann::json{{"type", "set_player_name"},
+                                              {"seat", 1}, {"name", "  "}});
+    room.pump();
+    sent = net.sent();
+    const auto* after = findFor(sent, south, "settings");
+    REQUIRE(after != nullptr);
+    CHECK((*after)["settings"]["playerNames"][1] == "Hari");
+
+    // A newcomer sees the current names in its very first event.
+    net.clearSent();
+    PeerId north = net.connect();
+    room.pump();
+    const auto welcomeSent = net.sent();
+    const auto* welcome = findFor(welcomeSent, north, "welcome");
+    REQUIRE(welcome != nullptr);
+    CHECK((*welcome)["settings"]["playerNames"][0] == "Aarati");
+
+    // Leave the on-disk defaults intact for other tests / the next run.
+    room.enqueueMessage(south, nlohmann::json{{"type", "reset_settings"}});
+    room.pump();
 }
 
 TEST_CASE("a saved snapshot resumes the round after the host restarts") {

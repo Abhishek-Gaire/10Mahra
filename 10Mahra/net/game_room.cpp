@@ -331,6 +331,14 @@ void GameRoom::processMessage(PeerId peer, const nlohmann::json& msg) {
             store_.setLanguage(msg["value"].get<std::string>());
         audio_.applySettings(store_.get());
         broadcast(settingsEvent());
+    } else if (type == "set_player_name") {
+        // #4: names are public settings, but still validate the seat and type
+        // before touching the store (the same rule as set_setting/set_rules).
+        const int seat = msg.value("seat", -1);
+        if (seat < 0 || seat > 3) return;
+        if (!msg.contains("name") || !msg["name"].is_string()) return;
+        store_.setPlayerName(seat, msg["name"].get<std::string>());
+        broadcast(settingsEvent());
     } else if (type == "set_rules") {
         // #14: validated in Rules::fromJson — bad values are ignored rather
         // than trusted from a client. Applied at the next start_game().
