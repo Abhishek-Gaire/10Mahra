@@ -2,7 +2,6 @@
 #include "sound.hpp"
 
 #include <algorithm>
-#include <array>
 #include <cstddef>
 #include <cstdio>
 

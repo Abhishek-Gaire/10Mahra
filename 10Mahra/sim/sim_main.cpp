@@ -1,7 +1,7 @@
 // sim/sim_main.cpp — CLI for the headless AI-vs-AI simulator (#40).
 #include <cstdlib>
+#include <exception>
 #include <iostream>
-#include <stdexcept>
 #include <string>
 
 #include "simulator.hpp"

@@ -1,14 +1,11 @@
 // net/client_transport.cpp — non-blocking client TCP for native clients (#29).
 #include "client_transport.hpp"
 
-#include <algorithm>
 #include <cerrno>
 #include <utility>
 
-#include <arpa/inet.h>
 #include <fcntl.h>
 #include <netdb.h>
-#include <netinet/in.h>
 #include <poll.h>
 #include <sys/socket.h>
 #include <sys/types.h>

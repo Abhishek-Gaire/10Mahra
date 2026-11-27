@@ -4,14 +4,11 @@
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
-#include <algorithm>
-
 #include "client_state.hpp"
 #include "game_room.hpp"
 #include "loopback_transport.hpp"
 
 using namespace nepali::rl;
-using nepali::Card;
 using nepali::GameRoom;
 using nepali::LoopbackTransport;
 using nepali::PeerId;

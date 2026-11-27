@@ -1,11 +1,9 @@
 // client_rl/text_atlas.cpp — runtime side of the #38 text atlas.
 #include "text_atlas.hpp"
 
-#include <algorithm>
 #include <vector>
 
 #include "text_atlas_data.hpp"
-#include "theme.hpp"
 
 namespace nepali {
 namespace rl {
