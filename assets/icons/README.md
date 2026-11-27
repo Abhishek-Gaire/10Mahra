@@ -12,4 +12,20 @@ Crimson background, cream ring/disc with Devanagari "१०" and "Mahra", and fo
 | Web UI | `web/*` | `<link rel="icon" href="favicon.svg">`, `apple-touch-icon.png`. |
 
 Masters: `icon_master.svg`, `icon_1024_square.png` (opaque), `icon_1024_rounded.png`.
-Regenerate: `cd source && python3 make_svg.py && python3 export.py` (needs `fonttools`, `cairosvg`, `pillow`, `numpy`).
+
+## Wired up in this repo
+
+- **Android** — `android/app/build.gradle` adds `android/res` via `res.srcDirs`;
+  the manifest sets `android:icon` / `android:roundIcon`.
+- **Desktop raylib** — `client_rl/app.cpp` loads `raylib/window_icon_256.png`
+  after `InitWindow`.
+- **Web UI** — `ui/game.html` links `/favicon.svg`, `/favicon-32.png` and
+  `/apple-touch-icon.png`; `net/game_server.cpp` serves those from `web/`.
+- **Windows** — the raylib CMake target compiles `windows/app.rc` (with
+  `app.ico`) on WIN32.
+- **Linux** — `cmake --install` installs the hicolor icons and the `.desktop`
+  file into `share/icons` and `share/applications`.
+- **iOS** — assets are kept here for a future iOS build (#48); there is no
+  Xcode target in the repo yet.
+
+Regenerate: `cd source && python3 make_svg.py && python3 export.py` (needs `fonttools`, `cairosvg`, `pillow`, `numpy`). If you change the web icons, no HTML edit is needed — the server reads the files at request time.

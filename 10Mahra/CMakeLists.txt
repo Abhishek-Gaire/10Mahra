@@ -7,6 +7,11 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 enable_testing()  # #40/#36: ctest runs core, transport tests + a simulator smoke run
 find_package(Threads REQUIRED)
 
+# Brand icons live once at the repo root (assets/icons/) and are shared by all
+# platforms; no copies are kept inside each target.
+get_filename_component(NEPALI_REPO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
+set(NEPALI_ICON_ROOT "${NEPALI_REPO_ROOT}/assets/icons")
+
 # #28: the raylib client is opt-in. core/net and all tests stay GL-free; the
 # vendored raylib (third_party/raylib, pinned tag 6.2) is only compiled when
 # this option is on. No downloads at configure/build time.
@@ -69,6 +74,15 @@ if(NEPALI_BUILD_RAYLIB)
     target_include_directories(nepali_rl_client PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/client_rl)
     target_link_libraries(nepali_rl_client PRIVATE nepali_net nepali_core raylib)
+
+    if(WIN32)
+        # Windows exe icon: app.rc references app.ico in the same directory.
+        configure_file("${NEPALI_ICON_ROOT}/windows/app.ico"
+                       "${CMAKE_CURRENT_BINARY_DIR}/app.ico" COPYONLY)
+        configure_file("${NEPALI_ICON_ROOT}/windows/app.rc"
+                       "${CMAKE_CURRENT_BINARY_DIR}/app.rc" COPYONLY)
+        target_sources(nepali_rl_client PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/app.rc")
+    endif()
 endif()
 
 # #40: headless AI-vs-AI simulator (header-only driver + CLI).
@@ -120,5 +134,13 @@ target_include_directories(nepali_ai_memory_tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/core)
 target_link_libraries(nepali_ai_memory_tests PRIVATE nlohmann_json)
 add_test(NAME ai_memory_tests COMMAND nepali_ai_memory_tests)
+
+# Linux desktop integration: hicolor icon + .desktop launcher (#42 prep).
+if(UNIX AND NOT APPLE)
+    install(FILES "${NEPALI_ICON_ROOT}/linux/nepali-10mahra.desktop"
+            DESTINATION share/applications)
+    install(DIRECTORY "${NEPALI_ICON_ROOT}/linux/icons/hicolor"
+            DESTINATION share/icons)
+endif()
 
 # The binary falls back to ui/game.html on disk, so no embed step is required.

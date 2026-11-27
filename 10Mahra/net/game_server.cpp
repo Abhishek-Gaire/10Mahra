@@ -6,6 +6,8 @@
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
+#include <fstream>
+#include <iterator>
 #include <utility>
 
 #include <fcntl.h>
@@ -19,6 +21,24 @@
 #endif
 
 namespace nepali {
+namespace {
+
+// #42: serve the brand icons that live once in assets/icons/web/. The server
+// is normally started from 10Mahra/, hence the "../assets" path first.
+std::string readIcon(const char* name) {
+    const std::string paths[] = {
+        std::string("../assets/icons/web/") + name,
+        std::string("assets/icons/web/") + name,
+    };
+    for (const std::string& path : paths) {
+        std::ifstream in(path, std::ios::binary);
+        if (in) return std::string(std::istreambuf_iterator<char>(in),
+                                   std::istreambuf_iterator<char>());
+    }
+    return {};
+}
+
+}  // namespace
 
 GameServer::GameServer(int port, std::string html, int tcpPort,
                        std::string snapshotPath, std::string statsPath)
@@ -181,6 +201,16 @@ void GameServer::handleHttp(Conn& c, const std::string& request) {
     // ---- Plain HTTP -------------------------------------------------
     if (method != "GET") { respond(c, "405 Method Not Allowed", "text/plain", "GET only"); return; }
     if (path == "/health") { respond(c, "200 OK", "application/json", "{\"ok\":true}"); return; }
+    if (path == "/favicon.svg" || path == "/favicon-32.png" ||
+        path == "/apple-touch-icon.png") {
+        const char* name = path.c_str() + 1;
+        const std::string body = readIcon(name);
+        const char* type = (path == "/favicon.svg") ? "image/svg+xml" : "image/png";
+        if (!body.empty()) {
+            respond(c, "200 OK", type, body);
+            return;
+        }
+    }
     if (path == "/favicon.ico") { respond(c, "204 No Content", "text/plain", ""); return; }
     if (path == "/" || path == "/index.html" || path == "/game.html") {
         respond(c, "200 OK", "text/html; charset=utf-8", html_);
