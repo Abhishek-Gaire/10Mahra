@@ -1,0 +1,103 @@
+// client_rl/i18n.cpp — string table ported from ui/game.html's I18N object.
+#include "i18n.hpp"
+
+#include <unordered_map>
+
+namespace nepali {
+namespace rl {
+namespace {
+
+using Table = std::unordered_map<std::string, std::string>;
+
+const Table kEnglish = {
+    {"play", "PLAY"}, {"settings", "SETTINGS"}, {"stats", "STATS"},
+    {"back", "< Back"}, {"leave", "Leave Game"}, {"leaveTitle", "Leave Game?"},
+    {"leaveBody", "Return to the main menu?"}, {"yes", "Yes"}, {"no", "No"},
+    {"reset", "Reset to Defaults"}, {"music", "Music Volume"}, {"sfx", "Sound FX"},
+    {"speed", "Game Speed"}, {"language", "Language"}, {"yourName", "Your name"},
+    {"yourTurn", "YOUR TURN"}, {"roundOver", "Round Over"}, {"playAgain", "Play Again"},
+    {"home", "Home"}, {"you", "You"}, {"p1", "Player 1"}, {"p2", "Player 2"},
+    {"p3", "Player 3"}, {"notTurn", "Not your turn"}, {"hint", "Hint"},
+    {"hintSuggested", "Suggested card highlighted"},
+    {"mustFollow", "You must follow suit"}, {"pickTrump", "PICK TRUMP"},
+    {"pickTrumpBody", "Choose a suit from your five cards"}, {"trumpIs", "Trump is"},
+    {"tie", "Tie"}, {"sameDealer", "Same dealer deals again"},
+    {"yourTeamWins", "Your team wins!"}, {"opponentsWin", "Opponents win"},
+    {"tensResult", "Tens - Your team"}, {"sweep", "All four 10s - sweep!"},
+    {"nextRound", "Next Round"}, {"matchLength", "Rounds to win (sweep = one)"},
+    {"unlimited", "Unlimited"}, {"startingDealer", "Starting dealer"},
+    {"dealerRotation", "Dealer rotation"}, {"tieRule", "On tie"},
+    {"holdTrump", "Hold suit to name trump"},
+    {"requireFace", "Redeal without J/Q/K/A"}, {"aiDifficulty", "AI difficulty"},
+    {"easy", "Easy"}, {"normal", "Normal"}, {"hard", "Hard"}, {"match", "MATCH"},
+    {"firstTo", "first to"}, {"matchOver", "Match Over"}, {"newMatch", "New Match"},
+    {"youWonMatch", "You won the match!"},
+    {"opponentsWonMatch", "Opponents won the match"},
+    {"matchResult", "Rounds won - You"}, {"statsTitle", "Statistics"},
+    {"roundsPlayed", "Rounds played"}, {"yourWins", "Your wins"},
+    {"opponentWins", "Opponent wins"}, {"winRate", "Your win rate"},
+    {"ties", "Ties"}, {"sweeps", "Sweeps"},
+    {"matchesWon", "Matches won (you : opponents)"},
+    {"recentRounds", "Recent rounds"}, {"resetStats", "Reset Stats"},
+    {"yourTeam", "Your team"}, {"opponents", "Opponents"}, {"tens", "Tens"},
+    {"sweepShort", "sweep"}, {"connected", "Connected"},
+    {"disconnected", "Connecting... - start the host with --tcp-port"},
+    {"south", "South"}, {"west", "West"}, {"north", "North"}, {"east", "East"},
+    {"round", "Round"}, {"dealer", "Dealer"}, {"trump", "TRUMP"},
+    {"online", "ONLINE"}, {"offline", "OFFLINE"},
+};
+
+const Table kNepali = {
+    {"play", "खेल सुरु"}, {"settings", "सेटिङ"}, {"stats", "तथ्याङ्क"},
+    {"back", "< फर्कनुहोस्"}, {"leave", "खेल छोड्नुहोस्"},
+    {"leaveTitle", "खेल छोड्नुहोस्?"}, {"leaveBody", "मुख्य मेनुमा फर्कनुहुन्छ?"},
+    {"yes", "हो"}, {"no", "होइन"}, {"reset", "पूर्वनिर्धारितमा फर्काउनुहोस्"},
+    {"music", "सङ्गीत भोल्युम"}, {"sfx", "ध्वनि प्रभाव"}, {"speed", "खेल गति"},
+    {"language", "भाषा"}, {"yourName", "तपाईंको नाम"}, {"yourTurn", "तपाईंको पालो"},
+    {"roundOver", "चरण समाप्त"}, {"playAgain", "फेरि खेल्नुहोस्"},
+    {"home", "गृह"}, {"you", "तपाईं"}, {"p1", "खेलाडी १"}, {"p2", "खेलाडी २"},
+    {"p3", "खेलाडी ३"}, {"notTurn", "तपाईंको पालो होइन"}, {"hint", "सुझाव"},
+    {"hintSuggested", "सुझाव गरिएको कार्ड हाइलाइट गरियो"},
+    {"mustFollow", "तपाईंले फलो गर्नुपर्छ"}, {"pickTrump", "ट्रम्प छान्नुहोस्"},
+    {"pickTrumpBody", "आफ्नो पाँच कार्डबाट रंग छान्नुहोस्"},
+    {"trumpIs", "ट्रम्प"}, {"tie", "बराबरी"}, {"sameDealer", "उही डिलरले फेरि बाँड्छ"},
+    {"yourTeamWins", "तपाईंको टोली विजयी!"}, {"opponentsWin", "प्रतिद्वन्द्वी विजयी"},
+    {"tensResult", "दस - तपाईं"}, {"sweep", "चारै दस - स्वीप!"},
+    {"nextRound", "अर्को राउन्ड"}, {"matchLength", "जित्नुपर्ने राउन्ड"},
+    {"unlimited", "असीमित"}, {"startingDealer", "सुरुको डिलर"},
+    {"dealerRotation", "डिलर घुमाइ"}, {"tieRule", "बराबरीमा"},
+    {"holdTrump", "भएको रंग मात्र ट्रम्प"},
+    {"requireFace", "J/Q/K/A नभए फेरि बाँड्नुहोस्"},
+    {"aiDifficulty", "कम्प्युटर स्तर"}, {"easy", "सजिलो"}, {"normal", "सामान्य"},
+    {"hard", "कठिन"}, {"match", "म्याच"}, {"firstTo", "पहिले"},
+    {"matchOver", "म्याच समाप्त"}, {"newMatch", "नयाँ म्याच"},
+    {"youWonMatch", "तपाईंले म्याच जित्नुभयो!"},
+    {"opponentsWonMatch", "प्रतिद्वन्द्वीले म्याच जिते"},
+    {"matchResult", "जितेको राउन्ड - तपाईं"}, {"statsTitle", "तथ्याङ्क"},
+    {"roundsPlayed", "खेलेको राउन्ड"}, {"yourWins", "तपाईंको जित"},
+    {"opponentWins", "प्रतिद्वन्द्वीको जित"}, {"winRate", "तपाईंको जित दर"},
+    {"ties", "बराबरी"}, {"sweeps", "स्वीप"},
+    {"matchesWon", "जितेको म्याच (तपाईं : प्रतिद्वन्द्वी)"},
+    {"recentRounds", "हालका राउन्ड"}, {"resetStats", "तथ्याङ्क मेटाउनुहोस्"},
+    {"yourTeam", "तपाईंको टोली"}, {"opponents", "प्रतिद्वन्द्वी"}, {"tens", "दस"},
+    {"sweepShort", "स्वीप"}, {"connected", "जोडियो"},
+    {"disconnected", "जोड्दै... - होस्टलाई --tcp-port चलाउनुहोस्"},
+    {"south", "दक्षिण"}, {"west", "पश्चिम"}, {"north", "उत्तर"}, {"east", "पूर्व"},
+    {"round", "राउन्ड"}, {"dealer", "डिलर"}, {"trump", "ट्रम्प"},
+    {"online", "अनलाइन"}, {"offline", "अफलाइन"},
+};
+
+const std::string kEmpty;
+
+}  // namespace
+
+const std::string& tr(const std::string& language, const std::string& key) {
+    const Table& table = (language == "Nepali") ? kNepali : kEnglish;
+    auto it = table.find(key);
+    if (it != table.end()) return it->second;
+    it = kEnglish.find(key);
+    return it == kEnglish.end() ? kEmpty : it->second;
+}
+
+}  // namespace rl
+}  // namespace nepali

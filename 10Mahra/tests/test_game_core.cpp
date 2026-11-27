@@ -745,7 +745,9 @@ TEST_CASE("the face-card rule can be turned off") {
     g.setRules(off);
     g.setHumanSeats({false, false, false, false});
     int faceLessHands = 0;
-    for (int round = 0; round < 300; ++round) {
+    // A face-less 13-card hand is ~0.36% likely, so 300 rounds failed ~1% of
+    // runs. 1000 rounds makes this robust without changing what it asserts.
+    for (int round = 0; round < 1000; ++round) {
         std::vector<nlohmann::json> events;
         if (round == 0) g.newGame(events);
         else            g.startRound(events);

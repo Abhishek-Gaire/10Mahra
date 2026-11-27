@@ -1,0 +1,79 @@
+// client_rl/app.hpp — #28: window, fixed-canvas renderer, scene switcher and
+// the animated event queue that makes the host's batches play out on screen.
+#pragma once
+
+#include <deque>
+#include <memory>
+#include <string>
+#include <utility>
+
+#include <nlohmann/json.hpp>
+#include <raylib.h>
+
+#include "client_state.hpp"
+#include "net_link.hpp"
+#include "ui.hpp"
+
+namespace nepali {
+namespace rl {
+
+class App {
+public:
+    struct Options {
+        std::string host = "127.0.0.1";
+        int port = 8081;
+        bool local = false;
+        std::string fontPath;
+        bool verbose = false;
+        int windowWidth = 1280;
+        int windowHeight = 720;
+    };
+
+    explicit App(Options options);
+    ~App();
+
+    int run();
+
+private:
+    void pumpNetwork(float dt);
+    void applyQueued(float dt);
+    void update(float dt);
+    void render();
+
+    void drawHome();
+    void drawSettings();
+    void drawStats();
+    void drawGameplay();
+    void drawFade();
+
+    void enqueue(const nlohmann::json& ev);
+    double delayFor(const nlohmann::json& ev) const;
+    void send(const nlohmann::json& msg);
+    void showToast(const std::string& text);
+    void modalButton(Rectangle rec, const std::string& label,
+                     const nlohmann::json& action);
+
+    Options options_;
+    std::unique_ptr<NetLink> link_;
+    ClientState state_;
+    Font font_{};
+    std::unique_ptr<Ui> ui_;
+    RenderTexture target_{};
+
+    std::deque<nlohmann::json> queue_;
+    double wait_ = 0.0;
+    float fade_ = 0.0f;
+    float fadeTarget_ = 0.0f;
+    float retryTimer_ = 0.0f;
+    float toastTimer_ = 0.0f;
+    std::string localToast_;
+    std::string lastServerToast_;
+    bool confirmLeave_ = false;
+    bool leaving_ = false;
+
+    Vector2 pointerScale_{1, 1};
+    Vector2 pointerOffset_{0, 0};
+};
+
+}  // namespace rl
+}  // namespace nepali

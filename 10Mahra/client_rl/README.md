@@ -1,0 +1,74 @@
+# client_rl — native raylib client (roadmap #28)
+
+This folder is the native client. It talks to the same authoritative host as
+`ui/game.html`, using the length-prefixed JSON protocol from #29. Nothing here
+decides rules: `GameRoom` in `net/` still owns the session, seats, privacy
+routing, settings and stats.
+
+## Build / run
+
+```bash
+cmake -S .. -B ../build-rl -DNEPALI_BUILD_RAYLIB=ON
+cmake --build ../build-rl -j4
+ctest --test-dir ../build-rl --output-on-failure
+
+../build-rl/nepali_rl_client --local          # in-process host (single player)
+../build-rl/nepali_rl_client --host IP --port 8081   # host started with --tcp-port 8081
+```
+
+Raylib 6.2 is vendored in `../third_party/raylib` and built by the top-level
+CMake only when `NEPALI_BUILD_RAYLIB=ON`. The default `build.sh` build has no GL
+dependency and does not change.
+
+## Layering
+
+- `client_state.hpp/.cpp` — pure port of the browser client's `state` +
+  `apply()`. No raylib, no sockets: the tests replay real `GameRoom` events
+  through it (`tests/test_client_state.cpp`). Privacy is enforced by checking
+  the `seat` on private events before applying them.
+- `net_link.hpp` — `TcpLink` wraps `ClientTransport`; `LocalLink` owns an
+  in-process `GameRoom` over `LoopbackTransport`. Both expose
+  `start/stop/connected/send/drain`, so scenes never know where the host lives.
+- `app.hpp/.cpp` — window, fixed 1280×720 `RenderTexture`, pointer mapping,
+  timed event queue (`delayFor()` mirrors the HTML delays), fade transitions,
+  scene switcher and modals. Only the network thread touches a socket.
+- `card_view.hpp/.cpp` — procedural card faces/backs, overlap fan, and the
+  rotated four-seat trick area. No image assets to pack for Android.
+- `ui.hpp/.cpp` — one small widget layer; `input.hpp` is the single mouse/touch
+  seam; `theme.hpp` holds the palette; `i18n.hpp/.cpp` the string table.
+- `text_atlas.hpp/.cpp` — #38: draws UI text from `assets/text_atlas.png`, a
+  sheet shaped offline by Pillow/RAQM (HarfBuzz). `text_atlas_data.hpp` maps a
+  string to its sprite rect; greedy longest-match handles dynamic phrases, with
+  all ASCII baked in so no runtime font fallback is needed for normal UI text.
+- `names.txt` — 145 player-name candidates from the Nepal stats page,
+  transliterated into Devanagari and baked into the same atlas, so suggested
+  names render with correctly shaped glyphs. Add a line and regenerate.
+
+## Text atlas (#38)
+
+Devanagari needs conjunct and matra shaping that raylib's `stb_truetype` does
+not provide. The fix is offline: `tools/gen_text_atlas.py` renders every string
+from `i18n.cpp` and every name in `names.txt` with Pillow's RAQM engine into
+`assets/text_atlas.png` and generates `text_atlas_data.hpp`. The client then
+only draws textured quads.
+
+```bash
+# Only when strings change (requires Pillow with raqm and a bilingual font):
+python3 tools/gen_text_atlas.py --font /usr/share/fonts/gnu-free/FreeSans.otf
+```
+
+Both generated files are committed, so ordinary builds need no Python, font or
+HarfBuzz. `--atlas PATH` overrides the sheet location; without an atlas the
+client still runs but Nepali text falls back to raylib's unshaped font.
+
+Known follow-ups:
+
+- **#38 dynamic Nepali input:** user-typed Nepali names are not in the fixed
+  vocabulary. A shaped-syllable atlas or runtime shaper would be needed for
+  arbitrary text entry; numbers and Latin names work today.
+- **#21 gestures:** `pointer()` currently exposes press/down/release; drag-to-
+  play and overlap-aware hit testing should be added there, not in scenes.
+- **#18 tweening:** the event queue spaces events out, but cards still teleport
+  to their slots. The planned tween system can hook into `drawTable()`.
+- **#8/#30:** no audio yet (raylib `LoadSound`), and the Android/NDK build is a
+  separate milestone. Cards are shapes, so there are no assets to load.

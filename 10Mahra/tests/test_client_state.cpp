@@ -1,0 +1,251 @@
+// tests/test_client_state.cpp — #28: the raylib client's GL-free protocol
+// layer. Unit tests drive the port directly, then an end-to-end test runs a
+// real GameRoom over the loopback transport and replays its events into it.
+#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
+#include <doctest.h>
+
+#include <algorithm>
+
+#include "client_state.hpp"
+#include "game_room.hpp"
+#include "loopback_transport.hpp"
+
+using namespace nepali::rl;
+using nepali::Card;
+using nepali::GameRoom;
+using nepali::LoopbackTransport;
+using nepali::PeerId;
+using nepali::Suit;
+
+namespace {
+
+nlohmann::json cardJson(const std::string& id) {
+    return {{"id", id}, {"rank", "10"}, {"suit", "♠"}, {"red", false}};
+}
+
+nlohmann::json deal(int seat, std::vector<std::string> ids,
+                    const std::string& phase = "playing") {
+    nlohmann::json you = nlohmann::json::array();
+    for (const auto& id : ids) you.push_back(cardJson(id));
+    return {{"type", "deal_part"}, {"seat", seat}, {"you", you},
+            {"counts", {5, 5, 5, 5}}, {"phase", phase}, {"picker", 0},
+            {"dealer", 3}, {"round", 1}, {"tens", {0, 0}},
+            {"matchWins", {0, 0}}, {"matchTarget", 0}};
+}
+
+void applyAll(ClientState& state, const std::vector<LoopbackTransport::Sent>& sent,
+              std::size_t from) {
+    for (std::size_t i = from; i < sent.size(); ++i) state.apply(sent[i].msg);
+}
+
+}  // namespace
+
+TEST_CASE("client state: welcome carries seat, scene, settings and stats") {
+    ClientState state;
+    CHECK(state.apply({{"type", "welcome"}, {"scene", "home"}, {"seat", 2},
+                       {"settings", {{"language", "Nepali"}, {"speed", "Fast"},
+                                     {"playerNames", {"A", "B", "C", "D"}}}},
+                       {"stats", {{"rounds", 7}, {"teamWins", {4, 3}}}}}));
+    CHECK(state.mySeat() == 2);
+    CHECK(state.scene() == Scene::Home);
+    CHECK(state.settings().language == "Nepali");
+    CHECK(state.settings().speed == "Fast");
+    CHECK(state.settings().playerNames[2] == "C");
+    CHECK(state.stats().rounds == 7);
+    CHECK(state.stats().teamWins[0] == 4);
+
+    // Invalid values must not replace good ones (same rule as the host).
+    CHECK(state.apply({{"type", "settings"},
+                       {"settings", {{"speed", "Turbo"}, {"music", 12.0}}}}));
+    CHECK(state.settings().speed == "Fast");
+    CHECK(state.settings().music == 1.0);
+}
+
+TEST_CASE("client state: private events only apply to our seat") {
+    ClientState state;
+    state.setMySeat(1);
+    state.setConnected(true);
+    CHECK(state.apply(deal(0, {"S10", "H14"})));  // routed to seat 0, not us
+    CHECK(state.hand().empty());
+
+    CHECK(state.apply(deal(1, {"S10", "H14", "D9"}, "trump_pick")));
+    REQUIRE(state.hand().size() == 3);
+    CHECK(state.hand()[0].id() == "S10");
+    CHECK(state.phase() == Phase::Trump);
+    CHECK(state.picker() == 0);
+}
+
+TEST_CASE("client state: legality mirrors playableCards()") {
+    ClientState state;
+    state.setMySeat(0);
+    state.setConnected(true);
+    CHECK(state.apply(deal(0, {"S2", "S10", "H14", "H9", "D9"})));
+    CHECK(state.apply({{"type", "play_start"}, {"turn", 0}, {"trump", "S"}}));
+
+    // Lead: anything.
+    REQUIRE(state.playableCards().size() == 5);
+    // We led ♥14, so on our next turn we must follow with the remaining ♥.
+    CHECK(state.apply({{"type", "card_played"}, {"seat", 0},
+                       {"card", cardJson("H14")}, {"turn", 1}}));
+    CHECK(state.apply({{"type", "play_start"}, {"turn", 0}, {"trump", "S"}}));
+    REQUIRE(state.playableCards().size() == 1);
+    CHECK(state.playableCards()[0].id() == "H9");
+    CHECK(state.ledSuit().has_value());
+    CHECK(*state.ledSuit() == Suit::Hearts);
+
+    // Playing our last ♥ leaves us void: any remaining card is legal.
+    CHECK(state.apply({{"type", "card_played"}, {"seat", 0},
+                       {"card", cardJson("H9")}, {"turn", 0}}));
+    REQUIRE(state.playableCards().size() == 3);
+    CHECK(state.playableCards()[0].id() == "S2");
+
+    // Local guards: not our turn, busy, or disconnected disables all input.
+    state.apply({{"type", "card_played"}, {"seat", 1},
+                 {"card", cardJson("C7")}, {"turn", 1}});
+    CHECK(state.playableCards().empty());
+    state.apply({{"type", "card_played"}, {"seat", 3},
+                 {"card", cardJson("D2")}, {"turn", 0}});
+    state.setUiBusy(true);
+    CHECK(state.playableCards().empty());
+    state.setUiBusy(false);
+    state.setConnected(false);
+    CHECK(state.playableCards().empty());
+}
+
+TEST_CASE("client state: card_played tracks hand, counts and the trick") {
+    ClientState state;
+    state.setMySeat(0);
+    CHECK(state.apply(deal(0, {"S10", "H14", "D9"})));
+    const auto before = state.counts();
+    CHECK(before[0] == 5);
+
+    CHECK(state.apply({{"type", "card_played"}, {"seat", 0},
+                       {"card", cardJson("S10")}, {"turn", 1}}));
+    CHECK(state.counts()[0] == 4);
+    CHECK(state.hand().size() == 2);
+    CHECK(state.trick()[0].has_value());
+    CHECK(state.trick()[0]->id() == "S10");
+    CHECK(*state.ledSuit() == Suit::Spades);
+
+    // Another seat's card never touches our hand or hint.
+    state.apply({{"type", "hint"}, {"card", "H14"}});
+    CHECK(state.hintId() == "H14");
+    CHECK(state.apply({{"type", "card_played"}, {"seat", 2},
+                       {"card", cardJson("C7")}, {"turn", 2}}));
+    CHECK(state.hand().size() == 2);
+    CHECK(state.hintId().empty());  // a trick change makes the hint stale
+    CHECK(state.trick()[2].has_value());
+
+    CHECK(state.apply({{"type", "trick_complete"}, {"winner", 2},
+                       {"trickNumber", 1}, {"turn", 2},
+                       {"tens", {0, 1}}, {"teamCards", {0, 4}}}));
+    CHECK(state.trickWinner() == 2);
+    CHECK(state.tens()[1] == 1);
+    CHECK(state.teamCards()[1] == 4);
+    CHECK(state.apply({{"type", "trick_clear"}}));
+    CHECK_FALSE(state.trick()[0].has_value());
+    CHECK_FALSE(state.ledSuit().has_value());
+}
+
+TEST_CASE("client state: round over records history once and applies match") {
+    ClientState state;
+    nlohmann::json over = {{"type", "round_over"}, {"tie", false},
+                           {"winnerTeam", 0}, {"reason", "four_tens"},
+                           {"tens", {4, 0}}, {"teamCards", {13, 9}},
+                           {"dealer", 3}, {"round", 1},
+                           {"matchWins", {1, 0}}, {"matchTarget", 3},
+                           {"matchOver", false}};
+    CHECK(state.apply(over));
+    CHECK(state.phase() == Phase::RoundOver);
+    CHECK(state.roundOverVisible());
+    REQUIRE(state.history().size() == 1);
+    CHECK(state.history()[0].reason == "four_tens");
+    CHECK(state.matchWins()[0] == 1);
+    CHECK(state.matchTarget() == 3);
+
+    state.apply(over);  // duplicate delivery must not duplicate history
+    CHECK(state.history().size() == 1);
+
+    CHECK(state.apply({{"type", "match_over"}, {"winnerTeam", 0},
+                       {"wins", {3, 1}}, {"target", 3}}));
+    CHECK(state.matchOverVisible());
+    CHECK_FALSE(state.roundOverVisible());
+}
+
+TEST_CASE("client state: reconnect snapshot rebuilds the table") {
+    ClientState state;
+    state.setMySeat(0);
+    nlohmann::json trick = nlohmann::json::array();
+    trick.push_back({{"seat", 0}, {"card", cardJson("S10")}});
+    trick.push_back({{"seat", 1}, {"card", cardJson("H13")}});
+    CHECK(state.apply({{"type", "state"}, {"seat", 0},
+                       {"you", {cardJson("D9"), cardJson("C5")}},
+                       {"counts", {11, 12, 13, 13}}, {"phase", "playing"},
+                       {"picker", 0}, {"dealer", 3}, {"round", 2},
+                       {"tens", {1, 1}}, {"teamCards", {12, 11}},
+                       {"trump", "H"}, {"turn", 2}, {"trickNumber", 5},
+                       {"trick", trick}, {"tie", false}, {"winnerTeam", -1},
+                       {"reason", "tie"}, {"history", {}},
+                       {"matchWins", {1, 0}}, {"matchTarget", 3},
+                       {"matchOver", false}}));
+    CHECK(state.scene() == Scene::Gameplay);
+    CHECK(state.phase() == Phase::Playing);
+    CHECK(state.hand().size() == 2);
+    CHECK(state.counts()[3] == 13);
+    CHECK(state.trickNumber() == 5);
+    CHECK(state.turn() == 2);
+    REQUIRE(state.trump().has_value());
+    CHECK(*state.trump() == Suit::Hearts);
+    CHECK(state.trick()[0].has_value());
+    CHECK(state.trick()[1].has_value());
+    CHECK(state.tens()[0] == 1);
+}
+
+TEST_CASE("client state: a real host's events replay into the client") {
+    LoopbackTransport wire;
+    GameRoom room(wire, "", "");  // no snapshot/stats files in tests
+    const PeerId peer = wire.connect();
+    room.pump();
+    REQUIRE(room.peerCount() == 1);
+    REQUIRE_FALSE(wire.sent().empty());
+    CHECK(wire.sent().front().msg.value("type", "") == "welcome");
+
+    ClientState state;
+    state.setConnected(true);
+    state.apply(wire.sent().front().msg);
+    CHECK(state.mySeat() == 0);  // first arrival auto-seats South
+
+    wire.clearSent();
+    wire.deliver(peer, {{"type", "start_game"}});
+    room.pump();
+    const auto batch = wire.sent();
+    applyAll(state, batch, 0);
+
+    CHECK(state.scene() == Scene::Gameplay);
+    CHECK(state.mySeat() == 0);
+    CHECK(state.phase() == Phase::Trump);  // East dealt ⇒ South picks
+    CHECK(state.hand().size() == 5);       // first deal only
+
+    // No other seat's cards ever crossed the wire.
+    int privateDeals = 0;
+    for (const auto& s : batch) {
+        if (s.msg.value("type", "") != "deal_part") continue;
+        ++privateDeals;
+        CHECK(s.msg.value("seat", -1) == 0);
+    }
+    // The face-card rule can redeal, so more than one private deal is valid;
+    // every one of them must still be addressed to our seat only.
+    CHECK(privateDeals >= 1);
+
+    wire.clearSent();
+    wire.deliver(peer, ClientState::pickTrump(Suit::Hearts));
+    room.pump();
+    const auto afterTrump = wire.sent();
+    applyAll(state, afterTrump, 0);
+
+    REQUIRE(state.trump().has_value());
+    CHECK(*state.trump() == Suit::Hearts);
+    CHECK(state.phase() == Phase::Playing);
+    CHECK(state.hand().size() <= 13);
+    CHECK(state.counts()[0] <= 13);
+}

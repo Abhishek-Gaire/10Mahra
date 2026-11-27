@@ -3,4 +3,6 @@
 -I10Mahra/core
 -I10Mahra/net
 -I10Mahra/client
+-I10Mahra/client_rl
 -I10Mahra/sim
+-I10Mahra/third_party/raylib/src

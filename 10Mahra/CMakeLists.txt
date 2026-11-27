@@ -7,6 +7,11 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 enable_testing()  # #40/#36: ctest runs core, transport tests + a simulator smoke run
 find_package(Threads REQUIRED)
 
+# #28: the raylib client is opt-in. core/net and all tests stay GL-free; the
+# vendored raylib (third_party/raylib, pinned tag 6.2) is only compiled when
+# this option is on. No downloads at configure/build time.
+option(NEPALI_BUILD_RAYLIB "Build the native raylib client (#28)" OFF)
+
 # Layering (roadmap #27): client -> net -> core.
 # core must never include socket or raylib headers; it is plain game rules.
 
@@ -32,7 +37,7 @@ add_library(nepali_net STATIC
 target_include_directories(nepali_net PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/net)
 target_link_libraries(nepali_net PUBLIC nepali_core nlohmann_json Threads::Threads)
 
-# client: thin bootstrap today, raylib scenes/widgets in roadmap #28.
+# client: HTTP/WebSocket host bootstrap; the native UI lives in client_rl (#28).
 add_executable(nepali_card_game
     client/main.cpp)
 target_include_directories(nepali_card_game PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/sim)
@@ -43,6 +48,27 @@ target_link_libraries(nepali_card_game PRIVATE nepali_net nepali_core)
 add_executable(nepali_tcp_client
     client/tcp_client_main.cpp)
 target_link_libraries(nepali_tcp_client PRIVATE nepali_net nepali_core)
+
+# #28: native raylib client. Built from the vendored tag-6.2 sources, but only
+# when explicitly requested — the server, tests and simulator must not depend
+# on X11/OpenGL. `client_rl/` uses the same net/core seam as the TCP client.
+if(NEPALI_BUILD_RAYLIB)
+    set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+    set(BUILD_GAMES OFF CACHE BOOL "" FORCE)
+    add_subdirectory(third_party/raylib EXCLUDE_FROM_ALL)
+
+    add_executable(nepali_rl_client
+        client_rl/main.cpp
+        client_rl/app.cpp
+        client_rl/client_state.cpp
+        client_rl/i18n.cpp
+        client_rl/text_atlas.cpp
+        client_rl/ui.cpp
+        client_rl/card_view.cpp)
+    target_include_directories(nepali_rl_client PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/client_rl)
+    target_link_libraries(nepali_rl_client PRIVATE nepali_net nepali_core raylib)
+endif()
 
 # #40: headless AI-vs-AI simulator (header-only driver + CLI).
 add_executable(nepali_sim
@@ -69,5 +95,14 @@ add_executable(nepali_client_transport_tests
     tests/test_client_transport.cpp)
 target_link_libraries(nepali_client_transport_tests PRIVATE nepali_net)
 add_test(NAME client_transport_tests COMMAND nepali_client_transport_tests)
+
+# #28: the raylib client's protocol state machine is GL-free and testable in
+# CI. The rendering layer is never linked into this target.
+add_executable(nepali_client_state_tests
+    tests/test_client_state.cpp client_rl/client_state.cpp)
+target_include_directories(nepali_client_state_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/client_rl)
+target_link_libraries(nepali_client_state_tests PRIVATE nepali_net nepali_core)
+add_test(NAME client_state_tests COMMAND nepali_client_state_tests)
 
 # The binary falls back to ui/game.html on disk, so no embed step is required.
