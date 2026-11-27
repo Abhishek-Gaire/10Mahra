@@ -3,6 +3,14 @@
 Native raylib client packaged as an Android app. The C++ sources are the same
 ones used by the desktop client in `10Mahra/client_rl/`; nothing is duplicated.
 
+## Icons
+
+Brand assets live once in `assets/icons/` at the repo root (masters, Linux,
+Windows, iOS, web, raylib window icon and Android densities). Gradle pulls the
+Android ones in via `res.srcDirs` in `app/build.gradle`; the manifest sets
+`android:icon` / `android:roundIcon` to the adaptive launcher. The desktop
+client loads `assets/icons/raylib/window_icon_256.png` after `InitWindow`.
+
 ## Layout
 
 - `app/src/main/cpp/CMakeLists.txt` — builds `libnepali_game.so` from `core/`,

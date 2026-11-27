@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=10 Mahra
+GenericName=Card Game
+Comment=Nepali trick-taking card game "10" (दस)
+Exec=nepali_rl_client --local
+Icon=nepali-10mahra
+Terminal=false
+Categories=Game;CardGame;

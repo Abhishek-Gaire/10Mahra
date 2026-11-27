@@ -38,6 +38,8 @@ android {
             // Same assets as the desktop client (#8 sounds, #38 Nepali atlas).
             // Raylib's patched fopen() finds them inside the APK at runtime.
             assets.srcDirs = ['../../10Mahra/client_rl/assets']
+            // Launcher icons are kept once in assets/icons/ at the repo root.
+            res.srcDirs = ['src/main/res', '../../assets/icons/android/res']
         }
     }
 

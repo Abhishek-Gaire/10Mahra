@@ -59,6 +59,19 @@ int App::run() {
         std::fprintf(stderr, "raylib could not open a window\n");
         return 1;
     }
+#ifndef PLATFORM_ANDROID
+    // Window icon from the canonical brand assets; harmless if not installed.
+    for (const char* path : {"../assets/icons/raylib/window_icon_256.png",
+                             "assets/icons/raylib/window_icon_256.png"}) {
+        if (!FileExists(path)) continue;
+        Image icon = LoadImage(path);
+        if (icon.data != nullptr) {
+            SetWindowIcon(icon);
+            UnloadImage(icon);
+        }
+        break;
+    }
+#endif
 #ifdef PLATFORM_ANDROID
     nepali::rl::android::installLifecycleHooks();  // #26
     // #30: net/ opens settings.json / snapshot.json / stats.json by relative
