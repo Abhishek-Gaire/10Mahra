@@ -4,14 +4,13 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <utility>  // std::move
 
 #ifdef PLATFORM_ANDROID
 #include <android/log.h>
-#include <android_native_app_glue.h>
 #include <unistd.h>  // chdir()
 
-// Exported by raylib's Android platform (rcore_android.c).
-extern "C" struct android_app* GetAndroidApp(void);
+#include "android_jni.hpp"
 #endif
 
 #include <nlohmann/json.hpp>
@@ -61,6 +60,7 @@ int App::run() {
         return 1;
     }
 #ifdef PLATFORM_ANDROID
+    nepali::rl::android::installLifecycleHooks();  // #26
     // #30: net/ opens settings.json / snapshot.json / stats.json by relative
     // path. fopen() is wrapped to internalDataPath by raylib, but std::rename()
     // is not — so chdir there too. NOTE: GetApplicationDirectory() is not the
@@ -102,6 +102,9 @@ int App::run() {
     }
 
     link_->stop();
+#ifdef PLATFORM_ANDROID
+    nepali::rl::android::setKeepScreenOn(false);  // #26: never leak a wake flag
+#endif
     soundBank().unload();
     if (IsAudioDeviceReady()) CloseAudioDevice();
     UnloadRenderTexture(target_);
@@ -237,6 +240,31 @@ void App::update(float dt) {
         }
     }
     if (actions_.cancel) confirmLeave_ = false;  // #6: Esc or gamepad B
+
+#ifdef PLATFORM_ANDROID
+    // #26: raylib blocks its event loop while the Activity is paused and
+    // rebinds the EGL context on resume (textures/shaders survive). Recreate
+    // our render target in case the panel geometry changed, and make sure the
+    // audio device is live again.
+    const bool focused = IsWindowFocused();
+    if (focused != wasFocused_) {
+        wasFocused_ = focused;
+        if (focused) {
+            UnloadRenderTexture(target_);
+            target_ = LoadRenderTexture(canvasWidth(), kVirtualHeight);
+            if (!IsAudioDeviceReady()) {
+                InitAudioDevice();
+                soundBank().unload();
+                soundBank().load();
+            }
+        }
+    }
+    const bool keepAwake = focused && state_.scene() == Scene::Gameplay;
+    if (keepAwake != wakeHeld_) {
+        wakeHeld_ = keepAwake;
+        nepali::rl::android::setKeepScreenOn(keepAwake);
+    }
+#endif
 }
 
 void App::render() {

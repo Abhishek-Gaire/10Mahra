@@ -39,6 +39,20 @@ on OpenGL ES 3, the home screen and trump-pick/gameplay scenes render, the
 written under `/data/user/0/<pkg>/files`. On MIUI, `adb shell input tap` can be
 blocked by "USB debugging (Security settings)"; just tap the screen by hand.
 
+## Lifecycle (#26)
+
+`client_rl/android_jni.hpp` chains raylib's native `onAppCmd` callback: it
+clears `FLAG_KEEP_SCREEN_ON` on pause/focus-loss/window-teardown and restores
+it on resume. The render loop recreates its render target on focus gain and
+re-initialises the audio device if needed. Landscape is locked in the
+manifest, so rotation does not restart the Activity. Check it with:
+
+```bash
+adb shell monkey -p com.nepalimahra.game.debug -c android.intent.category.LAUNCHER 1
+adb shell am start -a android.intent.action.MAIN -c android.intent.category.HOME
+adb shell dumpsys window windows | grep nepalimahra   # fl= should lose KEEP_SCREEN_ON
+```
+
 The UI is edge-to-edge: `main.cpp` reads the real display metrics over JNI
 (attaching the native thread first) and sizes the raylib screen to that aspect
 (e.g. 1601x720 on a 2712x1220 panel). `client_rl/layout.hpp` then centres the

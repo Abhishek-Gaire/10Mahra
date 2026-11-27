@@ -5,7 +5,6 @@
 #include <deque>
 #include <memory>
 #include <string>
-#include <utility>
 
 #include <nlohmann/json.hpp>
 #include <raylib.h>
@@ -74,6 +73,11 @@ private:
     std::string lastServerToast_;
     bool confirmLeave_ = false;
     bool leaving_ = false;
+
+#ifdef PLATFORM_ANDROID
+    bool wasFocused_ = true;  // #26: pause/resume transition tracking
+    bool wakeHeld_ = false;   // #26: FLAG_KEEP_SCREEN_ON state
+#endif
 
     Vector2 pointerScale_{1, 1};
     Vector2 pointerOffset_{0, 0};
