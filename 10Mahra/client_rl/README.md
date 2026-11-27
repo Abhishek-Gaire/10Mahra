@@ -31,9 +31,14 @@ dependency and does not change.
   `start/stop/connected/send/drain`, so scenes never know where the host lives.
 - `app.hpp/.cpp` — window, fixed 1280×720 `RenderTexture`, pointer mapping,
   timed event queue (`delayFor()` mirrors the HTML delays), fade transitions,
-  scene switcher and modals. Only the network thread touches a socket.
+  scene switcher and modals. It captures table poses before each event and
+  hands them to the tween planner. Only the network thread touches a socket.
+- `anim.hpp` — #18: GL-free tween/timeline (easing, shortest-path rotation,
+  face-up/down flip). Headless maths tests live in `tests/test_anim.cpp`.
 - `card_view.hpp/.cpp` — procedural card faces/backs, overlap fan, and the
-  rotated four-seat trick area. No image assets to pack for Android.
+  rotated four-seat trick area. Also owns `tablePoses()`, `planAnimations()`
+  (deal, card play, trick sweep) and `drawAnimated()`. No image assets to pack
+  for Android.
 - `ui.hpp/.cpp` — one small widget layer; `input.hpp` is the single mouse/touch
   seam; `theme.hpp` holds the palette; `i18n.hpp/.cpp` the string table.
 - `text_atlas.hpp/.cpp` — #38: draws UI text from `assets/text_atlas.png`, a
@@ -68,7 +73,7 @@ Known follow-ups:
   arbitrary text entry; numbers and Latin names work today.
 - **#21 gestures:** `pointer()` currently exposes press/down/release; drag-to-
   play and overlap-aware hit testing should be added there, not in scenes.
-- **#18 tweening:** the event queue spaces events out, but cards still teleport
-  to their slots. The planned tween system can hook into `drawTable()`.
+- **#22 layout:** the 1280×720 virtual canvas is letterboxed to the window;
+  safe areas and a landscape lock are deferred until the Android client (#30).
 - **#8/#30:** no audio yet (raylib `LoadSound`), and the Android/NDK build is a
   separate milestone. Cards are shapes, so there are no assets to load.

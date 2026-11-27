@@ -105,4 +105,12 @@ target_include_directories(nepali_client_state_tests PRIVATE
 target_link_libraries(nepali_client_state_tests PRIVATE nepali_net nepali_core)
 add_test(NAME client_state_tests COMMAND nepali_client_state_tests)
 
+# #18: the tween engine is header-only and GL-free, so its maths gets its own
+# headless test target (no raylib, sockets or window).
+add_executable(nepali_anim_tests tests/test_anim.cpp)
+target_include_directories(nepali_anim_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/client_rl)
+target_link_libraries(nepali_anim_tests PRIVATE nlohmann_json)
+add_test(NAME anim_tests COMMAND nepali_anim_tests)
+
 # The binary falls back to ui/game.html on disk, so no embed step is required.

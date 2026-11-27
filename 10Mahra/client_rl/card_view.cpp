@@ -37,6 +37,34 @@ Vector2 cardCenter(const Rectangle& rec) {
     return {rec.x + rec.width / 2.0f, rec.y + rec.height / 2.0f};
 }
 
+std::string backKey(int seat, int index) {
+    return "back:" + std::to_string(seat) + ":" + std::to_string(index);
+}
+
+// The four trick slots, shared by drawTable(), tablePoses() and planning.
+struct Slot { int seat; Vector2 pos; float rotation; };
+Slot trickSlot(int seat) {
+    static const Slot slots[4] = {{0, {640, 470}, 0.0f}, {1, {470, 350}, -90.0f},
+                                  {2, {640, 230}, 180.0f}, {3, {810, 350}, 90.0f}};
+    return slots[seat >= 0 && seat < 4 ? seat : 0];
+}
+
+Vector2 miniFanOrigin(int seat) {
+    if (seat == 2) return {kCenter.x - 130, 92};
+    if (seat == 1) return {70, kCenter.y - 60};
+    return {kVirtualWidth - 70 - kOppH, kCenter.y - 60};  // seat 3
+}
+
+bool isBackKey(const std::string& id) {
+    return id.rfind("back:", 0) == 0;
+}
+
+const Pose* findPose(const std::vector<Pose>& poses, const std::string& id) {
+    for (const Pose& p : poses)
+        if (p.id == id) return &p;
+    return nullptr;
+}
+
 void outline(const Rectangle& rec, float rotation, float thick, Color tint) {
     const Vector2 c = cardCenter(rec);
     const Vector2 tl = rotated(c, {-rec.width / 2, -rec.height / 2}, rotation);
@@ -157,7 +185,126 @@ std::vector<CardHit> handHits(const ClientState& state) {
     return out;
 }
 
-void drawTable(Font font, const ClientState& state) {
+std::vector<Pose> tablePoses(const ClientState& state) {
+    std::vector<Pose> out;
+    for (const auto& hit : handHits(state)) {
+        const Vector2 c = cardCenter(hit.rect);
+        out.push_back({hit.card.id(), c.x, c.y, hit.rect.width, hit.rect.height,
+                       hit.rotation, false});
+    }
+    const auto trick = state.trick();
+    for (int seat = 0; seat < 4; ++seat) {
+        if (!trick[seat]) continue;
+        const Slot slot = trickSlot(seat);
+        out.push_back({trick[seat]->id(), slot.pos.x, slot.pos.y,
+                       kTrickW, kTrickH, slot.rotation, false});
+    }
+    for (int seat : {1, 2, 3}) {
+        const bool vertical = seat != 2;
+        const Vector2 origin = miniFanOrigin(seat);
+        const float step = vertical ? kOppH * 0.55f : kOppW * 0.62f;
+        for (int i = 0; i < state.counts()[seat] && i < 13; ++i) {
+            const float x = vertical ? origin.x : origin.x + i * step;
+            const float y = vertical ? origin.y + i * step : origin.y;
+            out.push_back({backKey(seat, i), x, y,
+                           vertical ? kOppH : kOppW, vertical ? kOppW : kOppH,
+                           vertical ? 90.0f : 0.0f, true});
+        }
+    }
+    return out;
+}
+
+void planAnimations(Timeline& timeline, const nlohmann::json& ev,
+                    const ClientState& state, const std::vector<Pose>& before,
+                    float speedScale, double maxSeconds) {
+    const float cap = static_cast<float>(maxSeconds) * 0.92f;
+    if (cap <= 0.01f) return;
+    const float scale = std::max(0.1f, speedScale);
+    const auto budget = [&](float base, float stagger = 0.0f) {
+        return std::min(base * scale, std::max(0.05f, cap - stagger));
+    };
+
+    const std::string type = ev.value("type", std::string());
+    const std::vector<Pose> after = tablePoses(state);
+
+    if (type == "deal_part") {
+        float stagger = 0.0f;
+        for (const Pose& target : after) {
+            const Pose* old = findPose(before, target.id);
+            Pose from = old ? *old : target;
+            if (!old) {
+                // New cards fly in from the deck and flip face-up on arrival.
+                from.x = kCenter.x;
+                from.y = kCenter.y - 20.0f;
+                from.rotation = isBackKey(target.id) ? 0.0f : -8.0f;
+                from.faceDown = true;
+            }
+            timeline.add({from, target, budget(0.28f, stagger), stagger, Ease::OutCubic});
+            if (!old) stagger += 0.008f * scale;
+        }
+        return;
+    }
+
+    if (type == "card_played") {
+        const int seat = ev.value("seat", -1);
+        const nlohmann::json cardJson = ev.value("card", nlohmann::json::object());
+        const std::string id = cardJson.value("id", std::string());
+        if (id.empty()) return;
+        const Pose* to = findPose(after, id);
+        if (!to) return;
+
+        std::string fromId = id;
+        if (seat != state.mySeat()) {
+            int last = -1;
+            for (int i = 0; i < 13; ++i)
+                if (findPose(before, backKey(seat, i))) last = i;
+            if (last < 0) return;  // hidden card count wasn't visible
+            fromId = backKey(seat, last);
+        }
+        const Pose* from = findPose(before, fromId);
+        if (!from) return;
+        timeline.add({*from, *to, budget(0.30f), 0.0f, Ease::OutCubic});
+        return;
+    }
+
+    if (type == "trick_complete") {
+        const int winner = ev.value("winner", -1);
+        if (winner < 0 || winner > 3) return;
+        static const Vector2 dest[4] = {{640, 560}, {100, 624},
+                                        {640, 190}, {1180, 624}};
+        float stagger = 0.0f;
+        const auto trick = state.trick();
+        for (int seat = 0; seat < 4; ++seat) {
+            if (!trick[seat]) continue;
+            const Pose* from = findPose(after, trick[seat]->id());
+            if (!from) continue;
+            Pose to;
+            to.id = trick[seat]->id();
+            to.x = dest[winner].x + (seat - 1.5f) * 16.0f;
+            to.y = dest[winner].y;
+            to.width = 38.0f;
+            to.height = 54.0f;
+            to.rotation = 0.0f;
+            timeline.add({*from, to, budget(0.72f, stagger), stagger, Ease::InCubic});
+            stagger += 0.05f * scale;
+        }
+    }
+}
+
+void drawAnimated(Font font, const Timeline& timeline) {
+    for (const Pose& pose : timeline.poses()) {
+        const Rectangle rec{pose.x - pose.width / 2.0f, pose.y - pose.height / 2.0f,
+                            pose.width, pose.height};
+        if (pose.faceDown) {
+            drawCardBack(rec, pose.rotation);
+        } else {
+            const Card card = Card::fromId(pose.id);
+            if (card.valid()) drawCard(font, card, rec, pose.rotation, false, false);
+        }
+    }
+}
+
+void drawTable(Font font, const ClientState& state, const Timeline& timeline) {
     ClearBackground(color::felt);
     DrawEllipse(kCenter.x, kCenter.y, 470, 210, color::feltDark);
     DrawEllipseLines(kCenter.x, kCenter.y, 470, 210, Fade(color::gold, 0.25f));
@@ -197,6 +344,7 @@ void drawTable(Font font, const ClientState& state) {
         const int count = std::max(0, state.counts()[seat]);
         const float step = vertical ? kOppH * 0.55f : kOppW * 0.62f;
         for (int i = 0; i < count && i < 13; ++i) {
+            if (timeline.active(backKey(seat, i))) continue;
             const Rectangle rec = vertical
                 ? Rectangle{origin.x, origin.y + i * step, kOppH, kOppW}
                 : Rectangle{origin.x + i * step, origin.y, kOppW, kOppH};
@@ -218,26 +366,28 @@ void drawTable(Font font, const ClientState& state) {
                  active ? color::cyan : color::gold, true);
     }
 
-    // Trick slots: rotated four-seat table, as in the HTML.
-    struct Slot { int seat; Vector2 pos; float rotation; };
-    const Slot slots[4] = {{0, {640, 470}, 0.0f}, {1, {470, 350}, -90.0f},
-                           {2, {640, 230}, 180.0f}, {3, {810, 350}, 90.0f}};
+    // Trick slots: rotated four-seat table, as in the HTML. A card with a
+    // running tween is drawn by drawAnimated() instead.
     const auto trick = state.trick();
-    for (const auto& slot : slots) {
+    for (int seat = 0; seat < 4; ++seat) {
+        const Slot slot = trickSlot(seat);
         Rectangle rec{slot.pos.x - kTrickW / 2, slot.pos.y - kTrickH / 2,
                       kTrickW, kTrickH};
-        if (trick[slot.seat])
-            drawCard(font, *trick[slot.seat], rec, slot.rotation, false, false);
+        if (trick[seat] && timeline.active(trick[seat]->id())) continue;
+        if (trick[seat])
+            drawCard(font, *trick[seat], rec, slot.rotation, false, false);
         else
             drawCardBack(rec, slot.rotation);
-        if (state.trickWinner() == slot.seat)
+        if (state.trickWinner() == seat)
             outline({rec.x - 8, rec.y - 8, rec.width + 16, rec.height + 16},
                     slot.rotation, 3, color::cyan);
     }
 
     // Our fan — drawn last so it overlaps the table.
-    for (const auto& hit : handHits(state))
+    for (const auto& hit : handHits(state)) {
+        if (timeline.active(hit.card.id())) continue;
         drawCard(font, hit.card, hit.rect, hit.rotation, !hit.playable, hit.hinted);
+    }
 }
 
 }  // namespace rl

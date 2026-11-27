@@ -10,6 +10,7 @@
 #include <nlohmann/json.hpp>
 #include <raylib.h>
 
+#include "anim.hpp"
 #include "client_state.hpp"
 #include "net_link.hpp"
 #include "ui.hpp"
@@ -47,6 +48,7 @@ private:
     void drawFade();
 
     void enqueue(const nlohmann::json& ev);
+    float speedFactor() const;
     double delayFor(const nlohmann::json& ev) const;
     void send(const nlohmann::json& msg);
     void showToast(const std::string& text);
@@ -61,6 +63,7 @@ private:
     RenderTexture target_{};
 
     std::deque<nlohmann::json> queue_;
+    Timeline timeline_;
     double wait_ = 0.0;
     float fade_ = 0.0f;
     float fadeTarget_ = 0.0f;

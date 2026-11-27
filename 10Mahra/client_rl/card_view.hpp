@@ -2,10 +2,13 @@
 // rotated four-seat trick area, drawn with raylib shapes (no image assets).
 #pragma once
 
+#include <string>
 #include <vector>
 
+#include <nlohmann/json.hpp>
 #include <raylib.h>
 
+#include "anim.hpp"
 #include "card.hpp"
 #include "client_state.hpp"
 
@@ -28,8 +31,21 @@ void drawCard(Font font, const Card& card, Rectangle rec, float rotation,
               bool dimmed, bool hinted);
 void drawCardBack(Rectangle rec, float rotation);
 
+// #18: geometry of everything visible on the table, as animatable poses.
+// Hidden hands use "back:seat:index" keys — no private card ids (#25).
+std::vector<Pose> tablePoses(const ClientState& state);
+
+// Build tweens for one host event. `before` was captured before state.apply(),
+// `state` is the settled result, `speedScale` comes from the speed setting and
+// `maxSeconds` is the event's pacing window so animations finish in time.
+void planAnimations(Timeline& timeline, const nlohmann::json& ev,
+                    const ClientState& state, const std::vector<Pose>& before,
+                    float speedScale, double maxSeconds);
+
 // Felt, scoreboard, trump badge, hidden-hand counts, trick slots and our fan.
-void drawTable(Font font, const ClientState& state);
+// Cards with a running tween are omitted; drawAnimated() paints them instead.
+void drawTable(Font font, const ClientState& state, const Timeline& timeline);
+void drawAnimated(Font font, const Timeline& timeline);
 
 }  // namespace rl
 }  // namespace nepali

@@ -79,11 +79,14 @@ default CMake build do not touch raylib, so CI and the simulator remain
 dependency-light.
 
 The client renders into a fixed 1280×720 virtual canvas that is scaled and
-letterboxed to the window (#22); mouse and touch go through one `pointer()`
-seam so gestures can be added later (#21). It draws cards procedurally — no
-image assets — and mirrors the HTML client's fan, rotated trick area, trump
-badge, scoreboard and modal scenes. The host remains authoritative: the client
-only applies the events it receives and sends commands back.
+letterboxed to the window (#22, with safe areas/landscape lock deferred to the
+Android client); mouse and touch go through one `pointer()` seam so gestures can
+be added later (#21). It draws cards procedurally — no image assets — and
+mirrors the HTML client's fan, rotated trick area, trump badge, scoreboard and
+modal scenes. Host events drive a small tween system (#18): deals, card plays
+and trick sweeps fly between poses with easing, all capped to the event's pacing
+window and scaled by the speed setting. The host remains authoritative: the
+client only applies the events it receives and sends commands back.
 
 Nepali text (#38) is drawn from a **pre-rendered atlas** baked offline by
 `tools/gen_text_atlas.py` (Pillow/RAQM shaping); the client draws textured quads
@@ -148,7 +151,8 @@ Split into three CMake targets (roadmap #27), with a one-way dependency:
 │   ├── client_state.hpp/.cpp     port of the HTML client's state + apply()
 │   ├── net_link.hpp              ClientTransport / in-process loopback seam
 │   ├── app.hpp/.cpp              window, virtual canvas, event queue, scenes
-│   ├── card_view.hpp/.cpp        cards, fan layout, rotated trick area
+│   ├── anim.hpp                  #18 GL-free tween/timeline + easing
+│   ├── card_view.hpp/.cpp        cards, fan, trick area, animation planning
 │   ├── ui.hpp/.cpp               button / label / panel / checkbox / slider
 │   ├── i18n.hpp/.cpp             English + Nepali string table
 │   ├── input.hpp                 mouse/touch pointer seam (#21)
@@ -165,7 +169,8 @@ Split into three CMake targets (roadmap #27), with a one-way dependency:
 │   ├── test_game_core.cpp        rules (links core only)
 │   ├── test_transport.cpp        #36 transports + room privacy (links net)
 │   ├── test_client_transport.cpp #29 client<->server framing, privacy (links net)
-│   └── test_client_state.cpp     #28 client state port + real-host replay (links net)
+│   ├── test_client_state.cpp     #28 client state port + real-host replay (links net)
+│   └── test_anim.cpp             #18 easing / tween maths (header-only)
 ├── third_party/                  nlohmann/json + doctest + raylib 6.2 (vendored)
 │   └── raylib/                   tag-6.2 sources, built only by -DNEPALI_BUILD_RAYLIB=ON
 ├── ui/game.html                  scenes, CSS, hand layout, game client
@@ -236,9 +241,9 @@ seat is the current picker/turn.
 
 `./build.sh` produces six binaries: `nepali_card_game`, `nepali_sim`,
 `nepali_core_tests`, `nepali_net_tests`, `nepali_tcp_client` and
-`nepali_client_transport_tests`. CMake registers five `ctest` suites; the
-fifth (`client_state_tests`) covers the raylib client's GL-free protocol layer
-without needing a window.
+`nepali_client_transport_tests`. CMake registers six `ctest` suites; two cover
+the raylib client without needing a window: `client_state_tests` (GL-free
+protocol port) and `anim_tests` (#18 easing/tween maths).
 
 ```bash
 ./build.sh

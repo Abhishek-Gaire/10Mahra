@@ -94,12 +94,16 @@ void App::showToast(const std::string& text) {
     toastTimer_ = 2.2f;
 }
 
-double App::delayFor(const nlohmann::json& ev) const {
+float App::speedFactor() const {
     const std::string speed = state_.settings().speed;
-    const double f = (speed == "Slow") ? 1.6 : (speed == "Fast") ? 0.55 : 1.0;
+    return (speed == "Slow") ? 1.6f : (speed == "Fast") ? 0.55f : 1.0f;
+}
+
+double App::delayFor(const nlohmann::json& ev) const {
+    const double f = speedFactor();
     const std::string type = ev.value("type", std::string());
     if (type == "card_played")
-        return ev.value("seat", -1) == state_.mySeat() ? 0.32 : 0.56 * f;
+        return (ev.value("seat", -1) == state_.mySeat() ? 0.32 : 0.56) * f;
     if (type == "trick_complete") return 1.15 * f;
     if (type == "trick_clear") return 0.26;
     if (type == "transition") return ev.value("duration", 350) / 1000.0 + 0.03;
@@ -148,9 +152,14 @@ void App::applyQueued(float dt) {
     }
     const nlohmann::json ev = queue_.front();
     queue_.pop_front();
-    state_.apply(ev);
 
     const std::string type = ev.value("type", std::string());
+    if (type == "welcome" || type == "state" || type == "scene") timeline_.clear();
+    // Capture the settled table *before* this event so tweens can interpolate
+    // from the old card positions to the ones in the newly applied state.
+    const std::vector<Pose> before = tablePoses(state_);
+    state_.apply(ev);
+
     if (options_.verbose) std::fprintf(stderr, "EV %s\n", type.c_str());
     if (type == "welcome" || type == "deal_part") leaving_ = false;
     if (type == "transition")
@@ -160,12 +169,16 @@ void App::applyQueued(float dt) {
         lastServerToast_ = state_.toast();
     }
     wait_ = delayFor(ev);
+    // Each tween is capped to this event's pacing window (#18), so a burst of
+    // host events never leaves cards hanging mid-flight at the next event.
+    planAnimations(timeline_, ev, state_, before, speedFactor(), wait_);
     state_.setUiBusy(!queue_.empty() || wait_ > 0.0);
 }
 
 void App::update(float dt) {
     pumpNetwork(dt);
     applyQueued(dt);
+    timeline_.update(dt);
     fade_ += (fadeTarget_ - fade_) * std::min(1.0f, dt * 9.0f);
     if (toastTimer_ > 0.0f) {
         toastTimer_ -= dt;
@@ -397,7 +410,8 @@ void App::modalButton(Rectangle rec, const std::string& label,
 }
 
 void App::drawGameplay() {
-    drawTable(font_, state_);
+    drawTable(font_, state_, timeline_);
+    drawAnimated(font_, timeline_);
 
     const bool myTurn = state_.phase() == Phase::Playing && state_.turn() == state_.mySeat();
     if (myTurn && !state_.uiBusy() && state_.connected()) {

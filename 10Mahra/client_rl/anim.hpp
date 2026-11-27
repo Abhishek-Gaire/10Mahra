@@ -1,0 +1,132 @@
+// client_rl/anim.hpp — #18: a tiny GL-free tween/timeline for card motion.
+//
+// Poses are plain numbers in the fixed virtual canvas (see theme.hpp), so the
+// engine has no raylib dependency and can be unit-tested headlessly. The
+// renderer turns a sampled Pose into drawCard()/drawCardBack() calls.
+#pragma once
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace nepali {
+namespace rl {
+
+// Where a card is at a moment in time. `id` is a card id for face-up cards or
+// a "back:seat:index" key for a hidden hand's card back (#25).
+struct Pose {
+    std::string id;
+    float x = 0.0f;
+    float y = 0.0f;
+    float width = 0.0f;
+    float height = 0.0f;
+    float rotation = 0.0f;
+    bool faceDown = false;
+};
+
+enum class Ease { Linear, InCubic, OutCubic, InOutCubic };
+
+inline float easeValue(Ease ease, float t) {
+    t = std::clamp(t, 0.0f, 1.0f);
+    switch (ease) {
+        case Ease::Linear: return t;
+        case Ease::InCubic: return t * t * t;
+        case Ease::OutCubic: {
+            const float u = 1.0f - t;
+            return 1.0f - u * u * u;
+        }
+        case Ease::InOutCubic:
+            return t < 0.5f ? 4.0f * t * t * t
+                            : 1.0f - std::pow(-2.0f * t + 2.0f, 3) / 2.0f;
+    }
+    return t;
+}
+
+// Signed shortest turn from `from` to `to` in degrees (-180, 180].
+inline float rotationDelta(float from, float to) {
+    float delta = std::fmod(to - from, 360.0f);
+    if (delta > 180.0f) delta -= 360.0f;
+    if (delta < -180.0f) delta += 360.0f;
+    return delta;
+}
+
+// `t` is already eased. Rotation takes the short way round; a face-up/down
+// change reads as a flip halfway through the move.
+inline Pose interpolate(const Pose& from, const Pose& to, float t) {
+    t = std::clamp(t, 0.0f, 1.0f);
+    Pose out;
+    out.id = from.id;
+    out.x = from.x + (to.x - from.x) * t;
+    out.y = from.y + (to.y - from.y) * t;
+    out.width = from.width + (to.width - from.width) * t;
+    out.height = from.height + (to.height - from.height) * t;
+    out.rotation = from.rotation + rotationDelta(from.rotation, to.rotation) * t;
+    out.faceDown = (from.faceDown == to.faceDown)
+                       ? from.faceDown
+                       : (t < 0.5f ? from.faceDown : to.faceDown);
+    return out;
+}
+
+struct Tween {
+    Pose from;
+    Pose to;
+    float duration = 0.2f;
+    float startDelay = 0.0f;   // wait before the card starts moving
+    Ease ease = Ease::OutCubic;
+    float elapsed = 0.0f;      // managed by Timeline; begins at -startDelay
+};
+
+class Timeline {
+public:
+    void add(Tween tween) {
+        tween.elapsed = -std::max(0.0f, tween.startDelay);
+        tweens_.push_back(tween);
+    }
+
+    void update(float dt) {
+        for (Tween& tween : tweens_) tween.elapsed += dt;
+        // Small epsilon: three frame deltas that add up to a duration on
+        // paper can fall a few ULPs short in float arithmetic.
+        tweens_.erase(std::remove_if(tweens_.begin(), tweens_.end(),
+                                     [](const Tween& t) {
+                                         return t.elapsed >= t.duration - 0.0001f;
+                                     }),
+                      tweens_.end());
+    }
+
+    void clear() { tweens_.clear(); }
+    bool empty() const { return tweens_.empty(); }
+    std::size_t size() const { return tweens_.size(); }
+
+    bool active(const std::string& id) const { return pose(id).has_value(); }
+
+    std::optional<Pose> pose(const std::string& id) const {
+        for (const Tween& tween : tweens_) {
+            if (tween.from.id == id) return sample(tween);
+        }
+        return std::nullopt;
+    }
+
+    // In insertion order; the renderer draws these over the settled table.
+    std::vector<Pose> poses() const {
+        std::vector<Pose> out;
+        out.reserve(tweens_.size());
+        for (const Tween& tween : tweens_) out.push_back(sample(tween));
+        return out;
+    }
+
+private:
+    Pose sample(const Tween& tween) const {
+        const float duration = std::max(tween.duration, 0.0001f);
+        const float t = std::clamp(tween.elapsed / duration, 0.0f, 1.0f);
+        return interpolate(tween.from, tween.to, easeValue(tween.ease, t));
+    }
+
+    std::vector<Tween> tweens_;
+};
+
+}  // namespace rl
+}  // namespace nepali
