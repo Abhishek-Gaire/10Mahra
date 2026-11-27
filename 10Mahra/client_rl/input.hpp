@@ -65,6 +65,50 @@ private:
     Vector2 start_{0, 0};
 };
 
+// #6: keyboard / gamepad actions. Menus and the hand both read these instead
+// of checking raw keys, so arrow keys, WASD, a D-pad and a left stick behave
+// the same way.
+struct Actions {
+    bool left = false;
+    bool right = false;
+    bool up = false;
+    bool down = false;
+    bool confirm = false;
+    bool cancel = false;
+};
+
+class ActionTracker {
+public:
+    Actions sample() {
+        Actions a;
+        a.left = IsKeyPressed(KEY_LEFT) || IsKeyPressed(KEY_A);
+        a.right = IsKeyPressed(KEY_RIGHT) || IsKeyPressed(KEY_D);
+        a.up = IsKeyPressed(KEY_UP) || IsKeyPressed(KEY_W);
+        a.down = IsKeyPressed(KEY_DOWN) || IsKeyPressed(KEY_S);
+        a.confirm = IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE);
+        a.cancel = IsKeyPressed(KEY_ESCAPE);
+
+        if (IsGamepadAvailable(0)) {
+            const float dx = GetGamepadAxisMovement(0, GAMEPAD_AXIS_LEFT_X);
+            const float dy = GetGamepadAxisMovement(0, GAMEPAD_AXIS_LEFT_Y);
+            constexpr float kDeadZone = 0.5f;
+            a.left = a.left || dx < -kDeadZone ||
+                     IsGamepadButtonPressed(0, GAMEPAD_BUTTON_LEFT_FACE_LEFT);
+            a.right = a.right || dx > kDeadZone ||
+                      IsGamepadButtonPressed(0, GAMEPAD_BUTTON_LEFT_FACE_RIGHT);
+            a.up = a.up || dy < -kDeadZone ||
+                   IsGamepadButtonPressed(0, GAMEPAD_BUTTON_LEFT_FACE_UP);
+            a.down = a.down || dy > kDeadZone ||
+                     IsGamepadButtonPressed(0, GAMEPAD_BUTTON_LEFT_FACE_DOWN);
+            a.confirm = a.confirm ||
+                        IsGamepadButtonPressed(0, GAMEPAD_BUTTON_RIGHT_FACE_DOWN);
+            a.cancel = a.cancel ||
+                       IsGamepadButtonPressed(0, GAMEPAD_BUTTON_RIGHT_FACE_RIGHT);
+        }
+        return a;
+    }
+};
+
 inline bool inside(const Pointer& p, Rectangle r) {
     return p.pos.x >= r.x && p.pos.x <= r.x + r.width &&
            p.pos.y >= r.y && p.pos.y <= r.y + r.height;

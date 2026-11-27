@@ -30,6 +30,9 @@ std::vector<CardHit> handHits(const ClientState& state);
 // finger taps (the fan overlaps by ~27%).
 bool cardHitTest(const CardHit& hit, Vector2 point, float pad = 0.0f);
 
+// #6: outline the card currently chosen by keyboard/gamepad navigation.
+void drawCardFocus(const CardHit& hit, Color tint);
+
 void drawSuit(Vector2 center, float size, Suit suit, Color tint, float rotation);
 void drawCard(Font font, const Card& card, Rectangle rec, float rotation,
               bool dimmed, bool hinted);

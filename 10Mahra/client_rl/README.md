@@ -39,10 +39,11 @@ dependency and does not change.
   rotated four-seat trick area. Also owns `tablePoses()`, `planAnimations()`
   (deal, card play, trick sweep) and `drawAnimated()`. No image assets to pack
   for Android.
-- `ui.hpp/.cpp` — one small widget layer; `input.hpp` is the single mouse/touch
-  seam (`PointerTracker` derives press/release and drag distance); `card_view`
-  adds rotation-aware, padded card hit-testing for #21. `theme.hpp` holds the
-  palette; `i18n.hpp/.cpp` the string table.
+- `ui.hpp/.cpp` — one small widget layer with #6 keyboard/gamepad focus rings;
+  `input.hpp` is the single input seam (`PointerTracker` for mouse/touch press
+  and drag, `ActionTracker` for arrows/WASD/D-pad/stick + Enter/A/Esc/B).
+  `card_view` adds rotation-aware, padded card hit-testing (#21) and the card
+  focus outline (#6). `theme.hpp` holds the palette; `i18n.hpp/.cpp` strings.
 - `text_atlas.hpp/.cpp` — #38: draws UI text from `assets/text_atlas.png`, a
   sheet shaped offline by Pillow/RAQM (HarfBuzz). `text_atlas_data.hpp` maps a
   string to its sprite rect; greedy longest-match handles dynamic phrases, with

@@ -176,6 +176,7 @@ void App::applyQueued(float dt) {
 }
 
 void App::update(float dt) {
+    actions_ = actionTracker_.sample();
     pumpNetwork(dt);
     applyQueued(dt);
     timeline_.update(dt);
@@ -188,7 +189,7 @@ void App::update(float dt) {
             lastServerToast_.clear();
         }
     }
-    if (IsKeyPressed(KEY_ESCAPE)) confirmLeave_ = false;
+    if (actions_.cancel) confirmLeave_ = false;  // #6: Esc or gamepad B
 }
 
 void App::render() {
@@ -200,7 +201,13 @@ void App::render() {
     pointerOffset_ = {-(GetScreenWidth() - w) / (2.0f * scale),
                       -(GetScreenHeight() - h) / (2.0f * scale)};
     const Pointer p = pointerTracker_.sample(pointerScale_, pointerOffset_);
-    ui_->begin(p);
+    const bool playingTurn = state_.scene() == Scene::Gameplay &&
+                             state_.phase() == Phase::Playing &&
+                             state_.turn() == state_.mySeat() &&
+                             !state_.uiBusy() && state_.connected();
+    Actions uiActions = actions_;
+    if (playingTurn) uiActions.confirm = false;  // Enter plays the selected card
+    ui_->begin(p, uiActions);
 
     BeginTextureMode(target_);
     switch (state_.scene()) {
@@ -209,6 +216,7 @@ void App::render() {
         case Scene::Stats:    drawStats(); break;
         case Scene::Gameplay: drawGameplay(); break;
     }
+    ui_->endFrame();
     drawFade();
     EndTextureMode();
 
@@ -472,6 +480,29 @@ void App::drawGameplay() {
         draggingCard_.clear();
     }
     if (!interactive) draggingCard_.clear();
+
+    // #6: arrows / D-pad walk the legal cards, Enter / A plays the chosen one.
+    if (interactive) {
+        const auto hits = handHits(state_);
+        std::vector<int> legal;
+        for (int i = 0; i < static_cast<int>(hits.size()); ++i)
+            if (hits[i].playable) legal.push_back(i);
+        if (!legal.empty()) {
+            if (handCursor_ < 0) handCursor_ = 0;
+            const int n = static_cast<int>(legal.size());
+            if (actions_.left) handCursor_ = (handCursor_ - 1 + n) % n;
+            if (actions_.right) handCursor_ = (handCursor_ + 1) % n;
+            handCursor_ = std::clamp(handCursor_, 0, n - 1);
+            const CardHit& selected = hits[legal[handCursor_]];
+            drawCardFocus(selected, color::gold);
+            if (actions_.confirm) {
+                send(ClientState::playCard(selected.card));
+                draggingCard_.clear();
+            }
+        }
+    } else {
+        handCursor_ = -1;
+    }
 
     // Trump picker (only the picker sees this).
     if (state_.phase() == Phase::Trump && state_.picker() == state_.mySeat() &&

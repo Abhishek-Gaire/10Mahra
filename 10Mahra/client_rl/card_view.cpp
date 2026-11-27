@@ -198,6 +198,11 @@ std::vector<CardHit> handHits(const ClientState& state) {
 
 float turnPulse() { return pulseValue(GetTime()); }
 
+void drawCardFocus(const CardHit& hit, Color tint) {
+    outline({hit.rect.x - 6, hit.rect.y - 6, hit.rect.width + 12, hit.rect.height + 12},
+            hit.rotation, 3, tint);
+}
+
 bool cardHitTest(const CardHit& hit, Vector2 point, float pad) {
     const Vector2 c = cardCenter(hit.rect);
     // Undo the fan rotation around the card centre, then use a plain rect test.

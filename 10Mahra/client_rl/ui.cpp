@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 #include "text_atlas.hpp"
 #include "theme.hpp"
@@ -31,6 +32,74 @@ void appendCodepoint(std::string& s, int cp) {
 
 }  // namespace
 
+std::string Ui::widgetId(const char* prefix, Rectangle rec) {
+    return std::string(prefix) + ":" + std::to_string(static_cast<int>(rec.x)) + ":" +
+           std::to_string(static_cast<int>(rec.y));
+}
+
+void Ui::registerFocus(const std::string& id, Rectangle rec) const {
+    nextItems_.push_back({id, rec});
+}
+
+bool Ui::isFocused(const std::string& id) const {
+    return !focusId_.empty() && focusId_ == id;
+}
+
+void drawFocusRing(Rectangle rec) {
+    DrawRectangleRoundedLinesEx({rec.x - 4, rec.y - 4, rec.width + 8, rec.height + 8},
+                                0.18f, 8, 2, color::cyan);
+}
+
+void Ui::endFrame() {
+    if (nextItems_.empty()) {
+        items_.clear();
+        return;
+    }
+    const std::size_t n = nextItems_.size();
+    std::size_t index = 0;
+    bool found = false;
+    for (std::size_t i = 0; i < n; ++i) {
+        if (nextItems_[i].id == focusId_) {
+            index = i;
+            found = true;
+            break;
+        }
+    }
+    if (!found) {
+        focusId_ = nextItems_.front().id;
+    } else if (!consumedNav_) {
+        const bool horizontal = actions_.left || actions_.right;
+        const bool positive = actions_.right || actions_.down;
+        if (horizontal || positive) {  // any navigation press
+            const FocusItem& current = nextItems_[index];
+            const float cx = centerX(current);
+            const float cy = centerY(current);
+            int best = -1;
+            float bestScore = std::numeric_limits<float>::max();
+            for (std::size_t i = 0; i < n; ++i) {
+                if (i == index) continue;
+                const float dx = centerX(nextItems_[i]) - cx;
+                const float dy = centerY(nextItems_[i]) - cy;
+                if (horizontal) {
+                    if ((positive && dx <= 0) || (!positive && dx >= 0)) continue;
+                } else {
+                    if ((positive && dy <= 0) || (!positive && dy >= 0)) continue;
+                }
+                const float score = horizontal ? std::abs(dx) + std::abs(dy) * 2.0f
+                                               : std::abs(dy) + std::abs(dx) * 2.0f;
+                if (score < bestScore) {
+                    bestScore = score;
+                    best = static_cast<int>(i);
+                }
+            }
+            if (best < 0)  // nothing in that direction: wrap around
+                best = static_cast<int>((index + (positive ? 1 : n - 1)) % n);
+            focusId_ = nextItems_[static_cast<std::size_t>(best)].id;
+        }
+    }
+    items_ = nextItems_;
+}
+
 void Ui::panel(Rectangle rec, Color fill, Color border) const {
     DrawRectangleRounded(rec, 0.03f, 8, fill);
     if (border.a > 0) DrawRectangleRoundedLinesEx(rec, 0.03f, 8, 2, border);
@@ -49,6 +118,9 @@ void Ui::labelIn(Rectangle rec, const std::string& text, int size, Color tint) c
 }
 
 bool Ui::button(Rectangle rec, const std::string& text, bool enabled) const {
+    const std::string id = widgetId("b", rec);
+    registerFocus(id, rec);
+    const bool focused = isFocused(id);
     const bool hovered = enabled && inside(pointer_, rec);
     const Color base = !enabled ? Fade(color::muted, 0.35f)
                       : hovered ? Fade(color::gold, 0.95f) : color::panelLight;
@@ -57,11 +129,15 @@ bool Ui::button(Rectangle rec, const std::string& text, bool enabled) const {
                                 enabled ? color::gold : Fade(color::muted, 0.4f));
     labelIn(rec, text, 20, enabled ? (hovered ? color::ink : color::gold)
                                    : color::muted);
+    if (focused && enabled) drawFocusRing(rec);
     SetMouseCursor(hovered ? MOUSE_CURSOR_POINTING_HAND : MOUSE_CURSOR_ARROW);
-    return enabled && hovered && pointer_.pressed;
+    return enabled && ((hovered && pointer_.pressed) || (focused && actions_.confirm));
 }
 
 bool Ui::checkBox(Rectangle rec, bool& value, const std::string& text) const {
+    const std::string id = widgetId("c", rec);
+    registerFocus(id, rec);
+    const bool focused = isFocused(id);
     const bool hovered = inside(pointer_, rec);
     DrawRectangleRec(rec, value ? color::gold : Fade(color::paper, 0.08f));
     DrawRectangleLinesEx(rec, 2, color::gold);
@@ -72,9 +148,10 @@ bool Ui::checkBox(Rectangle rec, bool& value, const std::string& text) const {
                    {rec.x + rec.width - 5, rec.y + 5}, 3, color::ink);
     }
     label({rec.x + rec.width + 12, rec.y + 4}, text, 18,
-          hovered ? color::paper : color::muted);
+          hovered || focused ? color::paper : color::muted);
+    if (focused) drawFocusRing(rec);
     SetMouseCursor(hovered ? MOUSE_CURSOR_POINTING_HAND : MOUSE_CURSOR_ARROW);
-    if (hovered && pointer_.pressed) {
+    if ((hovered && pointer_.pressed) || (focused && actions_.confirm)) {
         value = !value;
         return true;
     }
@@ -82,13 +159,22 @@ bool Ui::checkBox(Rectangle rec, bool& value, const std::string& text) const {
 }
 
 float Ui::slider(Rectangle rec, float value) const {
+    const std::string id = widgetId("s", rec);
+    registerFocus(id, rec);
+    const bool focused = isFocused(id);
     const bool hovered = inside(pointer_, rec);
-    const float v = std::clamp(value, 0.0f, 1.0f);
+    float v = std::clamp(value, 0.0f, 1.0f);
+    // A focused slider uses left/right itself instead of moving focus (#6).
+    if (focused && (actions_.left || actions_.right)) {
+        v = std::clamp(v + (actions_.right ? 0.05f : -0.05f), 0.0f, 1.0f);
+        consumedNav_ = true;
+    }
     DrawRectangleRounded(rec, 0.5f, 8, Fade(color::paper, 0.16f));
     DrawRectangleRounded({rec.x, rec.y, rec.width * v, rec.height}, 0.5f, 8,
                          color::gold);
     const float x = rec.x + rec.width * v;
     DrawCircle(x, rec.y + rec.height / 2, rec.height * 0.72f, color::paper);
+    if (focused) drawFocusRing(rec);
     if (hovered) SetMouseCursor(MOUSE_CURSOR_POINTING_HAND);
     if (hovered && pointer_.down)
         return std::clamp((pointer_.pos.x - rec.x) / rec.width, 0.0f, 1.0f);
@@ -97,11 +183,16 @@ float Ui::slider(Rectangle rec, float value) const {
 
 bool Ui::textField(Rectangle rec, std::string& value, int id,
                    std::size_t maxChars) const {
+    const std::string focusKey = widgetId("t", rec);
+    registerFocus(focusKey, rec);
+    const bool keyboardFocused = isFocused(focusKey);
     const bool hovered = inside(pointer_, rec);
+    if (keyboardFocused) focused_ = id;  // arrows can reach a name field
     if (pointer_.pressed) focused_ = hovered ? id : -1;
     DrawRectangleRounded(rec, 0.12f, 8, Fade(color::paper, focused_ == id ? 0.18f : 0.10f));
     DrawRectangleRoundedLinesEx(rec, 0.12f, 8, 2,
                                 focused_ == id ? color::cyan : color::muted);
+    if (keyboardFocused) drawFocusRing(rec);
     std::string shown = value;
     if (focused_ == id && (GetTime() - std::floor(GetTime())) < 0.5) shown += "|";
     const float tw = textWidth(font_, shown, 18);

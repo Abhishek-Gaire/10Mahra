@@ -78,7 +78,10 @@ private:
     Vector2 pointerScale_{1, 1};
     Vector2 pointerOffset_{0, 0};
     PointerTracker pointerTracker_;
+    ActionTracker actionTracker_;
+    Actions actions_;
     std::string draggingCard_;  // #21: card picked up by a tap/drag
+    int handCursor_ = -1;        // #6: keyboard/gamepad card selection
 };
 
 }  // namespace rl
