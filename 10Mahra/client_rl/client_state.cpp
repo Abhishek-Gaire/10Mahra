@@ -129,6 +129,8 @@ void ClientState::resetTable() {
     hand_.clear();
     counts_ = {0, 0, 0, 0};
     trick_ = {};
+    lastTrick_ = {};
+    lastTrickWinner_ = -1;
     ledSuit_.reset();
     hintId_.clear();
     turn_ = -1;
@@ -319,6 +321,9 @@ bool ClientState::apply(const nlohmann::json& ev) {
         trickNumber_ = num(ev, "trickNumber", trickNumber_);
         turn_ = num(ev, "turn", turn_);
         trickWinner_ = num(ev, "winner", -1);
+        // Snapshot before trick_clear wipes the slots (#3).
+        lastTrick_ = trick_;
+        lastTrickWinner_ = trickWinner_;
         return true;
     }
     if (type == "trick_clear") {

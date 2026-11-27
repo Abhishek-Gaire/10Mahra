@@ -23,6 +23,16 @@ TEST_CASE("anim: easing functions are clamped and hit both endpoints") {
     CHECK(easeValue(Ease::InOutCubic, 0.5f) == doctest::Approx(0.5f));
 }
 
+TEST_CASE("anim: turn pulse stays in range and repeats") {
+    for (int i = 0; i <= 100; ++i) {
+        const float v = pulseValue(i * 0.017f);
+        CHECK(v >= 0.0f);
+        CHECK(v <= 1.0f);
+    }
+    CHECK(pulseValue(0.0f) == doctest::Approx(0.5f));
+    CHECK(pulseValue(1.25f) == doctest::Approx(pulseValue(0.0f)).epsilon(0.001));
+}
+
 TEST_CASE("anim: rotation takes the short way round") {
     CHECK(rotationDelta(0.0f, 90.0f) == doctest::Approx(90.0f));
     CHECK(rotationDelta(170.0f, -170.0f) == doctest::Approx(20.0f));

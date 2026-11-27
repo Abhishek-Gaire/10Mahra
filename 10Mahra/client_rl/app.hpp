@@ -12,6 +12,7 @@
 
 #include "anim.hpp"
 #include "client_state.hpp"
+#include "input.hpp"
 #include "net_link.hpp"
 #include "ui.hpp"
 
@@ -76,6 +77,8 @@ private:
 
     Vector2 pointerScale_{1, 1};
     Vector2 pointerOffset_{0, 0};
+    PointerTracker pointerTracker_;
+    std::string draggingCard_;  // #21: card picked up by a tap/drag
 };
 
 }  // namespace rl

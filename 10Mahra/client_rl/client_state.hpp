@@ -96,6 +96,9 @@ public:
     bool matchOver() const { return matchOver_; }
     const std::array<bool, 4>& seats() const { return seats_; }
     int trickWinner() const { return trickWinner_; }
+    // #3: the four cards of the trick just cleared, for the review panel.
+    std::array<std::optional<Card>, 4> lastTrick() const { return lastTrick_; }
+    int lastTrickWinner() const { return lastTrickWinner_; }
     const std::string& hintId() const { return hintId_; }
     const std::string& toast() const { return toast_; }
 
@@ -141,6 +144,8 @@ private:
     std::vector<Card> hand_;
     std::array<int, 4> counts_{0, 0, 0, 0};
     std::array<std::optional<Card>, 4> trick_{};
+    std::array<std::optional<Card>, 4> lastTrick_{};
+    int lastTrickWinner_ = -1;
     std::optional<Suit> ledSuit_;
     std::optional<Suit> trump_;
     std::string hintId_;

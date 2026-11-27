@@ -45,6 +45,7 @@ const Table kEnglish = {
     {"south", "South"}, {"west", "West"}, {"north", "North"}, {"east", "East"},
     {"round", "Round"}, {"dealer", "Dealer"}, {"trump", "TRUMP"},
     {"online", "ONLINE"}, {"offline", "OFFLINE"},
+    {"lastTrick", "LAST TRICK"},
 };
 
 const Table kNepali = {
@@ -85,6 +86,7 @@ const Table kNepali = {
     {"south", "दक्षिण"}, {"west", "पश्चिम"}, {"north", "उत्तर"}, {"east", "पूर्व"},
     {"round", "राउन्ड"}, {"dealer", "डिलर"}, {"trump", "ट्रम्प"},
     {"online", "अनलाइन"}, {"offline", "अफलाइन"},
+    {"lastTrick", "अघिल्लो ट्रिक"},
 };
 
 const std::string kEmpty;

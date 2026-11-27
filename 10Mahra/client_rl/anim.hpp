@@ -46,6 +46,12 @@ inline float easeValue(Ease ease, float t) {
 }
 
 // Signed shortest turn from `from` to `to` in degrees (-180, 180].
+// Smooth 0..1 pulse for the active-turn glow (#1). Pure maths so it can be
+// unit-tested; the renderer passes a clock such as GetTime() into it.
+inline float pulseValue(float seconds, float hz = 0.8f) {
+    return 0.5f + 0.5f * std::sin(seconds * 2.0f * 3.14159265f * hz);
+}
+
 inline float rotationDelta(float from, float to) {
     float delta = std::fmod(to - from, 360.0f);
     if (delta > 180.0f) delta -= 360.0f;

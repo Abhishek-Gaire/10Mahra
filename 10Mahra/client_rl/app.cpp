@@ -199,7 +199,7 @@ void App::render() {
     pointerScale_ = {1.0f / scale, 1.0f / scale};
     pointerOffset_ = {-(GetScreenWidth() - w) / (2.0f * scale),
                       -(GetScreenHeight() - h) / (2.0f * scale)};
-    const Pointer p = pointer(pointerScale_, pointerOffset_);
+    const Pointer p = pointerTracker_.sample(pointerScale_, pointerOffset_);
     ui_->begin(p);
 
     BeginTextureMode(target_);
@@ -366,8 +366,10 @@ void App::drawStats() {
         {"ties", std::to_string(s.ties)}, {"sweeps", std::to_string(s.sweeps)},
     };
     for (int i = 0; i < 6; ++i) {
-        const float x = 130.0f + (i % 3) * 350.0f;
-        const float y = 150.0f + (i / 3) * 88.0f;
+        const int column = i % 3;
+        const int row = i / 3;  // integer row index, not a fractional ratio
+        const float x = 130.0f + column * 350.0f;
+        const float y = 150.0f + row * 88.0f;
         ui_->label({x, y}, txt(state_, cells[i].key), 17, color::muted);
         ui_->label({x, y + 26}, cells[i].value, 30, color::gold);
     }
@@ -413,9 +415,23 @@ void App::drawGameplay() {
     drawTable(font_, state_, timeline_);
     drawAnimated(font_, timeline_);
 
+    // #21: the picked-up card follows the finger/pointer, with a guide line
+    // toward the table so the drag target is obvious.
+    const Pointer& ptr = ui_->pointer();
+    if (!draggingCard_.empty() && ptr.down && ptr.dragging) {
+        DrawLineEx(ptr.start, ptr.pos, 3.0f, Fade(color::gold, 0.35f));
+        const Card card = Card::fromId(draggingCard_);
+        if (card.valid())
+            drawCard(font_, card, {ptr.pos.x - 43, ptr.pos.y - 62, 86, 124},
+                     -3.0f, false, true);
+        if (ptr.pos.y < 520.0f)
+            DrawEllipseLines(640, 350, 190, 120, Fade(color::cyan, 0.5f));
+    }
+
     const bool myTurn = state_.phase() == Phase::Playing && state_.turn() == state_.mySeat();
     if (myTurn && !state_.uiBusy() && state_.connected()) {
-        drawText(font_, txt(state_, "yourTurn"), {640, 516}, 30, color::cyan, true);
+        drawText(font_, txt(state_, "yourTurn"), {640, 516}, 30,
+                 Fade(color::cyan, 0.65f + 0.35f * turnPulse()), true);
     }
 
     if (ui_->button({20, 606, 150, 44}, txt(state_, "hint"))) {
@@ -429,18 +445,33 @@ void App::drawGameplay() {
     if (ui_->button({1110, 606, 150, 44}, txt(state_, "leave")))
         confirmLeave_ = true;
 
-    // Hand hit-testing: topmost (last drawn) card wins, like the HTML fan.
-    if (myTurn && !state_.uiBusy() && state_.connected() && ui_->pointer().pressed) {
+    // #21: tap picks a card up, dragging it onto the table (or a quick tap)
+    // plays it. Topmost overlapping card wins, with a bigger touch target.
+    const float pad = ptr.touch ? 12.0f : 0.0f;
+    if (myTurn && !state_.uiBusy() && state_.connected() && ptr.pressed) {
         const auto hits = handHits(state_);
         for (auto it = hits.rbegin(); it != hits.rend(); ++it) {
-            if (!inside(ui_->pointer(), it->rect)) continue;
+            if (!cardHitTest(*it, ptr.pos, pad)) continue;
             if (it->playable)
-                send(ClientState::playCard(it->card));
+                draggingCard_ = it->card.id();
             else
                 showToast(txt(state_, "mustFollow"));
             break;
         }
     }
+    const bool interactive = myTurn && !state_.uiBusy() && state_.connected() &&
+                             !state_.roundOverVisible() && !state_.matchOverVisible() &&
+                             !confirmLeave_;
+    if (!draggingCard_.empty() && ptr.released) {
+        const bool liftedToTable = ptr.pos.y < 520.0f;
+        const bool quickTap = ptr.dragDistance < 18.0f;
+        if (interactive && (quickTap || liftedToTable)) {
+            const Card card = Card::fromId(draggingCard_);
+            if (card.valid()) send(ClientState::playCard(card));
+        }
+        draggingCard_.clear();
+    }
+    if (!interactive) draggingCard_.clear();
 
     // Trump picker (only the picker sees this).
     if (state_.phase() == Phase::Trump && state_.picker() == state_.mySeat() &&

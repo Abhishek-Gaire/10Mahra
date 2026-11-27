@@ -26,10 +26,18 @@ struct CardHit {
 // Fan geometry only; drawing is separate so the app can hit-test first.
 std::vector<CardHit> handHits(const ClientState& state);
 
+// #21: rotation-aware hit test for a fanned card, with optional padding for
+// finger taps (the fan overlaps by ~27%).
+bool cardHitTest(const CardHit& hit, Vector2 point, float pad = 0.0f);
+
 void drawSuit(Vector2 center, float size, Suit suit, Color tint, float rotation);
 void drawCard(Font font, const Card& card, Rectangle rec, float rotation,
               bool dimmed, bool hinted);
 void drawCardBack(Rectangle rec, float rotation);
+
+// #1: smooth 0..1 pulse driven by the raylib clock, shared by the seat glow
+// and the "YOUR TURN" banner so they breathe in sync.
+float turnPulse();
 
 // #18: geometry of everything visible on the table, as animatable poses.
 // Hidden hands use "back:seat:index" keys — no private card ids (#25).

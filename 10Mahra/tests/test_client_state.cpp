@@ -142,9 +142,24 @@ TEST_CASE("client state: card_played tracks hand, counts and the trick") {
     CHECK(state.trickWinner() == 2);
     CHECK(state.tens()[1] == 1);
     CHECK(state.teamCards()[1] == 4);
+
+    // #3: the review panel keeps the four cards after the table is cleared.
+    const auto last = state.lastTrick();
+    REQUIRE(last[0].has_value());
+    CHECK(last[0]->id() == "S10");
+    REQUIRE(last[2].has_value());
+    CHECK(last[2]->id() == "C7");
+    CHECK(state.lastTrickWinner() == 2);
+
     CHECK(state.apply({{"type", "trick_clear"}}));
     CHECK_FALSE(state.trick()[0].has_value());
     CHECK_FALSE(state.ledSuit().has_value());
+    CHECK(state.lastTrick()[0].has_value());  // survives trick_clear
+
+    // A new deal starts a new round, so the old trick is dropped.
+    CHECK(state.apply(deal(0, {"S2"})));
+    CHECK_FALSE(state.lastTrick()[0].has_value());
+    CHECK(state.lastTrickWinner() == -1);
 }
 
 TEST_CASE("client state: round over records history once and applies match") {

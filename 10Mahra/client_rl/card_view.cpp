@@ -136,6 +136,17 @@ void drawCard(Font font, const Card& card, Rectangle rec, float rotation,
              rec.height * 0.13f, card.suit, tint, rotation);
     drawSuit(c, rec.height * 0.40f, card.suit, tint, rotation);
 
+    // #2: a soft red cross makes an unplayable card obvious even at a glance.
+    if (dimmed) {
+        const Vector2 tl = rotated(c, {-rec.width * 0.40f, -rec.height * 0.42f}, rotation);
+        const Vector2 br = rotated(c, {rec.width * 0.40f, rec.height * 0.42f}, rotation);
+        const Vector2 tr = rotated(c, {rec.width * 0.40f, -rec.height * 0.42f}, rotation);
+        const Vector2 bl = rotated(c, {-rec.width * 0.40f, rec.height * 0.42f}, rotation);
+        const Color cross = Fade(color::red, 0.55f);
+        DrawLineEx(tl, br, 2.5f, cross);
+        DrawLineEx(tr, bl, 2.5f, cross);
+    }
+
     if (card.rank == Rank::Ten) {
         const Vector2 badge = rotated(c, {rec.width * 0.26f, rec.height * 0.32f}, rotation);
         DrawCircleV(badge, rec.height * 0.11f, color::gold);
@@ -183,6 +194,17 @@ std::vector<CardHit> handHits(const ClientState& state) {
         out.push_back(hit);
     }
     return out;
+}
+
+float turnPulse() { return pulseValue(GetTime()); }
+
+bool cardHitTest(const CardHit& hit, Vector2 point, float pad) {
+    const Vector2 c = cardCenter(hit.rect);
+    // Undo the fan rotation around the card centre, then use a plain rect test.
+    const Vector2 local = rotated({0, 0}, {point.x - c.x, point.y - c.y},
+                                  -hit.rotation);
+    return std::abs(local.x) <= hit.rect.width / 2.0f + pad &&
+           std::abs(local.y) <= hit.rect.height / 2.0f + pad;
 }
 
 std::vector<Pose> tablePoses(const ClientState& state) {
@@ -339,6 +361,23 @@ void drawTable(Font font, const ClientState& state, const Timeline& timeline) {
     drawText(font, label(state, state.connected() ? "online" : "offline"),
              {1120, 28}, 16, state.connected() ? color::green : color::muted);
 
+    // #3: small review panel for the trick that just left the table.
+    const auto last = state.lastTrick();
+    if (std::any_of(last.begin(), last.end(), [](const auto& c) { return c.has_value(); })) {
+        DrawRectangleRounded({910, 130, 320, 150}, 0.05f, 8, color::panel);
+        drawText(font, label(state, "lastTrick"), {1070, 150}, 16, color::gold, true);
+        for (int seat = 0; seat < 4; ++seat) {
+            const Rectangle rec{934.0f + seat * 76.0f, 180.0f, 52.0f, 76.0f};
+            if (last[seat])
+                drawCard(font, *last[seat], rec, 0.0f, false, false);
+            else
+                drawCardBack(rec, 0.0f);
+            if (state.lastTrickWinner() == seat)
+                outline({rec.x - 4, rec.y - 4, rec.width + 8, rec.height + 8},
+                        0.0f, 2, color::cyan);
+        }
+    }
+
     // Hidden hands as card backs (counts only — privacy invariant #25).
     auto drawMiniFan = [&](int seat, Vector2 origin, bool vertical) {
         const int count = std::max(0, state.counts()[seat]);
@@ -361,6 +400,19 @@ void drawTable(Font font, const ClientState& state, const Timeline& timeline) {
                              {2, {640, 150}}, {3, {1160, 640}}};
     for (const auto& s : seats) {
         const bool active = state.phase() == Phase::Playing && state.turn() == s.seat;
+        if (active) {
+            // #1: pulsing ring + tint around whoever is on turn. Hidden hands
+            // stay hidden — this only marks the seat, never a card (#25).
+            const float p = turnPulse();
+            const float w = 240.0f;
+            const float h = 42.0f;
+            const Rectangle rec{std::clamp(s.pos.x - w / 2.0f, 8.0f,
+                                           kVirtualWidth - w - 8.0f),
+                                s.pos.y - h / 2.0f, w, h};
+            DrawRectangleRounded(rec, 0.16f, 8, Fade(color::cyan, 0.06f + 0.14f * p));
+            DrawRectangleRoundedLinesEx(rec, 0.16f, 8, 1.0f + 2.0f * p,
+                                        Fade(color::cyan, 0.35f + 0.55f * p));
+        }
         const std::string label = names[s.seat] + "  (T" + std::to_string(s.seat % 2) + ")";
         drawText(font, label, {s.pos.x, s.pos.y}, 17,
                  active ? color::cyan : color::gold, true);
@@ -381,6 +433,26 @@ void drawTable(Font font, const ClientState& state, const Timeline& timeline) {
         if (state.trickWinner() == seat)
             outline({rec.x - 8, rec.y - 8, rec.width + 16, rec.height + 16},
                     slot.rotation, 3, color::cyan);
+    }
+
+    // #2: when part of the fan is crossed out, say which suit is required.
+    if (state.phase() == Phase::Playing && state.turn() == state.mySeat() &&
+        state.ledSuit() && state.playableCards().size() < state.hand().size()) {
+        const std::string follow = label(state, "mustFollow");
+        const float size = 16.0f;
+        drawText(font, follow, {640, 548}, size, Fade(color::gold, 0.9f), true);
+        drawSuit({640 + textWidth(font, follow, size) / 2.0f + 14.0f, 548},
+                 16, *state.ledSuit(), suitColor(*state.ledSuit()), 0.0f);
+    }
+
+    // A softer pulse under our own fan makes the turn obvious even when the
+    // seat label is off to the side (#1).
+    if (state.phase() == Phase::Playing && state.turn() == state.mySeat()) {
+        const float p = turnPulse();
+        DrawEllipse(kCenter.x, kVirtualHeight - 34, 430, 34,
+                    Fade(color::cyan, 0.03f + 0.09f * p));
+        DrawEllipseLines(kCenter.x, kVirtualHeight - 34, 430, 34,
+                         Fade(color::cyan, 0.10f + 0.22f * p));
     }
 
     // Our fan — drawn last so it overlaps the table.

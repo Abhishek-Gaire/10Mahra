@@ -40,7 +40,9 @@ dependency and does not change.
   (deal, card play, trick sweep) and `drawAnimated()`. No image assets to pack
   for Android.
 - `ui.hpp/.cpp` — one small widget layer; `input.hpp` is the single mouse/touch
-  seam; `theme.hpp` holds the palette; `i18n.hpp/.cpp` the string table.
+  seam (`PointerTracker` derives press/release and drag distance); `card_view`
+  adds rotation-aware, padded card hit-testing for #21. `theme.hpp` holds the
+  palette; `i18n.hpp/.cpp` the string table.
 - `text_atlas.hpp/.cpp` — #38: draws UI text from `assets/text_atlas.png`, a
   sheet shaped offline by Pillow/RAQM (HarfBuzz). `text_atlas_data.hpp` maps a
   string to its sprite rect; greedy longest-match handles dynamic phrases, with
@@ -71,8 +73,6 @@ Known follow-ups:
 - **#38 dynamic Nepali input:** user-typed Nepali names are not in the fixed
   vocabulary. A shaped-syllable atlas or runtime shaper would be needed for
   arbitrary text entry; numbers and Latin names work today.
-- **#21 gestures:** `pointer()` currently exposes press/down/release; drag-to-
-  play and overlap-aware hit testing should be added there, not in scenes.
 - **#22 layout:** the 1280×720 virtual canvas is letterboxed to the window;
   safe areas and a landscape lock are deferred until the Android client (#30).
 - **#8/#30:** no audio yet (raylib `LoadSound`), and the Android/NDK build is a
