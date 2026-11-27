@@ -132,6 +132,7 @@ Split into three CMake targets (roadmap #27), with a one-way dependency:
 ├── build.sh / CMakeLists.txt
 ├── core/                         lib nepali_core — pure rules, no sockets/raylib
 │   ├── card.hpp / deck.hpp       card model + 52-card deck (+ suitFromChar)
+│   ├── ai_memory.hpp             #39 public-play memory, inference, snapshots
 │   └── game_core.hpp / .cpp      rules, two-stage deal, AI, event batches
 ├── net/                          lib nepali_net — links core
 │   ├── transport.hpp             #36 Transport interface + length-prefix codec
@@ -167,14 +168,15 @@ Split into three CMake targets (roadmap #27), with a one-way dependency:
 │   ├── assets/text_atlas.png     generated shaped glyph sheet
 │   └── main.cpp                  CLI (--local, --host, --port, --atlas, --verbose)
 ├── sim/                          header-only simulator + CLI (links core only)
-│   ├── simulator.hpp             headless 4-AI driver + invariant checks
+│   ├── simulator.hpp             headless 4-AI driver, invariants, #17/#39 comparisons
 │   └── sim_main.cpp              `nepali_sim [games]`
 ├── tests/                        doctest unit tests
 │   ├── test_game_core.cpp        rules (links core only)
 │   ├── test_transport.cpp        #36 transports + room privacy (links net)
 │   ├── test_client_transport.cpp #29 client<->server framing, privacy (links net)
 │   ├── test_client_state.cpp     #28 client state port + real-host replay (links net)
-│   └── test_anim.cpp             #18 easing / tween maths (header-only)
+│   ├── test_anim.cpp             #18 easing / tween maths (header-only)
+│   └── test_ai_memory.cpp        #39 void/tens/inference + snapshot round-trip
 ├── third_party/                  nlohmann/json + doctest + raylib 6.2 (vendored)
 │   └── raylib/                   tag-6.2 sources, built only by -DNEPALI_BUILD_RAYLIB=ON
 ├── ui/game.html                  scenes, CSS, hand layout, game client
@@ -245,9 +247,9 @@ seat is the current picker/turn.
 
 `./build.sh` produces six binaries: `nepali_card_game`, `nepali_sim`,
 `nepali_core_tests`, `nepali_net_tests`, `nepali_tcp_client` and
-`nepali_client_transport_tests`. CMake registers six `ctest` suites; two cover
-the raylib client without needing a window: `client_state_tests` (GL-free
-protocol port) and `anim_tests` (#18 easing/tween maths).
+`nepali_client_transport_tests`. CMake registers seven `ctest` suites; three
+are headless extras: `client_state_tests` (GL-free protocol port), `anim_tests`
+(#18 easing/tween maths) and `ai_memory_tests` (#39 inference/serialisation).
 
 ```bash
 ./build.sh

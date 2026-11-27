@@ -377,6 +377,74 @@ inline TrumpComparison compareTrumpPickers(int games, unsigned seed = 17u) {
     return cmp;
 }
 
+// #39: paired seeded deals for the upgraded Hard policy vs stateless Normal.
+// Everything except aiDifficulty is byte-identical, so the gap is due to the
+// smart choices alone.
+struct SmartComparison {
+    long long games = 0;
+    long long hardWins = 0;
+    long long normalWins = 0;
+    long long hardTens = 0;
+    long long normalTens = 0;
+    long long bothWon = 0;
+    long long onlyHard = 0;
+    long long onlyNormal = 0;
+    long long neither = 0;
+};
+
+inline SmartComparison compareSmartAi(int games, unsigned seed = 39u) {
+    const char* ctx = "smart-compare";   // SIM_ASSERT's message context
+    if (games <= 0) throw std::runtime_error("smart comparison: games must be positive");
+    SmartComparison cmp;
+    std::mt19937 rng{seed};
+    Rules base;
+    base.requireFaceCard = false;   // no redeals: both variants get identical cards
+    base.matchTarget = 0;
+
+    for (int i = 0; i < games; ++i) {
+        std::vector<Card> deck = makeFullDeck();
+        shuffleDeck(deck, rng);
+        std::vector<Card> hands[4];
+        for (int n = 0; n < GameSession::kFirstDeal; ++n)
+            for (int seat = 0; seat < 4; ++seat) {
+                hands[seat].push_back(deck.front());
+                deck.erase(deck.begin());
+            }
+        const int dealer = i % 4;
+        const int picker = (dealer + 1) % 4;
+        const Suit trump = ::nepali::chooseAiTrump(hands[picker]);   // same in both
+
+        auto playVariant = [&](AiDifficulty level) {
+            Rules rules = base;
+            rules.aiDifficulty = level;
+            GameSession g;
+            g.setRules(rules);
+            const nlohmann::json deal = dealSnapshot(hands, deck, dealer, picker, rules);
+            SIM_ASSERT(g.fromJson(deal), "smart comparison snapshot rejected");
+            std::vector<nlohmann::json> ev;
+            SIM_ASSERT(g.pickTrump(picker, trump, ev) == GameSession::PickResult::Ok,
+                       "smart comparison trump pick failed");
+            g.setHumanSeats({false, false, false, false});
+            return playRound(g, ev, "smart-compare");
+        };
+
+        const RoundState hard = playVariant(AiDifficulty::Hard);
+        const RoundState normal = playVariant(AiDifficulty::Normal);
+        const bool hardWon = !hard.tie && hard.winnerTeam == 0;
+        const bool normalWon = !normal.tie && normal.winnerTeam == 0;
+        ++cmp.games;
+        if (hardWon) ++cmp.hardWins;
+        if (normalWon) ++cmp.normalWins;
+        cmp.hardTens += hard.tens[0];
+        cmp.normalTens += normal.tens[0];
+        if (hardWon && normalWon) ++cmp.bothWon;
+        else if (hardWon) ++cmp.onlyHard;
+        else if (normalWon) ++cmp.onlyNormal;
+        else ++cmp.neither;
+    }
+    return cmp;
+}
+
 inline std::string format(const TrumpComparison& cmp) {
     std::ostringstream out;
     const auto pct = [&](long long n) {
@@ -389,6 +457,20 @@ inline std::string format(const TrumpComparison& cmp) {
         << "\nsweeps: #17 " << cmp.newSweeps << " vs legacy " << cmp.legacySweeps
         << "\npairs: both " << cmp.bothWon << ", only #17 " << cmp.onlyNewWon
         << ", only legacy " << cmp.onlyLegacyWon << ", neither " << cmp.neitherWon;
+    return out.str();
+}
+
+inline std::string format(const SmartComparison& cmp) {
+    std::ostringstream out;
+    const auto pct = [&](long long n) {
+        return 100.0 * static_cast<double>(n) / static_cast<double>(cmp.games);
+    };
+    out << "paired deals: " << cmp.games
+        << "\n#39 Hard team0 wins: " << cmp.hardWins << " (" << pct(cmp.hardWins) << "%)"
+        << "\nNormal team0 wins: " << cmp.normalWins << " (" << pct(cmp.normalWins) << "%)"
+        << "\nteam0 tens: #39 " << cmp.hardTens << " vs Normal " << cmp.normalTens
+        << "\npairs: both " << cmp.bothWon << ", only #39 " << cmp.onlyHard
+        << ", only Normal " << cmp.onlyNormal << ", neither " << cmp.neither;
     return out.str();
 }
 

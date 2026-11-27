@@ -24,6 +24,22 @@ int main(int argc, char** argv) {
             return 0;
         }
 
+        // #39: `nepali_sim smart [games] [seed]` runs identical seeded deals
+        // under Hard and Normal to isolate the smart decisions.
+        if (argc > 1 && std::string(argv[1]) == "smart") {
+            int games = 1000;
+            unsigned seed = 39u;
+            if (argc > 2) games = std::atoi(argv[2]);
+            if (argc > 3) seed = static_cast<unsigned>(std::strtoul(argv[3], nullptr, 10));
+            if (argc > 4) {
+                std::cerr << "usage: nepali_sim smart [games] [seed]\n";
+                return 2;
+            }
+            std::cout << nepali::sim::format(
+                nepali::sim::compareSmartAi(games, seed)) << '\n';
+            return 0;
+        }
+
         // #16: `nepali_sim difficulty [games] [seed]` exercises all three
         // AI levels through the same invariant-checked round driver.
         if (argc > 1 && std::string(argv[1]) == "difficulty") {
@@ -54,7 +70,8 @@ int main(int argc, char** argv) {
         if (argc > 1) games = std::atoi(argv[1]);
         if (argc > 2) {
             std::cerr << "usage: nepali_sim [games] | nepali_sim compare [games] [seed]"
-                         " | nepali_sim difficulty [games] [seed]\n";
+                         " | nepali_sim difficulty [games] [seed]"
+                         " | nepali_sim smart [games] [seed]\n";
             return 2;
         }
         const nepali::sim::Stats st = nepali::sim::run(games);

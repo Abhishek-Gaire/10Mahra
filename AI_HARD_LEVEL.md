@@ -1,0 +1,160 @@
+# 🧠 Hard AI (roadmap #39) — how it works
+
+This document explains the upgraded **Hard** AI in `10Mahra/`. It is intended to be
+committed (unlike `IDEAS_ROADMAP.md`, which is gitignored).
+
+Hard is the only level changed. **Easy** (random legal card) and **Normal**
+(cheapest winner, else lowest dump) are unchanged. `Rules.aiDifficulty` is one
+global setting for every AI seat; there is no per-seat difficulty yet.
+
+## 1. Guiding principle
+
+> The AI learns from what everybody can see. It never peeks at hidden hands.
+
+Allowed information:
+- its own hand (same as any player),
+- every played card and who played it,
+- public card counts, the current trick, trump, trick number,
+- tens already captured by each team.
+
+Not allowed: another seat's actual hand. This keeps the simulator honest and
+preserves the #25 privacy rule — the memory is host-only and never sent to clients.
+
+## 2. Where the memory lives
+
+`core/ai_memory.hpp` defines `AiMemory`, held as `GameSession::aiMemory_`.
+
+```text
+AiMemory
+├── shown[seat][suit]   how many cards of each suit a seat has played
+├── voids[seat][suit]   true when a seat failed to follow that suit
+├── tens[4]             one record per ten-card (indexed by suit)
+│   ├── played          has this ten appeared?
+│   ├── playedSeat      who played it
+│   ├── captorTeam      which team won the trick that captured it
+│   └── trick           which trick number
+└── tricks              tricks completed this round
+```
+
+Facts derived from a seat's own hand stay with that seat: `unseen(seat, suit,
+hand)` subtracts the cards that seat holds, so two AI partners can share public
+history without one learning the other's hand.
+
+The memory is:
+- **reset** at the start of every round (`startRound()` and `reset()`),
+- **updated** from the same public events clients receive:
+  - `playCard()` → `observePlay()` (records suit shown, a certain void when the
+    card does not follow the led suit, and tens played),
+  - `resolveTrick()` → `observeTrick()` (sets the captor team for tens in that
+    trick),
+- **serialized** in the #15 snapshot under `"aiMemory"`. Older snapshots without
+  the field simply start with empty memory.
+
+`hintCard()` calls the same chooser but only **reads** memory; it copies the RNG
+and never mutates memory or live state, so asking for a hint cannot change play.
+
+## 3. Inference rules
+
+### Counting unseen cards
+
+```text
+unseen(seat, suit) = 13 − (cards of suit played by all four seats)
+                         − (cards of suit in that seat's own hand)
+```
+
+Used to judge how much future value a card has: a suit with few unseen cards is
+"used up" and its remaining cards cannot win much.
+
+### Void inference
+
+- **Certain void:** a seat played a card of a different suit when it was not
+  leading and did not follow the led suit.
+- **Soft void:** a seat has played **5 or more** cards and has never shown the
+  suit. This is a probability hint, not a fact, and is used only to shape the
+  dump choice.
+
+### Ten memory
+
+Each ten records who played it, which trick it appeared in and which team
+captured it. `liveTen(suit)` is true until that ten has been played. This is what
+lets the AI know whether a ten is still out and whether a ten in the current
+trick belongs to its team.
+
+## 4. Card-play decisions
+
+The chooser is `GameSession::chooseAiCardFor()`, shared by normal play and hints.
+After building the legal cards and finding the current winning seat/score:
+
+### Leading a trick
+
+Unchanged: prefer the highest non-trump card; lead trump only if nothing else.
+
+### Partner is winning the trick
+
+The team already holds the high card. Two cases:
+
+1. **Safe to bank a ten:** the AI is **last to play**, its team holds the high
+   card, and **no opponent has played a trump** in this trick. Play a ten if one
+   is legal — the team keeps the trick either way, so this adds a ten for free.
+2. **Otherwise:** discard cheaply. Pick the lowest legal **non-trump** card from
+   the suit with the fewest unseen cards. If only one card is legal, play it.
+
+The partner's played card is treated as the "signal": a high lead (J/Q/K/A)
+reinforces holding back; there is no extra message on the wire.
+
+### Opponent is winning the trick
+
+1. **Trump-cut:** if a ten is in the trick, the AI is last, no opponent has
+   played a trump, and it holds a trump that beats the current winner, play the
+   **lowest sufficient trump**. This also rescues a partner's ten — any ten in
+   the trick is worth saving for the team.
+2. Otherwise play the cheapest card that wins the trick.
+3. If nothing can win, dump from the most used-up suit as above.
+
+The conditions are deliberately narrow: trumping is optional in this game, and
+burning a trump on an ordinary trick is usually a loss.
+
+## 5. Design decisions made during planning
+
+These were settled one question at a time before implementation:
+
+- Upgrade **Hard**; do not add a fourth difficulty (that would need UI work).
+- Implement all six behaviours: counting, void inference, ten memory,
+  trump-cut, partner protection, partner signalling.
+- Public information only, plus the seat's own hand.
+- One `AiMemory` per game, per-seat views, public facts shared.
+- Save it in the snapshot; hints read it but never write it.
+- Bank a ten only when last, team high card, no opponent trump.
+- When not last, dump the lowest card but choose it using the counted suits.
+- Protect a partner's ten exactly like your own.
+- Verify with inference unit tests plus a paired seeded simulator.
+
+## 6. Tests and measurements
+
+- `tests/test_ai_memory.cpp` — unit tests for shown cards, certain/soft voids,
+  ten records, unseen counts and JSON round-trip. Seventh CTest suite
+  (`ai_memory_tests`).
+- `tests/test_game_core.cpp` — snapshot round-trip now compares `aiMemory`.
+- `sim/simulator.hpp` + `sim/sim_main.cpp` — `nepali_sim smart [games] [seed]`
+  runs the **same seeded deals** under Hard and Normal and reports paired wins.
+- `nepali_sim 10000` still checks all invariants (52 cards conserved, legality,
+  tens <= 4, no illegal moves).
+
+Measured result (10,000 games, seed 39): Hard does **not** win more than Normal.
+It produces about **1.8 percentage points more ties** and fewer sweeps, because
+it avoids overtaking and dumps safer cards. It is a more defensive policy, not
+a stronger winning policy in these symmetric AI-vs-AI runs.
+
+A true head-to-head (team 0 = Hard, team 1 = Normal) is not yet possible:
+`Rules.aiDifficulty` is global. That would be a useful follow-up.
+
+## 7. File map
+
+| File | Role |
+|---|---|
+| `10Mahra/core/ai_memory.hpp` | memory state, inference helpers, JSON |
+| `10Mahra/core/game_core.hpp/.cpp` | memory member, observation hooks, chooser |
+| `10Mahra/sim/simulator.hpp`, `sim_main.cpp` | paired seeded comparison |
+| `10Mahra/tests/test_ai_memory.cpp` | inference + serialisation tests |
+| `10Mahra/tests/test_game_core.cpp` | snapshot includes the memory |
+| `IDEAS_ROADMAP.md` | item #39 status (gitignored draft) |

@@ -7,6 +7,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "ai_memory.hpp"
 #include "card.hpp"
 #include "rules.hpp"
 
@@ -72,6 +73,8 @@ public:
     int matchWins(int team) const { return matchWins_[team]; }
     bool matchOver() const { return matchOver_; }
     const std::vector<RoundRecord>& history() const { return history_; }
+    // #39: read-only view for tests and the hint path; the AI never peeks.
+    const AiMemory& aiMemory() const { return aiMemory_; }
 
     void newGame(std::vector<nlohmann::json>& events);    // rules + round 1
     void startRound(std::vector<nlohmann::json>& events); // redeal (keeps dealer rules)
@@ -175,6 +178,7 @@ private:
     Rules rules_;
     int redealCount_ = 0;    // face-card rule retries within the current round
     std::vector<RoundRecord> history_;   // #5, newest last, bounded
+    AiMemory aiMemory_;                  // #39: public-play memory, per round
     std::mt19937 aiRng_{std::random_device{}()};  // #16: Easy-mode legal picks
 };
 

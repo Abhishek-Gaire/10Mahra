@@ -494,6 +494,7 @@ TEST_CASE("snapshot round-trips through deal, trump pick and mid-trick") {
         CHECK(a.matchWins(0) == b.matchWins(0));
         CHECK(a.matchWins(1) == b.matchWins(1));
         CHECK(a.matchOver() == b.matchOver());
+        CHECK(a.aiMemory().toJson() == b.aiMemory().toJson());  // #39
         for (int s = 0; s < 4; ++s) CHECK(a.hand(s) == b.hand(s));
         CHECK(sim::totalCards(b) == 52);
     };

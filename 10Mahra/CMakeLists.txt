@@ -114,4 +114,11 @@ target_include_directories(nepali_anim_tests PRIVATE
 target_link_libraries(nepali_anim_tests PRIVATE nlohmann_json)
 add_test(NAME anim_tests COMMAND nepali_anim_tests)
 
+# #39: AI memory is pure core state, testable without AI turns or a window.
+add_executable(nepali_ai_memory_tests tests/test_ai_memory.cpp)
+target_include_directories(nepali_ai_memory_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/core)
+target_link_libraries(nepali_ai_memory_tests PRIVATE nlohmann_json)
+add_test(NAME ai_memory_tests COMMAND nepali_ai_memory_tests)
+
 # The binary falls back to ui/game.html on disk, so no embed step is required.

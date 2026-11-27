@@ -42,6 +42,7 @@ void GameSession::startRound(std::vector<nlohmann::json>& events, bool redeal) {
     cardsWon_ = {0, 0};
     trickNumber_ = 0;
     trumpChosen_ = false;
+    aiMemory_.reset();  // #39: every round starts with no observations
 
     // Shuffle the full deck; deal only the first five to each player.
     deck_ = makeFullDeck();
@@ -102,6 +103,7 @@ void GameSession::reset() {
     matchOver_ = false;
     redealCount_ = 0;
     history_.clear();
+    aiMemory_.reset();
 }
 
 // #14 (opt-in, on by default): every seat — human or AI — must hold at least
@@ -185,7 +187,7 @@ nlohmann::json GameSession::toJson() const {
             {"hands", hands}, {"deck", cardIds(deck_)}, {"trick", trick},
             {"humanSeats", humanSeats_}, {"rules", rules_.toJson()},
             {"matchWins", matchWins_}, {"matchOver", matchOver_},
-            {"history", history}};
+            {"history", history}, {"aiMemory", aiMemory_.toJson()}};
 }
 
 bool GameSession::fromJson(const nlohmann::json& j) {
@@ -342,6 +344,9 @@ bool GameSession::fromJson(const nlohmann::json& j) {
         matchWins_ = matchWins;
         matchOver_ = matchOver;
         history_ = history;
+        // #39: additive — older saves simply start with empty AI memory.
+        aiMemory_ = j.contains("aiMemory") ? AiMemory::fromJson(j["aiMemory"])
+                                           : AiMemory{};
         return true;
     } catch (const std::exception&) {
         return false;
@@ -555,6 +560,11 @@ void GameSession::playCard(int seat, const Card& card, std::vector<nlohmann::jso
     auto& hand = hands_[seat];
     hand.erase(std::find_if(hand.begin(), hand.end(),
                             [&](const Card& c) { return c == card; }));
+    // #39: observe the public play *before* adding it to the trick, so the
+    // led-suit / void evidence is recorded correctly.
+    const bool leading = trick_.empty();
+    const Suit led = leading ? card.suit : trick_.front().card.suit;
+    aiMemory_.observePlay(seat, card, led, leading, trickNumber_ + 1);
     trick_.push_back({seat, card});
 
     nlohmann::json ev = {{"type", "card_played"}, {"seat", seat}, {"card", card.toJson()}};
@@ -590,6 +600,7 @@ void GameSession::resolveTrick(std::vector<nlohmann::json>& events) {
         if (pc.card.rank == Rank::Ten) ++tens_[teamOf(winner)];
 
     ++trickNumber_;
+    aiMemory_.observeTrick(winner, trickNumber_);
     leader_ = winner;
     turn_ = winner;
     trick_.clear();
@@ -722,22 +733,67 @@ Card GameSession::chooseAiCardFor(int seat, std::mt19937& rng) const {
 
     std::sort(legal.begin(), legal.end(), byStrength);
 
-    // Hard: partner is already winning — don't steal the trick from the team.
-    if (rules_.aiDifficulty == AiDifficulty::Hard &&
-        bestSeat >= 0 && teamOf(bestSeat) == teamOf(seat)) {
-        for (const auto& c : legal)
-            if (score(c) <= currentBest) return c;   // cheapest card that loses
-        // every legal card beats partner: fall through to the cheapest winner
+    if (rules_.aiDifficulty != AiDifficulty::Hard) {
+        // Normal: the original conservative policy, unchanged.
+        for (const auto& c : legal)                // cheapest card that wins
+            if (score(c) > currentBest) return c;
+        return legal.front();                      // lowest dump
     }
 
-    for (const auto& c : legal)                // cheapest card that wins
-        if (score(c) > currentBest) return c;
+    // #39: Hard now learns from public play. Everything below is derived from
+    // the visible trick and aiMemory_ — no hidden hand is ever consulted.
+    const int myTeam = teamOf(seat);
+    const bool last = trick_.size() == 3;
+    bool opponentTrumped = false;
+    bool tenInTrick = false;
+    for (const auto& pc : trick_) {
+        if (pc.card.suit == trump_ && teamOf(pc.seat) != myTeam) opponentTrumped = true;
+        if (pc.card.rank == Rank::Ten) tenInTrick = true;
+    }
+    const bool partnerWinning = bestSeat >= 0 && teamOf(bestSeat) == myTeam;
+    // Reading the partner's lead strength is the "simple signal".
+    const bool partnerStrong = !trick_.empty() &&
+                               teamOf(trick_.front().seat) == myTeam &&
+                               trick_.front().card.strength() >= static_cast<int>(Rank::Jack);
 
-    // Can't win: Hard dumps a non-trump first, Normal dumps the lowest card.
-    if (rules_.aiDifficulty == AiDifficulty::Hard)
-        for (const auto& c : legal)
-            if (c.suit != trump_) return c;
-    return legal.front();
+    // Dump the lowest legal card from the most used-up suit: an exhausted suit
+    // can never win a later trick, so that card has the least future value.
+    auto dumpCard = [&]() -> Card {
+        const Card* pick = nullptr;
+        int pickUnseen = 99;
+        int pickStrength = 99;
+        for (const Card& c : legal) {
+            if (c.suit == trump_) continue;         // keep trumps when discarding
+            const int unseen = aiMemory_.unseen(seat, c.suit, hand);
+            const int strength = c.strength();
+            if (!pick || unseen < pickUnseen ||
+                (unseen == pickUnseen && strength < pickStrength)) {
+                pick = &c;
+                pickUnseen = unseen;
+                pickStrength = strength;
+            }
+        }
+        return pick ? *pick : legal.front();        // one card / trumps only
+    };
+
+    if (partnerWinning) {
+        // Safe to bank our ten: we're last, our team holds the high card and
+        // no opponent has trumped. Otherwise just discard cheaply.
+        if (last && !opponentTrumped)
+            for (const Card& c : legal)
+                if (c.rank == Rank::Ten) return c;
+        (void)partnerStrong;  // signal also argues for holding back
+        return dumpCard();
+    }
+
+    // Opponent winning and a ten is in the trick: cut with the cheapest trump.
+    if (tenInTrick && last && !opponentTrumped)
+        for (const Card& c : legal)
+            if (c.suit == trump_ && score(c) > currentBest) return c;
+
+    for (const Card& c : legal)                      // cheapest card that wins
+        if (score(c) > currentBest) return c;
+    return dumpCard();
 }
 
 }  // namespace nepali
