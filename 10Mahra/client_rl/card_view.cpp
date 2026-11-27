@@ -5,6 +5,7 @@
 #include <cmath>
 #include <string>
 
+#include "card_atlas.hpp"
 #include "i18n.hpp"
 #include "text_atlas.hpp"
 #include "theme.hpp"
@@ -119,22 +120,32 @@ void drawCard(Font font, const Card& card, Rectangle rec, float rotation,
         DrawRectanglePro({c.x, c.y, rec.width + 14, rec.height + 14},
                          {rec.width / 2 + 7, rec.height / 2 + 7}, rotation, color::cyan);
     }
-    const Color paper = dimmed ? Fade(color::paper, 0.42f) : color::paper;
-    // DrawRectanglePro pivots on rec.x/rec.y, so hand it the centre.
-    DrawRectanglePro({c.x, c.y, rec.width, rec.height},
-                     {rec.width / 2, rec.height / 2}, rotation, paper);
-    outline(rec, rotation, 2, Fade(color::ink, dimmed ? 0.3f : 0.75f));
+    const Texture2D art = cardAtlas().loaded() ? cardAtlas().face(card) : Texture2D{};
+    if (art.id != 0) {
+        // DrawTexturePro pivots on rec.x/rec.y, so hand it the centre, just
+        // like the old DrawRectanglePro call did.
+        DrawTexturePro(art, {0, 0, static_cast<float>(art.width),
+                             static_cast<float>(art.height)},
+                       {c.x, c.y, rec.width, rec.height},
+                       {rec.width / 2, rec.height / 2}, rotation,
+                       dimmed ? Fade(WHITE, 0.45f) : WHITE);
+    } else {
+        const Color paper = dimmed ? Fade(color::paper, 0.42f) : color::paper;
+        DrawRectanglePro({c.x, c.y, rec.width, rec.height},
+                         {rec.width / 2, rec.height / 2}, rotation, paper);
+        outline(rec, rotation, 2, Fade(color::ink, dimmed ? 0.3f : 0.75f));
 
-    const Color tint = dimmed ? Fade(suitColor(card.suit), 0.45f) : suitColor(card.suit);
-    const std::string rank = card.rankString();
-    const Vector2 rp = rotated(c, {-rec.width * 0.31f, -rec.height * 0.33f}, rotation);
-    const float fontSize = rec.height * 0.24f;
-    const float tw = MeasureTextEx(font, rank.c_str(), fontSize, 1).x;
-    DrawTextPro(font, rank.c_str(), rp, {tw / 2.0f, fontSize / 2.0f},
-                rotation, fontSize, 1, tint);
-    drawSuit(rotated(c, {-rec.width * 0.30f, -rec.height * 0.15f}, rotation),
-             rec.height * 0.13f, card.suit, tint, rotation);
-    drawSuit(c, rec.height * 0.40f, card.suit, tint, rotation);
+        const Color tint = dimmed ? Fade(suitColor(card.suit), 0.45f) : suitColor(card.suit);
+        const std::string rank = card.rankString();
+        const Vector2 rp = rotated(c, {-rec.width * 0.31f, -rec.height * 0.33f}, rotation);
+        const float fontSize = rec.height * 0.24f;
+        const float tw = MeasureTextEx(font, rank.c_str(), fontSize, 1).x;
+        DrawTextPro(font, rank.c_str(), rp, {tw / 2.0f, fontSize / 2.0f},
+                    rotation, fontSize, 1, tint);
+        drawSuit(rotated(c, {-rec.width * 0.30f, -rec.height * 0.15f}, rotation),
+                 rec.height * 0.13f, card.suit, tint, rotation);
+        drawSuit(c, rec.height * 0.40f, card.suit, tint, rotation);
+    }
 
     // #2: a soft red cross makes an unplayable card obvious even at a glance.
     if (dimmed) {
@@ -155,6 +166,14 @@ void drawCard(Font font, const Card& card, Rectangle rec, float rotation,
 
 void drawCardBack(Rectangle rec, float rotation) {
     const Vector2 c = cardCenter(rec);
+    if (cardAtlas().loaded() && cardAtlas().back().id != 0) {
+        const Texture2D& art = cardAtlas().back();
+        DrawTexturePro(art, {0, 0, static_cast<float>(art.width),
+                             static_cast<float>(art.height)},
+                       {c.x, c.y, rec.width, rec.height},
+                       {rec.width / 2, rec.height / 2}, rotation, WHITE);
+        return;
+    }
     DrawRectanglePro({c.x, c.y, rec.width, rec.height},
                      {rec.width / 2, rec.height / 2}, rotation, color::panelLight);
     outline(rec, rotation, 2, color::gold);

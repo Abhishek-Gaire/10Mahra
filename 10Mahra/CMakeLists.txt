@@ -65,6 +65,7 @@ if(NEPALI_BUILD_RAYLIB)
     add_executable(nepali_rl_client
         client_rl/main.cpp
         client_rl/app.cpp
+        client_rl/card_atlas.cpp
         client_rl/client_state.cpp
         client_rl/i18n.cpp
         client_rl/text_atlas.cpp
@@ -127,6 +128,16 @@ target_include_directories(nepali_anim_tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/client_rl)
 target_link_libraries(nepali_anim_tests PRIVATE nlohmann_json)
 add_test(NAME anim_tests COMMAND nepali_anim_tests)
+
+# Card art mapping is GL-free: verify the suit/rank -> filename lookup used by
+# the texture atlas (tests/test_card_atlas.cpp).
+add_executable(nepali_card_atlas_tests tests/test_card_atlas.cpp)
+target_include_directories(nepali_card_atlas_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/client_rl
+    ${CMAKE_CURRENT_SOURCE_DIR}/core
+    ${CMAKE_CURRENT_SOURCE_DIR}/third_party/raylib/src)
+target_link_libraries(nepali_card_atlas_tests PRIVATE nepali_core)
+add_test(NAME card_atlas_tests COMMAND nepali_card_atlas_tests)
 
 # #39: AI memory is pure core state, testable without AI turns or a window.
 add_executable(nepali_ai_memory_tests tests/test_ai_memory.cpp)

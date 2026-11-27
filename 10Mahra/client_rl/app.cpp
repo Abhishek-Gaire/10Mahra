@@ -16,6 +16,7 @@
 #include <nlohmann/json.hpp>
 #include <rlgl.h>
 
+#include "card_atlas.hpp"
 #include "card_view.hpp"
 #include "i18n.hpp"
 #include "input.hpp"
@@ -87,6 +88,8 @@ int App::run() {
     SetTargetFPS(60);
     if (!IsAudioDeviceReady()) InitAudioDevice();
     if (IsAudioDeviceReady()) soundBank().load();
+    if (!cardAtlas().load())
+        std::fprintf(stderr, "card art not found — using procedural cards\n");
 
     font_ = GetFontDefault();
     if (!options_.fontPath.empty()) {
@@ -119,6 +122,7 @@ int App::run() {
     nepali::rl::android::setKeepScreenOn(false);  // #26: never leak a wake flag
 #endif
     soundBank().unload();
+    cardAtlas().unload();
     if (IsAudioDeviceReady()) CloseAudioDevice();
     UnloadRenderTexture(target_);
     if (font_.texture.id != GetFontDefault().texture.id) UnloadFont(font_);

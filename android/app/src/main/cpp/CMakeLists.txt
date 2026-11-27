@@ -29,6 +29,7 @@ add_library(nepali_game SHARED
     "${NEPALI_SRC}/net/client_transport.cpp"
     "${NEPALI_SRC}/client_rl/main.cpp"
     "${NEPALI_SRC}/client_rl/app.cpp"
+    "${NEPALI_SRC}/client_rl/card_atlas.cpp"
     "${NEPALI_SRC}/client_rl/client_state.cpp"
     "${NEPALI_SRC}/client_rl/i18n.cpp"
     "${NEPALI_SRC}/client_rl/text_atlas.cpp"
