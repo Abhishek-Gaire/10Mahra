@@ -46,6 +46,9 @@ dependency and does not change.
   focus outline (#6). `theme.hpp` holds the #7 palettes (Emerald / Midnight /
   Crimson) applied to the shared `color::` values; Settings cycles them locally.
   `i18n.hpp/.cpp` holds the string table.
+- `sound.hpp/.cpp` — #8: four generated WAVs (`assets/sounds/`) loaded by
+  raylib `LoadSound`, played on card play / trick win / ten / round win and
+  scaled by the SFX volume. `tools/gen_sounds.py` regenerates them.
 - `text_atlas.hpp/.cpp` — #38: draws UI text from `assets/text_atlas.png`, a
   sheet shaped offline by Pillow/RAQM (HarfBuzz). `text_atlas_data.hpp` maps a
   string to its sprite rect; greedy longest-match handles dynamic phrases, with
@@ -78,5 +81,5 @@ Known follow-ups:
   arbitrary text entry; numbers and Latin names work today.
 - **#22 layout:** the 1280×720 virtual canvas is letterboxed to the window;
   safe areas and a landscape lock are deferred until the Android client (#30).
-- **#8/#30:** no audio yet (raylib `LoadSound`), and the Android/NDK build is a
-  separate milestone. Cards are shapes, so there are no assets to load.
+- **#30:** the Android/NDK build is a separate milestone. Cards are shapes and
+  sounds are four small generated WAVs, so there are no art assets to pack.

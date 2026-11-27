@@ -64,7 +64,8 @@ if(NEPALI_BUILD_RAYLIB)
         client_rl/i18n.cpp
         client_rl/text_atlas.cpp
         client_rl/ui.cpp
-        client_rl/card_view.cpp)
+        client_rl/card_view.cpp
+        client_rl/sound.cpp)
     target_include_directories(nepali_rl_client PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/client_rl)
     target_link_libraries(nepali_rl_client PRIVATE nepali_net nepali_core raylib)

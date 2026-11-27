@@ -85,8 +85,10 @@ be added later (#21). It draws cards procedurally — no image assets — and
 mirrors the HTML client's fan, rotated trick area, trump badge, scoreboard and
 modal scenes. Host events drive a small tween system (#18): deals, card plays
 and trick sweeps fly between poses with easing, all capped to the event's pacing
-window and scaled by the speed setting. The host remains authoritative: the
-client only applies the events it receives and sends commands back.
+window and scaled by the speed setting. Four generated WAVs (#8) give card
+plays, trick wins, captured tens and round wins distinct sounds, scaled by the
+SFX volume. The host remains authoritative: the client only applies the events
+it receives and sends commands back.
 
 Nepali text (#38) is drawn from a **pre-rendered atlas** baked offline by
 `tools/gen_text_atlas.py` (Pillow/RAQM shaping); the client draws textured quads
@@ -159,6 +161,8 @@ Split into three CMake targets (roadmap #27), with a one-way dependency:
 │   ├── theme.hpp                 palette + virtual resolution
 │   ├── text_atlas.hpp/.cpp       #38 shaped-text renderer (sprite atlas)
 │   ├── text_atlas_data.hpp       generated string→sprite table
+│   ├── sound.hpp/.cpp            #8 four-sound bank (generated WAVs)
+│   ├── assets/sounds/            four small WAVs played by raylib
 │   ├── names.txt                 name candidates baked into the atlas
 │   ├── assets/text_atlas.png     generated shaped glyph sheet
 │   └── main.cpp                  CLI (--local, --host, --port, --atlas, --verbose)
@@ -174,7 +178,7 @@ Split into three CMake targets (roadmap #27), with a one-way dependency:
 ├── third_party/                  nlohmann/json + doctest + raylib 6.2 (vendored)
 │   └── raylib/                   tag-6.2 sources, built only by -DNEPALI_BUILD_RAYLIB=ON
 ├── ui/game.html                  scenes, CSS, hand layout, game client
-├── tools/embed_html.py / gen_text_atlas.py   # build helper / #38 atlas generator
+├── tools/embed_html.py / gen_text_atlas.py / gen_sounds.py  # helpers / #38 + #8 generators
 └── scripts/ smoke_test.py, privacy_test.py   # integration / privacy checks
 ```
 

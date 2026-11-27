@@ -10,6 +10,7 @@
 #include "card_view.hpp"
 #include "i18n.hpp"
 #include "input.hpp"
+#include "sound.hpp"
 #include "text_atlas.hpp"
 #include "theme.hpp"
 
@@ -49,6 +50,8 @@ int App::run() {
         return 1;
     }
     SetTargetFPS(60);
+    if (!IsAudioDeviceReady()) InitAudioDevice();
+    if (IsAudioDeviceReady()) soundBank().load();
 
     font_ = GetFontDefault();
     if (!options_.fontPath.empty()) {
@@ -77,6 +80,8 @@ int App::run() {
     }
 
     link_->stop();
+    soundBank().unload();
+    if (IsAudioDeviceReady()) CloseAudioDevice();
     UnloadRenderTexture(target_);
     if (font_.texture.id != GetFontDefault().texture.id) UnloadFont(font_);
     CloseWindow();
@@ -159,6 +164,7 @@ void App::applyQueued(float dt) {
     // Capture the settled table *before* this event so tweens can interpolate
     // from the old card positions to the ones in the newly applied state.
     const std::vector<Pose> before = tablePoses(state_);
+    const auto tensBefore = state_.tens();
     state_.apply(ev);
 
     if (options_.verbose) std::fprintf(stderr, "EV %s\n", type.c_str());
@@ -171,6 +177,22 @@ void App::applyQueued(float dt) {
         showToast(state_.toast());
         lastServerToast_ = state_.toast();
     }
+    // #8: one distinct sound per moment, scaled by the host's SFX setting.
+    const float sfx = static_cast<float>(state_.settings().sfx);
+    if (type == "card_played") {
+        soundBank().play(SoundKind::CardPlay, sfx * 0.6f);
+    } else if (type == "trick_complete") {
+        const int winner = ev.value("winner", -1);
+        const bool ours = winner >= 0 && winner % 2 == state_.mySeat() % 2;
+        const auto tens = state_.tens();
+        const bool ten = tens[0] != tensBefore[0] || tens[1] != tensBefore[1];
+        if (ten) soundBank().play(SoundKind::TenCaptured, sfx * 0.85f);
+        else if (ours) soundBank().play(SoundKind::TrickWin, sfx * 0.7f);
+    } else if (type == "round_over" &&
+               ev.value("winnerTeam", -1) == state_.mySeat() % 2) {
+        soundBank().play(SoundKind::RoundWin, sfx);
+    }
+
     wait_ = delayFor(ev);
     // Each tween is capped to this event's pacing window (#18), so a burst of
     // host events never leaves cards hanging mid-flight at the next event.
