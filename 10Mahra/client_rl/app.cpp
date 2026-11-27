@@ -62,6 +62,7 @@ int App::run() {
                           options_.fontPath.c_str());
     }
     ui_ = std::make_unique<Ui>(font_);
+    applyTheme(themeIndex(state_.settings().theme.c_str()));
     if (!textAtlas().load())
         std::fprintf(stderr,
                      "text atlas not found — falling back to raylib's font "
@@ -161,6 +162,8 @@ void App::applyQueued(float dt) {
     state_.apply(ev);
 
     if (options_.verbose) std::fprintf(stderr, "EV %s\n", type.c_str());
+    if (type == "welcome" || type == "settings")
+        applyTheme(themeIndex(state_.settings().theme.c_str()));
     if (type == "welcome" || type == "deal_part") leaving_ = false;
     if (type == "transition")
         fadeTarget_ = (ev.value("phase", std::string()) == "out") ? 1.0f : 0.0f;
@@ -345,6 +348,16 @@ void App::drawSettings() {
     y += 44;
     if (ui_->checkBox({630, y + 4, 24, 24}, r.requireFaceCard, txt(state_, "requireFace")))
         send({{"type", "set_rules"}, {"rules", r.toJson()}});
+
+    // #7: presentation-only theme switch (no host event, no rules change).
+    y += 50;
+    ui_->label({630, y}, txt(state_, "theme"), 18, color::gold);
+    const int currentTheme = themeIndex(state_.settings().theme.c_str());
+    if (ui_->button({630, y + 28, 570, 38}, txt(state_, kPalettes[currentTheme].labelKey))) {
+        const int nextTheme = (currentTheme + 1) % themeCount();
+        state_.setTheme(kPalettes[nextTheme].key);
+        applyTheme(nextTheme);
+    }
 
     // Slider changes are sent on release of the pointer for debouncing.
     if (!ui_->pointer().down) {

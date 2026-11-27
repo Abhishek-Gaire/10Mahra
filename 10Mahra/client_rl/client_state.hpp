@@ -37,6 +37,7 @@ struct ClientSettings {
     double sfx = 1.0;
     std::string speed = "Normal";        // Slow | Normal | Fast
     std::string language = "English";    // English | Nepali
+    std::string theme = "Emerald";      // #7: client-local table/card palette
     std::array<std::string, 4> playerNames{{"You", "Hari", "Sita", "Ram"}};
     Rules rules;
 
@@ -70,6 +71,8 @@ public:
     // browser's `busy` flag so input is disabled until the table settles.
     void setUiBusy(bool busy) { uiBusy_ = busy; }
     bool uiBusy() const { return uiBusy_; }
+    // #7: presentation only — no host event is sent for a theme change.
+    void setTheme(const std::string& theme) { settings_.theme = theme; }
     void clearToast() { toast_.clear(); }
     void dismissModals() { roundOverVisible_ = false; matchOverVisible_ = false; }
 

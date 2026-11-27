@@ -59,6 +59,14 @@ TEST_CASE("client state: welcome carries seat, scene, settings and stats") {
                        {"settings", {{"speed", "Turbo"}, {"music", 12.0}}}}));
     CHECK(state.settings().speed == "Fast");
     CHECK(state.settings().music == 1.0);
+
+    // #7: theme is client-local presentation, but still validated on merge.
+    CHECK(state.settings().theme == "Emerald");
+    CHECK(state.apply({{"type", "settings"},
+                       {"settings", {{"theme", "Midnight"}}}}));
+    CHECK(state.settings().theme == "Midnight");
+    state.apply({{"type", "settings"}, {"settings", {{"theme", "Turbo"}}}});
+    CHECK(state.settings().theme == "Midnight");
 }
 
 TEST_CASE("client state: private events only apply to our seat") {

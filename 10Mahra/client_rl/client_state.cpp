@@ -95,6 +95,9 @@ void ClientSettings::merge(const nlohmann::json& j) {
     if (sp == "Slow" || sp == "Normal" || sp == "Fast") speed = sp;
     const std::string lang = str(j, "language");
     if (lang == "English" || lang == "Nepali") language = lang;
+    // Ignored by today's host, but accepted if a host starts shipping it.
+    const std::string th = str(j, "theme");
+    if (th == "Emerald" || th == "Midnight" || th == "Crimson") theme = th;
     if (const nlohmann::json* names = field(j, "playerNames")) {
         if (names->is_array()) {
             for (std::size_t i = 0; i < playerNames.size() && i < names->size(); ++i)

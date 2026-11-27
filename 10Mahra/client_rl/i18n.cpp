@@ -46,6 +46,8 @@ const Table kEnglish = {
     {"round", "Round"}, {"dealer", "Dealer"}, {"trump", "TRUMP"},
     {"online", "ONLINE"}, {"offline", "OFFLINE"},
     {"lastTrick", "LAST TRICK"},
+    {"theme", "TABLE THEME"}, {"themeEmerald", "Emerald"},
+    {"themeMidnight", "Midnight"}, {"themeCrimson", "Crimson"},
 };
 
 const Table kNepali = {
@@ -87,6 +89,8 @@ const Table kNepali = {
     {"round", "राउन्ड"}, {"dealer", "डिलर"}, {"trump", "ट्रम्प"},
     {"online", "अनलाइन"}, {"offline", "अफलाइन"},
     {"lastTrick", "अघिल्लो ट्रिक"},
+    {"theme", "टेबुल रङ"}, {"themeEmerald", "हरियो"},
+    {"themeMidnight", "निलो"}, {"themeCrimson", "रातो"},
 };
 
 const std::string kEmpty;

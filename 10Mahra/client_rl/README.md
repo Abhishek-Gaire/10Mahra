@@ -43,7 +43,9 @@ dependency and does not change.
   `input.hpp` is the single input seam (`PointerTracker` for mouse/touch press
   and drag, `ActionTracker` for arrows/WASD/D-pad/stick + Enter/A/Esc/B).
   `card_view` adds rotation-aware, padded card hit-testing (#21) and the card
-  focus outline (#6). `theme.hpp` holds the palette; `i18n.hpp/.cpp` strings.
+  focus outline (#6). `theme.hpp` holds the #7 palettes (Emerald / Midnight /
+  Crimson) applied to the shared `color::` values; Settings cycles them locally.
+  `i18n.hpp/.cpp` holds the string table.
 - `text_atlas.hpp/.cpp` — #38: draws UI text from `assets/text_atlas.png`, a
   sheet shaped offline by Pillow/RAQM (HarfBuzz). `text_atlas_data.hpp` maps a
   string to its sprite rect; greedy longest-match handles dynamic phrases, with
