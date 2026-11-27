@@ -705,6 +705,17 @@ Card GameSession::chooseAiCardFor(int seat, std::mt19937& rng) const {
         if (cardPlayable(seat, c)) legal.push_back(c);
     if (legal.empty()) return hand.front();   // defensive; a turn always has a card
 
+    // Universal lead rule (all three difficulties): a ten is never led while
+    // the AI holds any other card. Leading has no follow-suit constraint, so
+    // every held card is legal here. If the whole hand is tens — or the ten is
+    // the last card — a ten is unavoidable and remains in the pool.
+    if (trick_.empty() && legal.size() > 1) {
+        std::vector<Card> nonTen;
+        for (const auto& c : legal)
+            if (c.rank != Rank::Ten) nonTen.push_back(c);
+        if (!nonTen.empty()) legal.swap(nonTen);
+    }
+
     if (rules_.aiDifficulty == AiDifficulty::Easy) {
         std::uniform_int_distribution<std::size_t> pick(0, legal.size() - 1);
         return legal[pick(rng)];
@@ -716,6 +727,24 @@ Card GameSession::chooseAiCardFor(int seat, std::mt19937& rng) const {
         for (const auto& c : legal)
             if (c.suit != trump_) nonTrump.push_back(c);
         const auto& pool = nonTrump.empty() ? legal : nonTrump;
+
+        // If the lead pool holds A K Q J of one suit, randomise the lead among
+        // just those four: any of them wins the trick unless someone trumps,
+        // so always burning the Ace adds nothing. Easy is already random.
+        if (rules_.aiDifficulty != AiDifficulty::Easy) {
+            for (Suit s : {Suit::Spades, Suit::Hearts, Suit::Diamonds, Suit::Clubs}) {
+                std::vector<Card> quartet;
+                for (Rank r : {Rank::Ace, Rank::King, Rank::Queen, Rank::Jack}) {
+                    const Card wanted(s, r);
+                    if (std::find(pool.begin(), pool.end(), wanted) == pool.end()) break;
+                    quartet.push_back(wanted);
+                }
+                if (quartet.size() == 4) {
+                    std::uniform_int_distribution<std::size_t> pick(0, 3);
+                    return quartet[pick(rng)];
+                }
+            }
+        }
         return *std::max_element(pool.begin(), pool.end(), byStrength);
     }
 

@@ -3,9 +3,12 @@
 This document explains the upgraded **Hard** AI in `10Mahra/`. It is intended to be
 committed (unlike `IDEAS_ROADMAP.md`, which is gitignored).
 
-Hard is the only level changed. **Easy** (random legal card) and **Normal**
-(cheapest winner, else lowest dump) are unchanged. `Rules.aiDifficulty` is one
-global setting for every AI seat; there is no per-seat difficulty yet.
+Hard is the only level whose **trick-following** decisions #39 changed. **Easy**
+(random legal card) and **Normal** (cheapest winner, else lowest dump) keep their
+policies except for the two **lead** conventions in §4: the no-leading-tens rule
+(shared by all three levels) and the randomised A-K-Q-J lead (Normal/Hard only).
+`Rules.aiDifficulty` is one global setting for every AI seat; there is no
+per-seat difficulty yet.
 
 ## 1. Guiding principle
 
@@ -87,7 +90,22 @@ After building the legal cards and finding the current winning seat/score:
 
 ### Leading a trick
 
-Unchanged: prefer the highest non-trump card; lead trump only if nothing else.
+**Shared by Easy, Normal and Hard:** never lead a ten while holding another
+card. Leading has no follow-suit constraint, so every held card is legal; the
+ten is simply removed from the candidate pool. Two exceptions where a ten is
+unavoidable and is played: it is the **last card** in hand, or the **entire
+hand is tens**. A ten can still be played normally when *following* to a trick.
+
+**Normal and Hard only:** if the lead pool holds **A K Q J of one suit**, the
+lead is random among just those four instead of always the Ace — any of them
+wins the trick unless an opponent trumps, so always spending the Ace adds
+nothing. The quartet must be complete and in one suit; a partial set, a set
+split across suits, or a trump-suit quartet with other cards in hand falls back
+to the ordinary rule. Easy already chooses randomly over all legal cards and is
+untouched.
+
+Otherwise (Normal and Hard): prefer the highest non-trump card; lead trump only
+if nothing else.
 
 ### Partner is winning the trick
 
@@ -119,6 +137,10 @@ burning a trump on an ordinary trick is usually a loss.
 These were settled one question at a time before implementation:
 
 - Upgrade **Hard**; do not add a fourth difficulty (that would need UI work).
+- Make the no-leading-tens rule **universal** (Easy/Normal/Hard): giving away a
+  ten as a lead is never good, and it needs no memory or inference.
+- Randomise an A-K-Q-J lead for **Normal/Hard** only; Easy is already random.
+  Restrict it to a complete, single-suit quartet in the non-trump lead pool.
 - Implement all six behaviours: counting, void inference, ten memory,
   trump-cut, partner protection, partner signalling.
 - Public information only, plus the seat's own hand.
@@ -134,16 +156,23 @@ These were settled one question at a time before implementation:
 - `tests/test_ai_memory.cpp` — unit tests for shown cards, certain/soft voids,
   ten records, unseen counts and JSON round-trip. Seventh CTest suite
   (`ai_memory_tests`).
-- `tests/test_game_core.cpp` — snapshot round-trip now compares `aiMemory`.
+- `tests/test_game_core.cpp` — snapshot round-trip now compares `aiMemory`, and
+  covers the lead rules: no ten led while another card is held, the
+  last-card/all-tens exceptions, a ten still playable mid-trick, randomised
+  A-K-Q-J leads for Normal/Hard, the partial/split/trump fallbacks, and Easy
+  remaining random over all legal cards.
 - `sim/simulator.hpp` + `sim/sim_main.cpp` — `nepali_sim smart [games] [seed]`
   runs the **same seeded deals** under Hard and Normal and reports paired wins.
 - `nepali_sim 10000` still checks all invariants (52 cards conserved, legality,
   tens <= 4, no illegal moves).
 
-Measured result (10,000 games, seed 39): Hard does **not** win more than Normal.
-It produces about **1.8 percentage points more ties** and fewer sweeps, because
-it avoids overtaking and dumps safer cards. It is a more defensive policy, not
-a stronger winning policy in these symmetric AI-vs-AI runs.
+Measured result after the lead-rule changes (10,000 games, seed 39,
+`nepali_sim smart 10000 39`): Hard team0 wins **33.51%** vs Normal **36.02%**;
+team0 tens **19,218** vs **19,484**. Hard produces **3.96 percentage points more
+ties** (33.89% vs 29.93%) and fewer team0 sweeps (4,844 vs 5,422), because it
+avoids overtaking and dumps safer cards. It is a more defensive policy, not a
+stronger winning policy in these symmetric AI-vs-AI runs. (The earlier 1.8 pp
+figure predates the lead rules.)
 
 A true head-to-head (team 0 = Hard, team 1 = Normal) is not yet possible:
 `Rules.aiDifficulty` is global. That would be a useful follow-up.

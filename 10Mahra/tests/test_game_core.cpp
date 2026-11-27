@@ -356,6 +356,92 @@ TEST_CASE("#16 Easy plays a legal random card, reproducible from a seed") {
     CHECK(sawOtherThanNormalLead);                    // not just the top card
 }
 
+TEST_CASE("Every AI difficulty refuses to lead a ten while holding another card") {
+    for (AiDifficulty d : {AiDifficulty::Easy, AiDifficulty::Normal, AiDifficulty::Hard}) {
+        Rules r;
+        r.aiDifficulty = d;
+        // Empty trick => the AI is leading. It holds two tens plus other cards.
+        const auto snap = playSnapshot(r, 0, Suit::Clubs,
+                                       handOf({"S10", "H10", "D4", "C7"}), {});
+        for (unsigned seed = 1; seed <= 40; ++seed)   // Easy picks randomly
+            CHECK(firstAiPlay(snap, seed).rank != Rank::Ten);
+    }
+}
+
+TEST_CASE("An AI may lead its ten only when no other card can be led") {
+    for (AiDifficulty d : {AiDifficulty::Easy, AiDifficulty::Normal, AiDifficulty::Hard}) {
+        Rules r;
+        r.aiDifficulty = d;
+        CHECK(firstAiPlay(playSnapshot(r, 0, Suit::Clubs, handOf({"H10"}), {})) ==
+              Card(Suit::Hearts, Rank::Ten));          // last card
+        const auto allTens = playSnapshot(r, 0, Suit::Clubs,
+                                          handOf({"S10", "H10", "D10"}), {});
+        CHECK(firstAiPlay(allTens).rank == Rank::Ten); // unavoidable
+    }
+}
+
+TEST_CASE("The lead guard does not forbid a ten in a non-lead trick") {
+    Rules r;
+    r.aiDifficulty = AiDifficulty::Hard;
+    // Void in hearts, last to play, partner takes the trick with no opponent
+    // trump: Hard banks its spade ten even though it could not lead it.
+    const auto snap = playSnapshot(r, 0, Suit::Clubs, handOf({"S10", "D4"}),
+                                   {{2, Card(Suit::Hearts, Rank::Ace)},
+                                    {1, Card(Suit::Hearts, Rank::King)},
+                                    {3, Card(Suit::Diamonds, Rank::Two)}});
+    CHECK(firstAiPlay(snap) == Card(Suit::Spades, Rank::Ten));
+}
+
+TEST_CASE("Normal and Hard randomise a lead holding A K Q J of one suit") {
+    const auto held = handOf({"S14", "S13", "S12", "S11", "D2"});
+    for (AiDifficulty d : {AiDifficulty::Normal, AiDifficulty::Hard}) {
+        Rules r;
+        r.aiDifficulty = d;
+        const auto snap = playSnapshot(r, 0, Suit::Clubs, held, {});
+        bool sawAce = false, sawKing = false, sawQueen = false, sawJack = false;
+        for (unsigned seed = 1; seed <= 60; ++seed) {
+            const Card c = firstAiPlay(snap, seed);
+            CHECK(c.suit == Suit::Spades);
+            CHECK(c.rank >= Rank::Jack);
+            if (c.rank == Rank::Ace) sawAce = true;
+            if (c.rank == Rank::King) sawKing = true;
+            if (c.rank == Rank::Queen) sawQueen = true;
+            if (c.rank == Rank::Jack) sawJack = true;
+        }
+        CHECK(sawAce);
+        CHECK(sawKing);
+        CHECK(sawQueen);
+        CHECK(sawJack);
+    }
+}
+
+TEST_CASE("Lead randomisation needs all four ranks of one non-trump suit") {
+    for (AiDifficulty d : {AiDifficulty::Normal, AiDifficulty::Hard}) {
+        Rules r;
+        r.aiDifficulty = d;
+        const auto three = playSnapshot(r, 0, Suit::Clubs,
+                                        handOf({"S14", "S13", "S12", "D2"}), {});
+        CHECK(firstAiPlay(three) == Card(Suit::Spades, Rank::Ace));
+        const auto split = playSnapshot(r, 0, Suit::Clubs,
+                                        handOf({"S14", "S13", "S12", "H14", "D2"}), {});
+        CHECK(firstAiPlay(split) == Card(Suit::Spades, Rank::Ace));
+        const auto trumpQuartet = playSnapshot(r, 0, Suit::Spades,
+                                               handOf({"S14", "S13", "S12", "S11", "D2"}), {});
+        CHECK(firstAiPlay(trumpQuartet) == Card(Suit::Diamonds, Rank::Two));
+    }
+}
+
+TEST_CASE("Easy lead stays random over all legal cards despite a quartet") {
+    Rules r;
+    r.aiDifficulty = AiDifficulty::Easy;
+    const auto snap = playSnapshot(r, 0, Suit::Clubs,
+                                   handOf({"S14", "S13", "S12", "S11", "D2"}), {});
+    bool sawDeuce = false;
+    for (unsigned seed = 1; seed <= 60; ++seed)
+        if (firstAiPlay(snap, seed) == Card(Suit::Diamonds, Rank::Two)) sawDeuce = true;
+    CHECK(sawDeuce);
+}
+
 TEST_CASE("#16 Normal keeps the conservative cheapest-winner policy") {
     Rules r;
     r.aiDifficulty = AiDifficulty::Normal;
