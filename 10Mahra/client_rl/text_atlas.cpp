@@ -41,14 +41,22 @@ bool TextAtlas::load() {
             if (texture_.id != 0) return true;
         }
     }
+#ifdef PLATFORM_ANDROID
+    // Gradle packs client_rl/assets/ at the APK root, and access() cannot see
+    // APK files; LoadImage() uses raylib's wrapped fopen() to read them.
+    const char* candidates[] = {"text_atlas.png", "assets/text_atlas.png"};
+#else
     const char* candidates[] = {
         "client_rl/assets/text_atlas.png",
         "../client_rl/assets/text_atlas.png",
         "assets/text_atlas.png",
         "text_atlas.png",
     };
+#endif
     for (const char* path : candidates) {
+#ifndef PLATFORM_ANDROID
         if (!FileExists(path)) continue;
+#endif
         Image image = LoadImage(path);
         if (image.data == nullptr) continue;
         texture_ = LoadTextureFromImage(image);

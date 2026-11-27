@@ -5,11 +5,22 @@
 #include <cmath>
 #include <cstdio>
 
+#ifdef PLATFORM_ANDROID
+#include <android/log.h>
+#include <android_native_app_glue.h>
+#include <unistd.h>  // chdir()
+
+// Exported by raylib's Android platform (rcore_android.c).
+extern "C" struct android_app* GetAndroidApp(void);
+#endif
+
 #include <nlohmann/json.hpp>
+#include <rlgl.h>
 
 #include "card_view.hpp"
 #include "i18n.hpp"
 #include "input.hpp"
+#include "layout.hpp"
 #include "sound.hpp"
 #include "text_atlas.hpp"
 #include "theme.hpp"
@@ -49,6 +60,17 @@ int App::run() {
         std::fprintf(stderr, "raylib could not open a window\n");
         return 1;
     }
+#ifdef PLATFORM_ANDROID
+    // #30: net/ opens settings.json / snapshot.json / stats.json by relative
+    // path. fopen() is wrapped to internalDataPath by raylib, but std::rename()
+    // is not — so chdir there too. NOTE: GetApplicationDirectory() is not the
+    // answer on Android: it resolves /proc/self/exe (the APK's lib/ directory).
+    if (struct android_app* app = GetAndroidApp()) {
+        const char* dir = app->activity->internalDataPath;
+        __android_log_print(ANDROID_LOG_INFO, "10Mahra", "internal data dir: %s", dir);
+        if (dir) chdir(dir);
+    }
+#endif
     SetTargetFPS(60);
     if (!IsAudioDeviceReady()) InitAudioDevice();
     if (IsAudioDeviceReady()) soundBank().load();
@@ -70,7 +92,7 @@ int App::run() {
         std::fprintf(stderr,
                      "text atlas not found — falling back to raylib's font "
                      "(Nepali text will not be shaped)\n");
-    target_ = LoadRenderTexture(kVirtualWidth, kVirtualHeight);
+    target_ = LoadRenderTexture(canvasWidth(), kVirtualHeight);
     link_->start();
 
     while (!WindowShouldClose()) {
@@ -218,12 +240,19 @@ void App::update(float dt) {
 }
 
 void App::render() {
-    const float scale = std::min(static_cast<float>(GetScreenWidth()) / kVirtualWidth,
+    if (IsWindowResized()) {
+        UnloadRenderTexture(target_);
+        target_ = LoadRenderTexture(canvasWidth(), kVirtualHeight);
+    }
+    const float canvasW = static_cast<float>(canvasWidth());
+    const float scale = std::min(static_cast<float>(GetScreenWidth()) / canvasW,
                                  static_cast<float>(GetScreenHeight()) / kVirtualHeight);
-    const float w = kVirtualWidth * scale;
+    const float w = canvasW * scale;
     const float h = kVirtualHeight * scale;
     pointerScale_ = {1.0f / scale, 1.0f / scale};
-    pointerOffset_ = {-(GetScreenWidth() - w) / (2.0f * scale),
+    // The design space is drawn offset inside a wider canvas; compensate so
+    // pointer/touch coordinates still land on the same widgets (#22/#30).
+    pointerOffset_ = {-(GetScreenWidth() - w) / (2.0f * scale) - canvasOffsetX(),
                       -(GetScreenHeight() - h) / (2.0f * scale)};
     const Pointer p = pointerTracker_.sample(pointerScale_, pointerOffset_);
     const bool playingTurn = state_.scene() == Scene::Gameplay &&
@@ -235,6 +264,8 @@ void App::render() {
     ui_->begin(p, uiActions);
 
     BeginTextureMode(target_);
+    rlPushMatrix();
+    rlTranslatef(canvasOffsetX(), 0, 0);
     switch (state_.scene()) {
         case Scene::Home:     drawHome(); break;
         case Scene::Settings: drawSettings(); break;
@@ -243,13 +274,13 @@ void App::render() {
     }
     ui_->endFrame();
     drawFade();
+    rlPopMatrix();
     EndTextureMode();
 
     BeginDrawing();
     ClearBackground(BLACK);
     DrawTexturePro(target_.texture,
-                   {0, 0, static_cast<float>(kVirtualWidth),
-                    static_cast<float>(-kVirtualHeight)},
+                   {0, 0, canvasW, static_cast<float>(-kVirtualHeight)},
                    {(GetScreenWidth() - w) / 2.0f, (GetScreenHeight() - h) / 2.0f,
                     w, h}, {0, 0}, 0.0f, WHITE);
     EndDrawing();
@@ -257,7 +288,7 @@ void App::render() {
 
 void App::drawFade() {
     if (fade_ > 0.01f)
-        DrawRectangle(0, 0, kVirtualWidth, kVirtualHeight, Fade(color::fade, fade_));
+        DrawRectangleRec(canvasRect(), Fade(color::fade, fade_));
 }
 
 void App::drawHome() {
@@ -542,7 +573,7 @@ void App::drawGameplay() {
     // Trump picker (only the picker sees this).
     if (state_.phase() == Phase::Trump && state_.picker() == state_.mySeat() &&
         !leaving_) {
-        DrawRectangle(0, 0, kVirtualWidth, kVirtualHeight, Fade(BLACK, 0.68f));
+        DrawRectangleRec(canvasRect(), Fade(BLACK, 0.68f));
         ui_->panel(centered(620, 360, 180), color::panel);
         heading(font_, txt(state_, "pickTrump").c_str(), 200);
         ui_->label({640, 258}, txt(state_, "pickTrumpBody"), 18, color::muted, true);
@@ -562,7 +593,7 @@ void App::drawGameplay() {
     }
 
     if (state_.roundOverVisible() && !leaving_) {
-        DrawRectangle(0, 0, kVirtualWidth, kVirtualHeight, Fade(BLACK, 0.72f));
+        DrawRectangleRec(canvasRect(), Fade(BLACK, 0.72f));
         ui_->panel(centered(560, 300, 210), color::panel);
         std::string title = state_.tie() ? txt(state_, "tie")
                             : state_.winnerTeam() == 0 ? txt(state_, "yourTeamWins")
@@ -583,7 +614,7 @@ void App::drawGameplay() {
     }
 
     if (state_.matchOverVisible() && !leaving_) {
-        DrawRectangle(0, 0, kVirtualWidth, kVirtualHeight, Fade(BLACK, 0.75f));
+        DrawRectangleRec(canvasRect(), Fade(BLACK, 0.75f));
         ui_->panel(centered(620, 320, 200), color::panel);
         const std::string title = state_.matchWins()[0] >= state_.matchTarget()
                                   ? txt(state_, "youWonMatch")
@@ -602,7 +633,7 @@ void App::drawGameplay() {
     }
 
     if (confirmLeave_) {
-        DrawRectangle(0, 0, kVirtualWidth, kVirtualHeight, Fade(BLACK, 0.7f));
+        DrawRectangleRec(canvasRect(), Fade(BLACK, 0.7f));
         ui_->panel(centered(520, 240, 240), color::panel);
         heading(font_, txt(state_, "leaveTitle").c_str(), 262);
         ui_->label({640, 324}, txt(state_, "leaveBody"), 18, color::muted, true);

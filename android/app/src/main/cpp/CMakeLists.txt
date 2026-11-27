@@ -1,0 +1,59 @@
+# #30: native Android build of the exact desktop client sources.
+# Gradle supplies NEPALI_ROOT (the repository root) as a CMake argument.
+cmake_minimum_required(VERSION 3.22)
+project(nepali_mahra_android C CXX)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+if(NOT DEFINED NEPALI_ROOT OR NEPALI_ROOT STREQUAL "")
+    message(FATAL_ERROR "Pass -DNEPALI_ROOT=<repo root> (see android/app/build.gradle)")
+endif()
+
+set(NEPALI_SRC "${NEPALI_ROOT}/10Mahra")
+
+# Use the vendored raylib (no downloads) in its Android configuration.
+set(PLATFORM "Android" CACHE STRING "Raylib target platform" FORCE)
+set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(BUILD_GAMES OFF CACHE BOOL "" FORCE)
+# A static raylib archive linked into our shared library must be PIC.
+set(WITH_PIC ON CACHE BOOL "" FORCE)
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+add_subdirectory("${NEPALI_SRC}/third_party/raylib" "${CMAKE_BINARY_DIR}/raylib" EXCLUDE_FROM_ALL)
+
+add_library(nepali_game SHARED
+    "${NEPALI_SRC}/core/game_core.cpp"
+    "${NEPALI_SRC}/net/game_room.cpp"
+    "${NEPALI_SRC}/net/settings_store.cpp"
+    "${NEPALI_SRC}/net/tcp_transport.cpp"
+    "${NEPALI_SRC}/net/client_transport.cpp"
+    "${NEPALI_SRC}/client_rl/main.cpp"
+    "${NEPALI_SRC}/client_rl/app.cpp"
+    "${NEPALI_SRC}/client_rl/client_state.cpp"
+    "${NEPALI_SRC}/client_rl/i18n.cpp"
+    "${NEPALI_SRC}/client_rl/text_atlas.cpp"
+    "${NEPALI_SRC}/client_rl/ui.cpp"
+    "${NEPALI_SRC}/client_rl/card_view.cpp"
+    "${NEPALI_SRC}/client_rl/sound.cpp"
+)
+
+target_include_directories(nepali_game PRIVATE
+    "${NEPALI_SRC}/core"
+    "${NEPALI_SRC}/net"
+    "${NEPALI_SRC}/client_rl"
+    "${NEPALI_SRC}/third_party"
+    "${ANDROID_NDK}/sources/android/native_app_glue"
+)
+
+# Linking raylib propagates PLATFORM_ANDROID and -Wl,--wrap=fopen to this final
+# link step. The wrapper makes fopen() read APK assets and write to internal
+# storage; our std::fstream files additionally chdir there in App::run().
+target_link_libraries(nepali_game PRIVATE raylib)
+
+# raylib is a static archive, so its android_native_app_glue object is only
+# pulled in if we force the entry point undefined. NativeActivity dlopen()s
+# libnepali_game.so and looks up ANativeActivity_onCreate directly.
+target_link_options(nepali_game PRIVATE -u ANativeActivity_onCreate)
+
+find_library(android_log log)
+target_link_libraries(nepali_game PRIVATE ${android_log})
