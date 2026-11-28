@@ -1,14 +1,13 @@
 // client_rl/android_bluetooth.cpp — #35: JNI entry points called by BtHelper.
 // The Java side owns RFCOMM sockets; these callbacks feed the same
 // BluetoothRelayTransport (and therefore GameRoom) used by TCP and loopback.
-#include "android_jni.hpp"
-
 #include <jni.h>
 
 #include <cstddef>
 #include <string>
 
 #include "bluetooth_bridge.hpp"
+#include "transport.hpp"  // PeerId
 
 extern "C" {
 
