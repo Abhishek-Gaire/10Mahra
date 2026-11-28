@@ -54,6 +54,10 @@ Options:
 
 `curl http://localhost:8080/health` → `{"ok":true}`.
 
+The host prints one `share http://<LAN-IP>:<port>/` line per usable interface
+(#12); friends on the same Wi-Fi or hotspot can open that URL or scan the QR
+shown on the raylib client's Home screen (`--http-port` sets that URL's port).
+
 ### Native raylib client (#28)
 
 The native client is opt-in so the default build stays GL-free:
@@ -246,16 +250,18 @@ seat is the current picker/turn.
 
 ## Tests
 
-`./build.sh` produces six binaries: `nepali_card_game`, `nepali_sim`,
-`nepali_core_tests`, `nepali_net_tests`, `nepali_tcp_client` and
-`nepali_client_transport_tests`. CMake registers seven `ctest` suites; three
-are headless extras: `client_state_tests` (GL-free protocol port), `anim_tests`
-(#18 easing/tween maths) and `ai_memory_tests` (#39 inference/serialisation).
+`./build.sh` produces seven binaries: `nepali_card_game`, `nepali_sim`,
+`nepali_core_tests`, `nepali_net_tests`, `nepali_host_qr_tests`,
+`nepali_tcp_client` and `nepali_client_transport_tests`. CMake registers ten
+`ctest` suites; headless extras include `client_state_tests` (GL-free protocol
+port), `host_qr_tests` (#12 address discovery + QR), `anim_tests` (#18 easing)
+and `ai_memory_tests` (#39 inference).
 
 ```bash
 ./build.sh
 ./build/nepali_core_tests            # doctest: rules, snapshots, reconnect privacy
 ./build/nepali_net_tests             # doctest: framing, loopback, routing, save/resume
+./build/nepali_host_qr_tests         # doctest: LAN address discovery + QR encoder
 ./build/nepali_client_transport_tests # 4 cases: real TCP client<->server round-trip
 cmake -S . -B build-rl -DNEPALI_BUILD_RAYLIB=ON && ctest --test-dir build-rl
 ./build/nepali_sim 10000             # fuzz 10,000 rounds, print win rates

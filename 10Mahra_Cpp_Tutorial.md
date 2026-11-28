@@ -180,6 +180,7 @@ authoritatively. The browser never sees AI hands — only card counts.
 │   └── embedded_ui.h                  generated from ui/game.html by build.sh
 ├── client/                            executable: links net
 │   ├── main.cpp                       flags (--port, --tcp-port, --html, --simulate N)
+│   ├── host_address.hpp/.cpp          #12: LAN IPs to share (Wi-Fi/hotspot first)
 │   └── tcp_client_main.cpp            #29 tiny console native client
 ├── sim/                               header-only simulator + CLI (#40, links core)
 │   ├── simulator.hpp                  4-AI driver + invariant checks
@@ -719,6 +720,11 @@ python3 scripts/smoke_test.py 8080
 
 CMake is also supported (`cmake -S . -B build-cmake && cmake --build build-cmake`).
 `curl http://localhost:8080/health` → `{"ok":true}`.
+
+The server also prints `share http://<LAN-IP>:<port>/` lines (#12). The raylib
+client's Home card draws the same URL as a scannable QR — `net/qr_code.hpp` is a
+small header-only byte-mode encoder (ECC L, versions 1–4), and `--http-port`
+lets you match a non-default server port.
 
 The smoke test verifies: handshake + `Sec-WebSocket-Accept`, settings
 round-trip, invalid suit / illegal card / out-of-turn pick rejection, the

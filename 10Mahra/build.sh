@@ -16,7 +16,7 @@ CXXFLAGS="-std=c++17 -O2 -Wall -Wextra -pthread -Ithird_party -Icore -Inet -Icli
 # Game server / browser UI client (#36: GameServer is a Transport adapter).
 g++ $CXXFLAGS -o build/nepali_card_game \
     client/main.cpp core/game_core.cpp net/settings_store.cpp \
-    net/game_room.cpp net/tcp_transport.cpp net/game_server.cpp
+    net/game_room.cpp net/tcp_transport.cpp net/game_server.cpp net/host_address.cpp
 
 # Headless AI-vs-AI simulator: ./build/nepali_sim [games]
 g++ $CXXFLAGS -o build/nepali_sim \
@@ -29,7 +29,11 @@ g++ $CXXFLAGS -o build/nepali_core_tests \
 # #36: transport/host tests (loopback, room privacy, framing, Bluetooth relay).
 g++ $CXXFLAGS -o build/nepali_net_tests \
     tests/test_transport.cpp core/game_core.cpp net/settings_store.cpp \
-    net/game_room.cpp net/tcp_transport.cpp
+    net/game_room.cpp net/tcp_transport.cpp net/host_address.cpp
+
+# #12: host address discovery + QR encoder (no raylib / sockets in the QR part).
+g++ $CXXFLAGS -o build/nepali_host_qr_tests \
+    tests/test_host_qr.cpp net/host_address.cpp
 
 # #29: tiny console native client (length-prefixed JSON over TCP).
 g++ $CXXFLAGS -o build/nepali_tcp_client \
@@ -39,4 +43,4 @@ g++ $CXXFLAGS -o build/nepali_tcp_client \
 g++ $CXXFLAGS -o build/nepali_client_transport_tests \
     tests/test_client_transport.cpp net/client_transport.cpp net/tcp_transport.cpp
 
-echo "Built build/nepali_card_game, build/nepali_sim, build/nepali_core_tests, build/nepali_net_tests, build/nepali_tcp_client, build/nepali_client_transport_tests"
+echo "Built build/nepali_card_game, build/nepali_sim, build/nepali_core_tests, build/nepali_net_tests, build/nepali_host_qr_tests, build/nepali_tcp_client, build/nepali_client_transport_tests"

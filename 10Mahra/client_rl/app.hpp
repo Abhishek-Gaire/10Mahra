@@ -26,6 +26,7 @@ public:
     struct Options {
         std::string host = "127.0.0.1";
         int port = 8081;
+        int httpPort = 8080;         // #12: browser join URL printed on Home
         bool local = false;
         bool verbose = false;
         int windowWidth = 1280;
@@ -77,6 +78,10 @@ private:
     bool logOpen_ = false;       // #19: local game-log overlay
     float logScroll_ = 0.0f;
     float logDragY_ = 0.0f;
+    // #12: address + QR shown on Home for friends on the same Wi-Fi/hotspot.
+    bool hasHost_ = false;
+    std::string hostIp_, hostUrl_;
+    int hostTcpPort_ = 8081;
 
 #ifdef PLATFORM_ANDROID
     bool wasFocused_ = true;  // #26: pause/resume transition tracking

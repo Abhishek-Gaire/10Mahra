@@ -38,6 +38,7 @@ add_library(nepali_net STATIC
     net/game_room.cpp
     net/tcp_transport.cpp
     net/client_transport.cpp
+    net/host_address.cpp
     net/settings_store.cpp)
 target_include_directories(nepali_net PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/net)
 target_link_libraries(nepali_net PUBLIC nepali_core nlohmann_json Threads::Threads)
@@ -88,6 +89,7 @@ if(NEPALI_BUILD_RAYLIB)
         client_rl/px/px_ui.cpp)
     target_include_directories(nepali_px PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}/client_rl/px
+        ${CMAKE_CURRENT_SOURCE_DIR}/net
         ${CMAKE_CURRENT_SOURCE_DIR}/third_party/raylib/src/external)
     target_link_libraries(nepali_px PUBLIC raylib)
 
@@ -105,6 +107,18 @@ if(NEPALI_BUILD_RAYLIB)
         ${CMAKE_CURRENT_SOURCE_DIR}/client_rl/px
         ${CMAKE_CURRENT_SOURCE_DIR}/third_party/raylib/src)
     target_link_libraries(nepali_px_lobby_demo PRIVATE nepali_px)
+
+    # #12: headless render of Home with the host QR card.
+    add_executable(nepali_px_home_demo
+        client_rl/px/home_demo.cpp
+        client_rl/i18n.cpp
+        client_rl/text_atlas.cpp
+        client_rl/px_text_bridge.cpp)
+    target_include_directories(nepali_px_home_demo PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/client_rl
+        ${CMAKE_CURRENT_SOURCE_DIR}/client_rl/px
+        ${CMAKE_CURRENT_SOURCE_DIR}/third_party/raylib/src)
+    target_link_libraries(nepali_px_home_demo PRIVATE nepali_px)
 
     # #19: headless render of the bilingual game-log overlay.
     add_executable(nepali_px_log_demo
@@ -199,6 +213,14 @@ add_executable(nepali_net_tests
     tests/test_transport.cpp)
 target_link_libraries(nepali_net_tests PRIVATE nepali_net)
 add_test(NAME transport_tests COMMAND nepali_net_tests)
+
+# #12: host address discovery and QR encoding are GL-free and testable alone.
+add_executable(nepali_host_qr_tests
+    tests/test_host_qr.cpp
+    net/host_address.cpp)
+target_include_directories(nepali_host_qr_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/net)
+target_link_libraries(nepali_host_qr_tests PRIVATE nepali_core)
+add_test(NAME host_qr_tests COMMAND nepali_host_qr_tests)
 
 # #29: native TCP client end-to-end tests (real client thread + server codec).
 add_executable(nepali_client_transport_tests

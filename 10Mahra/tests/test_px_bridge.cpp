@@ -86,6 +86,20 @@ TEST_CASE("px bridge: the #19 game log reaches the overlay in event order") {
     CHECK(u.log[1].trick == 4);
 }
 
+TEST_CASE("px bridge: host address and QR URL are app-local, not host events") {
+    ClientState state;
+    PxUiOverrides o;
+    o.hasHost = true;
+    o.hostIp = "192.168.43.1";
+    o.hostUrl = "http://192.168.43.1:8080/";
+    o.hostTcpPort = 8081;
+    const px::UiState u = toPxState(state, o);
+    CHECK(u.hasHost);
+    CHECK(u.hostIp == "192.168.43.1");
+    CHECK(u.hostUrl == "http://192.168.43.1:8080/");
+    CHECK(u.hostTcpPort == 8081);
+}
+
 TEST_CASE("px bridge: settings and stats carry over exactly") {
     ClientState state;
     REQUIRE(state.apply({{"type", "welcome"}, {"scene", "settings"}, {"seat", 2},

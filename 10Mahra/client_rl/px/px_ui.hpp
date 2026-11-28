@@ -67,6 +67,10 @@ struct UiState {
     // #19: game log (opened locally, never sent to the host)
     bool logOpen = false; float logScroll = 0;
     std::vector<LogRow> log;
+    // #12: host IP + join QR (app-local, drawn only on Home).
+    bool hasHost = false;
+    std::string hostIp, hostUrl;
+    int hostTcpPort = 8081;
     std::vector<CardPose> poses;                                 // #18 animation seam
 };
 
@@ -102,7 +106,7 @@ public:
 private:
     int W, H;
     const UiState* S = nullptr; Vector2 M{}; bool Down = false;
-    void home(); void lobby(); void settings(); void stats(); void howTo(); void gameplay();
+    void home(); void hostPanel(); void lobby(); void settings(); void stats(); void howTo(); void gameplay();
     void modalTrump(); void modalConfirm(); void modalRound(); void modalMatch(); void modalLog();
     void statusDot(); void toastLayer();
     void scene(); void overlays();

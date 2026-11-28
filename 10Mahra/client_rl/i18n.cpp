@@ -78,6 +78,9 @@ const Table kEnglish = {
     {"log", "LOG"}, {"gameLog", "GAME LOG"}, {"logEmpty", "No plays yet"},
     {"close", "CLOSE"}, {"played", "played"}, {"wonWith", "won with"},
     {"namedTrump", "named trump"}, {"won", "won"}, {"trick", "Trick"},
+    // #12: host address + join QR on Home.
+    {"host", "HOST"}, {"scanToJoin", "Scan to join (browser)"},
+    {"noLan", "No LAN address"}, {"nativeTcp", "Native TCP"},
 };
 
 const Table kNepali = {
@@ -150,6 +153,9 @@ const Table kNepali = {
     {"logEmpty", "अहिलेसम्म केही खेलिएको छैन"}, {"close", "बन्द"},
     {"played", "खेले"}, {"wonWith", "सँग जित्यो"}, {"namedTrump", "ट्रम्प छाने"},
     {"won", "जित्यो"}, {"trick", "ट्रिक"},
+    // #12: host address + join QR on Home.
+    {"host", "होस्ट"}, {"scanToJoin", "जोड्न स्क्यान गर्नुहोस् (ब्राउजर)"},
+    {"noLan", "LAN ठेगाना छैन"}, {"nativeTcp", "नेटिभ TCP"},
 };
 
 const std::string kEmpty;

@@ -31,6 +31,10 @@ struct PxUiOverrides {
     bool local = false;          // #23: in-process host; lobby seats stay AI
     bool logOpen = false;        // #19: local game-log overlay
     float logScroll = 0.0f;
+    // #12: local host info; never comes from the server.
+    bool hasHost = false;
+    std::string hostIp, hostUrl;
+    int hostTcpPort = 8081;
 };
 
 px::UiState toPxState(const ClientState& state, const PxUiOverrides& o = {});

@@ -19,6 +19,7 @@
 #include <rlgl.h>
 
 #include "card_view.hpp"
+#include "host_address.hpp"
 #include "i18n.hpp"
 #include "input.hpp"
 #include "layout.hpp"
@@ -149,6 +150,15 @@ int App::run() {
     installPxTextAtlas();  // #38: shaped Devanagari inside px::Ui
     target_ = LoadRenderTexture(canvasWidth(), kVirtualHeight);
     link_->start();
+
+    // #12: the LAN address is local information; the browser URL points at the
+    // host binary (or, once #31 lands, the in-app Android host).
+    hostIp_ = nepali::preferredHostAddress();
+    hasHost_ = !hostIp_.empty();
+    hostUrl_ = hasHost_ ? "http://" + hostIp_ + ":" +
+                           std::to_string(options_.httpPort) + "/"
+                        : std::string();
+    hostTcpPort_ = options_.port;
 
     while (!WindowShouldClose()) {
         const float dt = std::min(GetFrameTime(), 0.1f);
@@ -365,6 +375,10 @@ void App::drawPxScene(const Pointer& p) {
     pxOverrides_.local = options_.local;
     pxOverrides_.logOpen = logOpen_;
     pxOverrides_.logScroll = logScroll_;
+    pxOverrides_.hasHost = hasHost_;
+    pxOverrides_.hostIp = hostIp_;
+    pxOverrides_.hostUrl = hostUrl_;
+    pxOverrides_.hostTcpPort = hostTcpPort_;
     pxOverrides_.settingsScroll = pxScroll_;
     pxOverrides_.focusName = pxFocusName_;
     pxOverrides_.music = pxMusic_;

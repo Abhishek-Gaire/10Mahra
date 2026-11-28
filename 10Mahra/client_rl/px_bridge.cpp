@@ -149,6 +149,10 @@ px::UiState toPxState(const ClientState& state, const PxUiOverrides& o) {
     u.fade = o.fade;
     u.logOpen = o.logOpen;
     u.logScroll = o.logScroll;
+    u.hasHost = o.hasHost;
+    u.hostIp = o.hostIp;
+    u.hostUrl = o.hostUrl;
+    u.hostTcpPort = o.hostTcpPort;
     u.poses = o.poses;
     return u;
 }

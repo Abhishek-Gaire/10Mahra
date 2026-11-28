@@ -27,6 +27,7 @@ void usage() {
         "10 Mahra raylib client (#28)\n"
         "  --host HOST     host address (default 127.0.0.1)\n"
         "  --port N        native TCP port (default 8081)\n"
+        "  --http-port N   browser join port shown in the Home QR (default 8080)\n"
         "  --local         run an in-process host (single player)\n"
         "  --verbose       trace sent commands and applied events on stderr\n"
         "  --atlas PATH    pre-rendered Devanagari text atlas PNG (#38)\n"
@@ -60,6 +61,7 @@ int main(int argc, char** argv) {
         };
         if (arg == "--host") options.host = next();
         else if (arg == "--port") options.port = std::atoi(next().c_str());
+        else if (arg == "--http-port") options.httpPort = std::atoi(next().c_str());
         else if (arg == "--local") options.local = true;
         else if (arg == "--verbose") options.verbose = true;
         else if (arg == "--atlas") textAtlas().setPath(next());
@@ -72,7 +74,8 @@ int main(int argc, char** argv) {
             return 2;
         }
     }
-    if (options.port < 1 || options.port > 65535) {
+    if (options.port < 1 || options.port > 65535 ||
+        options.httpPort < 1 || options.httpPort > 65535) {
         std::fprintf(stderr, "invalid port\n");
         return 2;
     }

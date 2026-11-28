@@ -1,4 +1,7 @@
 #include "px_ui.hpp"
+
+#include "qr_code.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -53,7 +56,9 @@ const Dict EN = {
     {"players","PLAYERS"},
     {"log","LOG"},{"gameLog","GAME LOG"},{"logEmpty","No plays yet"},{"close","CLOSE"},
     {"played","played"},{"wonWith","won with"},{"namedTrump","named trump"},
-    {"won","won"},{"trick","Trick"}};
+    {"won","won"},{"trick","Trick"},
+    {"host","HOST"},{"scanToJoin","Scan to join (browser)"},{"noLan","No LAN address"},
+    {"nativeTcp","Native TCP"}};
 const Dict NE = {
     {"play","खेल सुरु"},{"settings","सेटिङ"},{"stats","तथ्याङ्क"},{"back","← फर्कनुहोस्"},{"leave","खेल छोड्नुहोस्"},{"leaveTitle","खेल छोड्नुहोस्?"},
     {"leaveBody","के तपाईं मुख्य मेनुमा फर्कन चाहनुहुन्छ?"},{"yes","हो"},{"no","होइन"},{"reset","पूर्वनिर्धारितमा फर्काउनुहोस्"},
@@ -77,7 +82,9 @@ const Dict NE = {
     {"players","खेलाडी"},
     {"log","विवरण"},{"gameLog","खेल विवरण"},{"logEmpty","अहिलेसम्म केही खेलिएको छैन"},{"close","बन्द"},
     {"played","खेले"},{"wonWith","सँग जित्यो"},{"namedTrump","ट्रम्प छाने"},
-    {"won","जित्यो"},{"trick","ट्रिक"}};
+    {"won","जित्यो"},{"trick","ट्रिक"},
+    {"host","होस्ट"},{"scanToJoin","जोड्न स्क्यान गर्नुहोस् (ब्राउजर)"},
+    {"noLan","LAN ठेगाना छैन"},{"nativeTcp","नेटिभ TCP"}};
 bool g_ne = false;
 static Palette g_pal;
 static std::function<std::string(const std::string&)> g_translator;
@@ -251,6 +258,7 @@ void Ui::home() {
         DrawTexture(tx, (int)r.x, (int)r.y, WHITE);
         textTop(s, b, ox + 15, oTop + 7, act ? C(0x1A0A00) : C(g_pal.cream));
         hits.push_back({ "match-" + std::to_string(tv[i]), r, tv[i], true }); ox += widths[i] + 8; }
+    hostPanel();  // #12: LAN address + join QR, drawn on the right of Home
     // version
     TextStyle vs = TS(12.8f, false, 12.8f * .08f); std::string ver = "v1.0.0 \u00a0|\u00a0 © 2026 \u00a0|\u00a0 नेपाली तास";
     float vtop = H - 14 - 12.8f - lh(ver, vs); textCenter(ver, vs, W / 2.f, vtop, C(0xC4A882));
@@ -509,6 +517,54 @@ void Ui::howTo() {
         drawDashRow(x0, y + 4, inner, rgb(g_pal.border, .35f)); y += 10;
     }
     textCenter(t("howToTip"), ps, W / 2.f, y, C(0xC4A882));
+}
+
+// ───────────────────────── HOST CARD (#12) ────────────────────────────
+void Ui::hostPanel() {
+    if (W < 980 || H < 560) return;  // keep narrow layouts uncluttered
+    const float pw = clampf(W * .22f, 220, 300);
+    TextStyle hs = TS(15, true, 1.5f), ips = TS(clampf(W * .012f, 10.5f, 13.f)),
+              small = TS(clampf(W * .0105f, 9.f, 11.f));
+    nepali::QrCode qr;
+    const bool ok = S->hasHost && nepali::encodeQr(S->hostUrl, qr);
+    const int quiet = 3;
+    int scale = 2, texSize = 0;
+    if (ok) {
+        scale = std::max(2, static_cast<int>((pw - 36) / (qr.size + 2 * quiet)));
+        texSize = (qr.size + 2 * quiet) * scale;
+    }
+    const float ph = 44 + (ok ? static_cast<float>(texSize) : 30.f) + 92.f;
+    const float x = W - pw - 26, y = H * .26f;
+    Rectangle pr{ (float)snap(x), (float)snap(y), (float)snap(pw), (float)snap(ph) };
+    Texture2D& panel = cached("hostpanel" + std::to_string((int)pr.width) + "x" + std::to_string((int)pr.height), [&] {
+        Canvas c((int)pr.width + 40, (int)pr.height + 40); float ox = 20, oy = 20;
+        shadowRR(c, ox, oy, pr.width, pr.height, 12, 0, 16, 44, 0, rgb(0, .55f), false, ox, oy, pr.width, pr.height, 12);
+        fillRR(c, ox, oy, pr.width, pr.height, 12, solid(rgb(g_pal.panel, .96f)));
+        ringRR(c, ox, oy, pr.width, pr.height, 12, 2, rgb(g_pal.border)); return c; });
+    DrawTexture(panel, snap(x) - 20, snap(y) - 20, WHITE);
+    float cx = x + pw / 2.f, yy = y + 12;
+    textCenter(t("host"), hs, cx, yy, C(g_pal.gold)); yy += lh(t("host"), hs) + 8;
+    if (!ok) { textCenter(t("noLan"), ips, cx, yy, C(g_pal.cream, .7f)); return; }
+    textCenter(S->hostIp, ips, cx, yy, C(g_pal.cyan)); yy += lh(S->hostIp, ips) + 2;
+    for (const std::string& line : wrapLines(S->hostUrl, small, pw - 24)) {
+        textCenter(line, small, cx, yy, C(g_pal.cream, .8f)); yy += lh(line, small);
+    }
+    yy += 8;
+    Texture2D& qrt = cached("qr" + S->hostUrl + "_" + std::to_string(scale), [&] {
+        Canvas c(texSize, texSize);
+        fillRR(c, 0, 0, (float)texSize, (float)texSize, 0, solid(rgb(0xFFFFFF)));
+        for (int my = 0; my < qr.size; ++my)
+            for (int mx = 0; mx < qr.size; ++mx)
+                if (qr.dark(mx, my))
+                    fillRR(c, (float)((mx + quiet) * scale), (float)((my + quiet) * scale),
+                           (float)scale, (float)scale, 0, solid(rgb(0x000000)));
+        return c; });
+    DrawTexture(qrt, snap(cx - texSize / 2.f), snap(yy), WHITE);
+    yy += texSize + 8;
+    textCenter(t("scanToJoin"), small, cx, yy, C(g_pal.cream, .7f));
+    yy += lh(t("scanToJoin"), small) + 4;
+    const std::string tcp = upper(t("nativeTcp")) + " " + S->hostIp + ":" + std::to_string(S->hostTcpPort);
+    textCenter(tcp, small, cx, yy, C(g_pal.cream, .55f));
 }
 
 // ───────────────────────────── LOBBY (#23) ─────────────────────────────

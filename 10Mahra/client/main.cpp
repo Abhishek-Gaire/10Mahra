@@ -7,6 +7,7 @@
 #include <string>
 
 #include "game_server.hpp"
+#include "host_address.hpp"
 #include "simulator.hpp"
 
 volatile sig_atomic_t g_running = 1;
@@ -68,6 +69,9 @@ int main(int argc, char** argv) {
 
     std::printf("10 Mahra (दस) C++ server — open http://localhost:%d\n", port);
     if (tcpPort > 0) std::printf("native TCP listening on port %d\n", tcpPort);
+    // #12: print the addresses friends can actually reach over Wi-Fi/hotspot.
+    for (const auto& a : nepali::hostAddresses())
+        std::printf("share http://%s:%d/  [%s]\n", a.address.c_str(), port, a.iface.c_str());
     std::fflush(stdout);
     int rc = server.run();
     std::printf("server stopped\n");
