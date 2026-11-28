@@ -45,6 +45,24 @@ TEST_CASE("px bridge: the #9 how-to scene reaches the px renderer") {
     CHECK(toPxState(state).scene == "howto");
 }
 
+TEST_CASE("px bridge: the #23 lobby sees real seat occupancy, not invented seats") {
+    ClientState state;
+    state.setMySeat(2);
+    REQUIRE(state.apply({{"type", "scene"}, {"name", "lobby"}}));
+    REQUIRE(state.apply({{"type", "seats"}, {"seats", {true, false, true, false}}}));
+
+    PxUiOverrides o;
+    o.local = true;  // in-process host: empty seats stay AI
+    const px::UiState u = toPxState(state, o);
+    CHECK(u.scene == "lobby");
+    CHECK(u.seats[0]);
+    CHECK_FALSE(u.seats[1]);
+    CHECK(u.seats[2]);
+    CHECK_FALSE(u.seats[3]);
+    CHECK(u.mySeat == 2);
+    CHECK(u.local);
+}
+
 TEST_CASE("px bridge: settings and stats carry over exactly") {
     ClientState state;
     REQUIRE(state.apply({{"type", "welcome"}, {"scene", "settings"}, {"seat", 2},

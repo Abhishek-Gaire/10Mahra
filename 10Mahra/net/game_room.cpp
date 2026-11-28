@@ -147,6 +147,9 @@ void GameRoom::processConnected(PeerId peer) {
             auto hs = session_.humanSeats();
             hs[seat] = true;
             session_.setHumanSeats(hs);
+            // #23: publish the new occupancy so every client's lobby (and the
+            // newcomer's own seat card) shows who is actually at the table.
+            seatsDirty_ = true;
             snapshotDirty_ = true;
             break;
         }
@@ -327,7 +330,7 @@ void GameRoom::processMessage(PeerId peer, const nlohmann::json& msg) {
         sendToPeer(peer, {{"type", "hint"}, {"seat", seat}, {"card", card.id()}});
     } else if (type == "goto_scene") {
         const std::string scene = msg.value("scene", std::string("home"));
-        if (scene != "home" && scene != "settings" &&
+        if (scene != "home" && scene != "lobby" && scene != "settings" &&
             scene != "gameplay" && scene != "stats" && scene != "howto") return;
         if (scene != "gameplay") session_.reset();
         scenes_.loadScene(scene);

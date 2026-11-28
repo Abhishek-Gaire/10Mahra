@@ -28,6 +28,7 @@ struct PxUiOverrides {
     std::vector<px::CardPose> poses;  // #18: tween poses (empty = px layout)
     bool leaving = false;        // suppress modals while transitioning out
     bool confirmLeave = false;   // the leave-confirmation modal
+    bool local = false;          // #23: in-process host; lobby seats stay AI
 };
 
 px::UiState toPxState(const ClientState& state, const PxUiOverrides& o = {});

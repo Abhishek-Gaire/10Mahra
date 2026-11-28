@@ -26,8 +26,13 @@ struct CardPose {
 };
 
 struct UiState {
-    std::string scene = "home";                                  // home | settings | stats | gameplay
+    std::string scene = "home";                                  // home | lobby | settings | stats | howto | gameplay
     bool nepali = false, connected = true;
+    // lobby (#23): occupancy from GameRoom's `seats` event; `local` means the
+    // in-process host, where the other seats stay AI and cannot be joined.
+    bool seats[4] = {false, false, false, false};
+    int mySeat = 0;
+    bool local = false;
     // gameplay
     std::string phase = "idle";                                  // idle | trump | playing | roundover
     int turn = -1; bool busy = false;
@@ -83,7 +88,7 @@ public:
 private:
     int W, H;
     const UiState* S = nullptr; Vector2 M{}; bool Down = false;
-    void home(); void settings(); void stats(); void howTo(); void gameplay();
+    void home(); void lobby(); void settings(); void stats(); void howTo(); void gameplay();
     void modalTrump(); void modalConfirm(); void modalRound(); void modalMatch();
     void statusDot(); void toastLayer();
     void scene(); void overlays();

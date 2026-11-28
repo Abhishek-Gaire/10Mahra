@@ -232,7 +232,8 @@ Key design ideas:
 | `pick_trump` | `suit`: `"S"`/`"H"`/`"D"`/`"C"` | Picker (South) chooses trump; only valid in the trump pause |
 | `next_round` | — | Only valid after `round_over`; rotates/keeps the dealer |
 | `play_card` | `card`: `"S10"` | Play a card when it is your turn |
-| `goto_scene` (`home`/`settings`/`gameplay`/`stats`), `confirm_leave`, `set_setting`, `reset_settings`, `set_rules`, `reset_stats` | — | Scene plumbing, settings, #14 rules, #20 stats reset |
+| `goto_scene` (`home`/`lobby`/`settings`/`gameplay`/`stats`/`howto`), `confirm_leave`, `set_setting`, `reset_settings`, `set_rules`, `reset_stats` | — | Scene plumbing, settings, #14 rules, #20 stats reset |
+| `join` | `seat` (0–3) | #23: take a free seat in the lobby; a taken seat is rejected |
 | `set_player_name` | `seat` (0–3), `name` (string) | #4: rename a seat; blank/trimmed-to-empty restores that seat's default |
 
 ### Server → client
@@ -241,6 +242,7 @@ Key design ideas:
 |---|---|---|
 | `welcome` | `scene`, `settings`, `stats` | First event on connect; includes lifetime stats (#20) |
 | `transition`, `scene` | `phase`/`duration`, `name` | Fade-through-black scene changes |
+| `seats` | `seats` (4 booleans) | #23: lobby occupancy, broadcast whenever a seat is taken or freed |
 | `deal_part` | `you`, `counts`, `phase`, `picker`, `dealer`, `round`, `tens`, `matchWins`, `matchTarget` | 5 cards with `phase:"trump_pick"`, or 13 cards with `phase:"playing"` |
 | `trump_picked` | `picker`, `suit`, `symbol` | Trump announced; full deal follows in the same batch |
 | `play_start` | `turn`, `trump`, `leader` | Play begins; picker leads |

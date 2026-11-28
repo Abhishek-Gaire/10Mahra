@@ -21,7 +21,7 @@ namespace nepali {
 namespace rl {
 
 enum class Phase { Idle, Trump, Playing, RoundOver };
-enum class Scene { Home, Settings, Stats, HowTo, Gameplay };
+enum class Scene { Home, Lobby, Settings, Stats, HowTo, Gameplay };
 
 struct RoundRow {
     int round = 0;

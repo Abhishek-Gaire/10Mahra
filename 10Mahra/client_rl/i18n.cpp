@@ -68,6 +68,12 @@ const Table kEnglish = {
     {"howToMatch", "Matches (optional)"},
     {"howToMatchBody", "First to N rounds: every win counts as one, even a sweep."},
     {"howToTip", "No bidding, no points — just tricks and tens."},
+    // #23: lobby (seat occupancy comes from GameRoom, not from these strings).
+    {"lobby", "LOBBY"},
+    {"lobbyBody", "Empty seats are played by AI. Friends can join from another device."},
+    {"startGame", "START GAME"}, {"open", "OPEN · TAP TO JOIN"}, {"joined", "JOINED"},
+    {"ai", "AI"}, {"waiting", "Waiting for players…"},
+    {"hostLocal", "HOSTING ON THIS DEVICE"}, {"players", "PLAYERS"},
 };
 
 const Table kNepali = {
@@ -128,6 +134,13 @@ const Table kNepali = {
     {"howToMatch", "म्याच (वैकल्पिक)"},
     {"howToMatchBody", "पहिले N राउन्ड जित्ने म्याच: हरेक जित एक गणना, स्वीप पनि एक।"},
     {"howToTip", "बोली र अंक छैन — केवल ट्रिक र दस।"},
+    // #23: lobby.
+    {"lobby", "लबी"},
+    {"lobbyBody", "खाली सिट कम्प्युटरले खेल्छ। साथीहरू अर्को यन्त्रबाट जोडिन सक्छन्।"},
+    {"startGame", "खेल सुरु गर्नुहोस्"}, {"open", "खाली — जोड्न ट्याप गर्नुहोस्"},
+    {"joined", "जोडियो"}, {"ai", "कम्प्युटर"},
+    {"waiting", "खेलाडीहरूको प्रतीक्षामा…"}, {"hostLocal", "यस यन्त्रमा होस्ट गर्दै"},
+    {"players", "खेलाडी"},
 };
 
 const std::string kEmpty;

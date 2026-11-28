@@ -47,7 +47,17 @@ bool dispatchPxHit(const px::HitRect& hit, PxHitContext& ctx, const PxSend& send
     const std::string& id = hit.id;
 
     if (id == "btn-play") {
+        // #23: the lobby is the host/join entry point; `start_game` is sent by
+        // the lobby's Start button once the seats are set.
+        send({{"type", "goto_scene"}, {"scene", "lobby"}});
+    } else if (id == "btn-lobby-back") {
+        send({{"type", "goto_scene"}, {"scene", "home"}});
+    } else if (id == "btn-start") {
         send({{"type", "start_game"}});
+    } else if (id.rfind("seat-", 0) == 0) {
+        // #23: taking an empty seat is a host command; it never picks cards.
+        if (hit.index >= 0 && hit.index < 4)
+            send({{"type", "join"}, {"seat", hit.index}});
     } else if (id == "btn-settings" || id == "btn-stats" || id == "btn-howto") {
         const char* scene = id == "btn-settings" ? "settings"
                           : id == "btn-stats"   ? "stats"

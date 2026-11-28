@@ -46,7 +46,11 @@ const Dict EN = {
     {"recentRounds","Recent rounds"},{"resetStats","Reset Stats"},{"yourTeam","Your team"},{"opponents","Opponents"},{"tens","Tens"},{"sweepShort","sweep"},
     {"you","You"},{"p1","Player 1"},{"p2","Player 2"},{"p3","Player 3"},
     {"roundLabel","ROUND"},{"trickArea","TRICK AREA"},
-    {"teamVs","Your Team vs Opponents · dealer:"},{"trump","TRUMP"}};
+    {"teamVs","Your Team vs Opponents · dealer:"},{"trump","TRUMP"},
+    {"lobby","LOBBY"},{"lobbyBody","Empty seats are played by AI. Friends can join from another device."},
+    {"startGame","START GAME"},{"open","OPEN · TAP TO JOIN"},{"joined","JOINED"},
+    {"ai","AI"},{"waiting","Waiting for players…"},{"hostLocal","HOSTING ON THIS DEVICE"},
+    {"players","PLAYERS"}};
 const Dict NE = {
     {"play","खेल सुरु"},{"settings","सेटिङ"},{"stats","तथ्याङ्क"},{"back","← फर्कनुहोस्"},{"leave","खेल छोड्नुहोस्"},{"leaveTitle","खेल छोड्नुहोस्?"},
     {"leaveBody","के तपाईं मुख्य मेनुमा फर्कन चाहनुहुन्छ?"},{"yes","हो"},{"no","होइन"},{"reset","पूर्वनिर्धारितमा फर्काउनुहोस्"},
@@ -63,7 +67,11 @@ const Dict NE = {
     {"sweeps","स्वीप"},{"matchesWon","जितेको म्याच (तपाईं : प्रतिद्वन्द्वी)"},{"recentRounds","हालका राउन्ड"},{"resetStats","तथ्याङ्क मेटाउनुहोस्"},
     {"yourTeam","तपाईंको टोली"},{"opponents","प्रतिद्वन्द्वी"},{"tens","दस"},{"sweepShort","स्वीप"},{"you","तपाईं"},{"p1","खेलाडी १"},{"p2","खेलाडी २"},{"p3","खेलाडी ३"},
     {"roundLabel","राउन्ड"},{"trickArea","ट्रिक क्षेत्र"},
-    {"teamVs","तपाईंको टोली बनाम प्रतिद्वन्द्वी · डिलर:"},{"trump","ट्रम्प"}};
+    {"teamVs","तपाईंको टोली बनाम प्रतिद्वन्द्वी · डिलर:"},{"trump","ट्रम्प"},
+    {"lobby","लबी"},{"lobbyBody","खाली सिट कम्प्युटरले खेल्छ। साथीहरू अर्को यन्त्रबाट जोडिन सक्छन्।"},
+    {"startGame","खेल सुरु गर्नुहोस्"},{"open","खाली — जोड्न ट्याप गर्नुहोस्"},{"joined","जोडियो"},
+    {"ai","कम्प्युटर"},{"waiting","खेलाडीहरूको प्रतीक्षामा…"},{"hostLocal","यस यन्त्रमा होस्ट गर्दै"},
+    {"players","खेलाडी"}};
 bool g_ne = false;
 static Palette g_pal;
 static std::function<std::string(const std::string&)> g_translator;
@@ -497,6 +505,86 @@ void Ui::howTo() {
     textCenter(t("howToTip"), ps, W / 2.f, y, C(0xC4A882));
 }
 
+// ───────────────────────────── LOBBY (#23) ─────────────────────────────
+void Ui::lobby() {
+    DrawTexture(homeBg(W, H, false, true), 0, 0, WHITE);
+    { // back button (top-left), same widget idiom as settings / how-to
+        TextStyle bs = TS(16.8f); std::string lab = t("back"); float w = textWidth(lab, bs) + 34, h = lh(lab, bs) + 18;
+        Rectangle r{ 18, 18, (float)snap(18 + w) - 18, (float)snap(18 + h) - 18 };
+        bool hov = CheckCollisionPointRec(M, r);
+        DrawTexture(boxTex(std::string("lobbyback") + (hov ? "h" : "n") + std::to_string((int)r.width) + "x" + std::to_string((int)r.height), r.width, r.height, 8,
+                           rgb(0, hov ? .5f : .25f), rgb(g_pal.gold, .4f), 1), 18, 18, WHITE);
+        textTop(lab, bs, 35, 27, C(g_pal.cream)); hits.push_back({ "btn-lobby-back", r, -1, true });
+    }
+    const float pad = clampf(W * .03f, 16, 30), pw = std::min(860.f, W * .92f),
+                maxH = H * .9f, inner = pw - 4 - 2 * pad;
+    TextStyle h2 = TS(clampf(W * .024f, 19.2f, 27.2f), true, 2.6f),
+              ps = TS(clampf(W * .0135f, 12.f, 15.2f)),
+              cs = TS(clampf(W * .017f, 13.6f, 18.f), true, 1.f),
+              sts = TS(clampf(W * .0115f, 10.f, 13.f));
+    const std::vector<std::string> body = wrapLines(t("lobbyBody"), ps, inner);
+    const float lineH = lh("Ag", ps);
+    int joined = 0; for (bool b : S->seats) if (b) ++joined;
+    const std::string count = upper(t("players")) + "  " + std::to_string(joined) + " / 4";
+    const std::string status = S->local ? t("hostLocal") : t("waiting");
+    const float cardH = clampf(H * .20f, 108, 152);
+    const float btnH = 2 + 20 + lh(t("startGame"), TS(16, false, 1.28f));
+    float content = lh(t("lobby"), h2) + 10 + static_cast<float>(body.size()) * lineH + 12
+                  + lh(count, cs) + 8 + cardH + 12 + lh(status, ps) + 16 + btnH;
+    float ph = std::min(maxH, content + 4 + 2 * pad), px_ = (W - pw) / 2.f, py = (H - ph) / 2.f;
+    Rectangle pr{ (float)snap(px_), (float)snap(py), (float)(snap(px_ + pw) - snap(px_)), (float)(snap(py + ph) - snap(py)) };
+    Texture2D& panel = cached("lobpanel" + std::to_string((int)pr.width) + "x" + std::to_string((int)pr.height), [&] {
+        Canvas c((int)pr.width + 160, (int)pr.height + 200); float x = 80, y = 60;
+        shadowRR(c, x, y, pr.width, pr.height, 14, 0, 24, 60, 0, rgb(0, .55f), false, x, y, pr.width, pr.height, 14);
+        fillRR(c, x, y, pr.width, pr.height, 14, solid(rgb(g_pal.panel, .96f)));
+        shadowRR(c, x, y, pr.width, pr.height, 14, 0, 1, 0, 0, rgb(g_pal.highlight, .1f), true, x + 2, y + 2, pr.width - 4, pr.height - 4, 12);
+        ringRR(c, x, y, pr.width, pr.height, 14, 2, rgb(g_pal.border)); return c; });
+    DrawTexture(panel, (int)pr.x - 80, (int)pr.y - 60, WHITE);
+
+    float x0 = px_ + 2 + pad, y = py + 2 + pad;
+    textCenter(t("lobby"), h2, W / 2.f, y, C(0xE8C98A)); y += lh(t("lobby"), h2) + 10;
+    for (const std::string& line : body) { textCenter(line, ps, W / 2.f, y, C(g_pal.cream, .8f)); y += lineH; }
+    y += 12;
+    textCenter(count, cs, W / 2.f, y, C(g_pal.cyan)); y += lh(count, cs) + 8;
+
+    const char* dirs[4] = { "south", "west", "north", "east" };
+    const float gap = 10.f, cw = (inner - gap * 3) / 4.f;
+    for (int i = 0; i < 4; ++i) {
+        float cx = x0 + i * (cw + gap);
+        const bool mine = S->seats[i] && i == S->mySeat;
+        const bool taken = S->seats[i];
+        const bool canJoin = !S->local && S->connected && !taken;
+        const std::string head = upper(t(dirs[i]));
+        std::string stateText = mine ? upper(t("you"))
+                               : taken ? (S->names[i].empty() ? upper(t("joined")) : S->names[i])
+                               : S->local ? upper(t("ai")) : t("open");
+        const std::vector<std::string> lines = wrapLines(stateText, sts, cw - 16);
+        Rectangle r{ (float)snap(cx), (float)snap(y), (float)(snap(cx + cw) - snap(cx)), (float)(snap(y + cardH) - snap(y)) };
+        bool hov = canJoin && CheckCollisionPointRec(M, r);
+        Texture2D& tx = cached("lobbyseat" + std::to_string(i) + (mine ? "m" : taken ? "t" : S->local ? "a" : "o") +
+                               (hov ? "h" : "") + std::to_string((int)r.width) + "x" + std::to_string((int)r.height), [&] {
+            Canvas c((int)r.width, (int)r.height);
+            fillRR(c, 0, 0, r.width, r.height, 10, solid(rgb(g_pal.panel, .96f)));
+            ringRR(c, 0, 0, r.width, r.height, 10, mine ? 2.f : 1.f,
+                   mine ? rgb(g_pal.gold) : hov ? rgb(g_pal.cyan) : rgb(g_pal.border)); return c; });
+        DrawTexture(tx, (int)r.x, (int)r.y, WHITE);
+        float blockH = lh(head, cs) + 8;
+        for (const std::string& line : lines) blockH += lh(line, sts);
+        float base = y + (cardH - blockH) / 2.f;
+        textCenter(head, cs, cx + cw / 2.f, base, mine ? C(g_pal.gold) : C(g_pal.cream));
+        float ly = base + lh(head, cs) + 8;
+        for (const std::string& line : lines) {
+            textCenter(line, sts, cx + cw / 2.f, ly, mine ? C(g_pal.cyan) : C(g_pal.cream, .78f));
+            ly += lh(line, sts);
+        }
+        hits.push_back({ "seat-" + std::to_string(i), r, i, canJoin });
+    }
+    y += cardH + 12;
+    textCenter(status, ps, W / 2.f, y, C(g_pal.cream, .66f)); y += lh(status, ps) + 16;
+    TextStyle bs = TS(16, false, 1.28f); float bw = textWidth(t("startGame"), bs) + 56 + 4;
+    woodButton("btn-start", hits, (W - bw) / 2.f, y, bw, btnH, t("startGame"), bs, 10, M, Down);
+}
+
 // ───────────────────────────── GAMEPLAY ─────────────────────────────
 namespace {
 CardLook look(const UiCard& c, float w, float h, int variant /*0 normal 1 hover 2 hint 3 won 4 trumpdlg*/) {
@@ -818,7 +906,8 @@ void Ui::modalMatch() {
 
 void setAssetDir(const std::string& d) { g_assetDir = d; }
 void Ui::scene() {
-    if (S->scene == "home") home(); else if (S->scene == "settings") settings(); else if (S->scene == "stats") stats();
+    if (S->scene == "home") home(); else if (S->scene == "lobby") lobby();
+    else if (S->scene == "settings") settings(); else if (S->scene == "stats") stats();
     else if (S->scene == "howto") howTo(); else gameplay();
 }
 void Ui::overlays() {

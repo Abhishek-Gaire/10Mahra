@@ -18,6 +18,7 @@ px::UiCard toUiCard(const Card& card) {
 
 const char* sceneName(Scene scene) {
     switch (scene) {
+        case Scene::Lobby:    return "lobby";
         case Scene::Settings: return "settings";
         case Scene::Stats:    return "stats";
         case Scene::HowTo:    return "howto";
@@ -51,6 +52,13 @@ px::UiState toPxState(const ClientState& state, const PxUiOverrides& o) {
     u.scene = sceneName(state.scene());
     u.nepali = state.settings().language == "Nepali";
     u.connected = state.connected();
+
+    // #23: the lobby reads seat occupancy straight from ClientState; it never
+    // invents a seat — the host owns who is actually at the table.
+    const auto& seats = state.seats();
+    for (int i = 0; i < 4; ++i) u.seats[i] = seats[i];
+    u.mySeat = state.mySeat();
+    u.local = o.local;
 
     u.phase = phaseName(state.phase());
     u.turn = state.turn();

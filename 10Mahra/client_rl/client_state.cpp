@@ -55,6 +55,7 @@ std::vector<Card> cardsFrom(const nlohmann::json& j, const char* key) {
 }
 
 Scene sceneFrom(const std::string& name) {
+    if (name == "lobby") return Scene::Lobby;
     if (name == "settings") return Scene::Settings;
     if (name == "stats") return Scene::Stats;
     if (name == "howto") return Scene::HowTo;

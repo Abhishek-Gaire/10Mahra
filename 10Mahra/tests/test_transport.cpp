@@ -205,6 +205,93 @@ TEST_CASE("GameRoom sends welcome and private deals to the right peer only") {
     CHECK(findFor(sent, south, "play_start") != nullptr);
 }
 
+TEST_CASE("connect publishes seats so a lobby can show who is at the table (#23)") {
+    LoopbackTransport net;
+    GameRoom room(net, "", "");
+
+    PeerId south = net.connect();
+    PeerId west = net.connect();
+    room.pump();
+
+    const auto sent = net.sent();
+    const auto* sSouth = findFor(sent, south, "seats");
+    const auto* sWest = findFor(sent, west, "seats");
+    REQUIRE(sSouth != nullptr);
+    REQUIRE(sWest != nullptr);
+    CHECK((*sSouth)["seats"][0].get<bool>());
+    CHECK((*sSouth)["seats"][1].get<bool>());
+    CHECK_FALSE((*sSouth)["seats"][2].get<bool>());
+    CHECK_FALSE((*sSouth)["seats"][3].get<bool>());
+    CHECK((*sWest)["seats"] == (*sSouth)["seats"]);
+}
+
+TEST_CASE("a fifth peer is a spectator until it joins a freed seat (#23)") {
+    LoopbackTransport net;
+    GameRoom room(net, "", "");
+
+    std::vector<PeerId> seated;
+    for (int i = 0; i < 4; ++i) seated.push_back(net.connect());
+    room.pump();
+    PeerId extra = net.connect();  // all four seats are taken
+    room.pump();
+    auto sent = net.sent();
+    const auto* welcome = findFor(sent, extra, "welcome");
+    REQUIRE(welcome != nullptr);
+    CHECK((*welcome)["seat"] == -1);
+
+    net.clearSent();
+    room.enqueueMessage(extra, nlohmann::json{{"type", "join"}, {"seat", 2}});
+    room.pump();
+    CHECK(findFor(net.sent(), extra, "error") != nullptr);
+    CHECK(findFor(net.sent(), extra, "joined") == nullptr);
+
+    net.clearSent();
+    net.disconnect(seated[2]);
+    room.pump();
+    sent = net.sent();
+    const auto* freed = findFor(sent, extra, "seats");
+    REQUIRE(freed != nullptr);
+    CHECK_FALSE((*freed)["seats"][2].get<bool>());
+
+    net.clearSent();
+    room.enqueueMessage(extra, nlohmann::json{{"type", "join"}, {"seat", 2}});
+    room.pump();
+    CHECK(findFor(net.sent(), extra, "joined") != nullptr);
+    CHECK(findFor(net.sent(), extra, "error") == nullptr);
+
+    net.clearSent();
+    room.enqueueMessage(seated[0], nlohmann::json{{"type", "start_game"}});
+    room.pump();
+    sent = net.sent();
+    const auto* deal = findSeatDeal(sent, extra, 2);
+    REQUIRE(deal != nullptr);  // the joined spectator now owns that hand
+    CHECK((*deal)["you"].size() == 5);
+    CHECK(findSeatDeal(sent, extra, 0) == nullptr);
+    CHECK(findSeatDeal(sent, extra, 1) == nullptr);
+    CHECK(findSeatDeal(sent, extra, 3) == nullptr);
+    CHECK(findSeatDeal(sent, seated[0], 2) == nullptr);  // never broadcast a hand
+}
+
+TEST_CASE("the host routes the lobby scene but rejects unknown scenes (#23)") {
+    LoopbackTransport net;
+    GameRoom room(net, "", "");
+    PeerId host = net.connect();
+    room.pump();
+    net.clearSent();
+
+    room.enqueueMessage(host, nlohmann::json{{"type", "goto_scene"}, {"scene", "lobby"}});
+    room.pump();
+    const auto sent = net.sent();
+    const auto* scene = findFor(sent, host, "scene");
+    REQUIRE(scene != nullptr);
+    CHECK((*scene)["name"] == "lobby");
+
+    net.clearSent();
+    room.enqueueMessage(host, nlohmann::json{{"type", "goto_scene"}, {"scene", "bogus"}});
+    room.pump();
+    CHECK(findFor(net.sent(), host, "scene") == nullptr);
+}
+
 TEST_CASE("Bluetooth relay uses the shared framing and emits JSON messages") {
     std::vector<std::pair<PeerId, std::string>> written;
     std::vector<TransportEvent> seen;

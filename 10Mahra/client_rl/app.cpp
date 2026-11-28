@@ -358,6 +358,7 @@ void App::drawPxScene(const Pointer& p) {
     pxOverrides_ = PxUiOverrides{};
     pxOverrides_.leaving = leaving_;
     pxOverrides_.confirmLeave = confirmLeave_;
+    pxOverrides_.local = options_.local;
     pxOverrides_.settingsScroll = pxScroll_;
     pxOverrides_.focusName = pxFocusName_;
     pxOverrides_.music = pxMusic_;

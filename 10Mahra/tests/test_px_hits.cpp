@@ -60,13 +60,27 @@ TEST_CASE("px hits: home buttons and match picker send host commands") {
     f.dispatch(f.hit("btn-howto-back"));
     f.dispatch(f.hit("match-3", 3));
     REQUIRE(f.sent.size() == 6);
-    CHECK(f.sent[0] == nlohmann::json({{"type", "start_game"}}));
+    // #23: Play opens the lobby; Start there is what actually deals.
+    CHECK(f.sent[0] == nlohmann::json({{"type", "goto_scene"}, {"scene", "lobby"}}));
     CHECK(f.sent[1] == nlohmann::json({{"type", "goto_scene"}, {"scene", "settings"}}));
     CHECK(f.sent[2] == nlohmann::json({{"type", "goto_scene"}, {"scene", "stats"}}));
     CHECK(f.sent[3] == nlohmann::json({{"type", "goto_scene"}, {"scene", "howto"}}));
     CHECK(f.sent[4] == nlohmann::json({{"type", "goto_scene"}, {"scene", "home"}}));
     CHECK(f.sent[5]["type"] == "set_rules");
     CHECK(f.sent[5]["rules"]["matchTarget"] == 3);
+}
+
+TEST_CASE("px hits: lobby seat cards, start and back send host commands (#23)") {
+    Fixture f;
+    f.dispatch(f.hit("btn-lobby-back"));
+    f.dispatch(f.hit("btn-start"));
+    f.dispatch(f.hit("seat-0", 0));
+    f.dispatch(f.hit("seat-3", 3));
+    REQUIRE(f.sent.size() == 4);
+    CHECK(f.sent[0] == nlohmann::json({{"type", "goto_scene"}, {"scene", "home"}}));
+    CHECK(f.sent[1] == nlohmann::json({{"type", "start_game"}}));
+    CHECK(f.sent[2] == nlohmann::json({{"type", "join"}, {"seat", 0}}));
+    CHECK(f.sent[3] == nlohmann::json({{"type", "join"}, {"seat", 3}}));
 }
 
 TEST_CASE("px hits: settings cycles the same rule values as the legacy UI") {
