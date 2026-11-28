@@ -5,6 +5,7 @@
 // Bluetooth relay share exactly the same host code.
 #pragma once
 
+#include <chrono>
 #include <csignal>
 #include <memory>
 #include <string>
@@ -44,6 +45,8 @@ private:
         std::string inBuf;
         std::string outBuf;
         PeerId peer = kInvalidPeer;
+        std::chrono::steady_clock::time_point lastPong =
+            std::chrono::steady_clock::now();
     };
 
     bool setupListen();

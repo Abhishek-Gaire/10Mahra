@@ -4,16 +4,19 @@
 #pragma once
 
 #include <array>
+#include <chrono>
 #include <deque>
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include <nlohmann/json.hpp>
 #include <raylib.h>
 
 #include "anim.hpp"
 #include "client_state.hpp"
+#include "discovery.hpp"
 #include "input.hpp"
 #include "net_link.hpp"
 #include "px_bridge.hpp"
@@ -52,6 +55,7 @@ private:
     void send(const nlohmann::json& msg);
     void showToast(const std::string& text);
     void connectToHost();      // #24: switch link_ to a typed TCP target
+    void connectToTable(const std::string& host, int port);  // #33: discovered table
 
     Options options_;
     std::unique_ptr<NetLink> link_;
@@ -83,6 +87,14 @@ private:
     bool joinFocus_ = false;
     bool pendingLobby_ = false;  // send goto_scene lobby after `welcome`
     std::string joinText_;
+    // #33: UDP discovery runs only while the Join screen is open.
+    DiscoveryListener discovery_;
+    std::vector<px::JoinTable> joinTables_;
+    float discoveryRefresh_ = 0.0f;
+    bool discoveryActive_ = false;
+    // #41: client-side turn countdown (informational only, never auto-plays).
+    std::chrono::steady_clock::time_point turnDeadline_{};
+    bool turnTimerActive_ = false;
     float logDragY_ = 0.0f;
     // #12: address + QR shown on Home for friends on the same Wi-Fi/hotspot.
     bool hasHost_ = false;

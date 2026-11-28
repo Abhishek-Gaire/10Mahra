@@ -48,6 +48,7 @@ Options:
 ./build/nepali_card_game --port 9000
 ./build/nepali_card_game --html ui/game.html   # explicit UI path
 ./build/nepali_card_game --tcp-port 9001        # native TCP link (#29)
+./build/nepali_card_game --tcp-port 9001 --table-name "Hari's table"  # #33 UDP discovery
 ./build/nepali_card_game --snapshot /path/save.json   # #15 save/resume file
 ./build/nepali_card_game --stats /path/stats.json     # #20 lifetime stats file
 ```
@@ -117,6 +118,10 @@ identical on both.
   speed, language (English / नेपाली).
 - Full 21-effect sound pack + looping music, embedded in the binary and
   honoured by both the music and SFX volume settings on every client.
+- LAN table discovery (#33): hosts broadcast name + TCP port over UDP; the
+  native Join screen lists heard tables and joins one with a tap.
+- Heartbeat (#41): proactive WS/TCP ping/pong, 20 s stale-peer timeout handing
+  the seat to AI, "Reconnecting…" banners and an informational turn countdown.
 - Reconnect handling: mid-round clients get a redacted state snapshot back;
   a finished or abandoned round normalizes the table back to Home.
 - **Round history** (#5) on the Stats screen: the last 20 rounds with winner,
@@ -150,6 +155,7 @@ Split into three CMake targets (roadmap #27), with a one-way dependency:
 │   ├── bluetooth_relay_transport.hpp  JNI/RFCOMM byte seam (#35)
 │   ├── game_server.*             HTTP + WebSocket adapter over GameRoom
 │   ├── net_util.hpp              base64, SHA-1, WebSocket framing
+│   ├── discovery.hpp             #33: UDP LAN table discovery (header-only)
 │   ├── settings_store.*          settings.json persistence
 │   ├── audio_manager.hpp         volume state
 │   ├── scene_manager.hpp         fade-out → scene → fade-in events

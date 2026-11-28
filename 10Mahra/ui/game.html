@@ -615,6 +615,12 @@ input[type=checkbox] { accent-color: #D4A843; width: 18px; height: 18px; cursor:
   transition: background .2s, box-shadow .2s;
 }
 #status-dot.on { background: #2ECC71; box-shadow: 0 0 10px rgba(46, 204, 113, .8); }
+#reconnect-banner {
+  position: fixed; top: 28px; right: 12px; z-index: 96;
+  padding: 4px 10px; border-radius: 6px; font-size: 12px;
+  background: rgba(192, 57, 43, .92); color: #fff; display: none;
+}
+#reconnect-banner.show { display: block; }
 
 #rotate-hint {
   position: fixed; inset: 0; z-index: 100; background: #111;
@@ -666,6 +672,7 @@ input[type=checkbox] { accent-color: #D4A843; width: 18px; height: 18px; cursor:
 <!-- Port of TransitionManager > FadeOverlay (black Image + Canvas Group) -->
 <div id="fade"></div>
 <div id="status-dot" title="server connection"></div>
+<div id="reconnect-banner"></div>
 <div id="toast"></div>
 <div id="rotate-hint">🔄 <span>Rotate your device · उपकरण घुमाउनुहोस्</span></div>
 
@@ -930,6 +937,7 @@ input[type=checkbox] { accent-color: #D4A843; width: 18px; height: 18px; cursor:
 // ── State (the "Inspector slots") ────────────────────────────────────
 const state = {
   connected: false,
+  turnDeadline: 0,         // #41: informational turn countdown (ms epoch)
   scene: 'home',
   settings: {
     music: 0.8, sfx: 1.0, speed: 'Normal', language: 'English',
@@ -988,8 +996,15 @@ const net = {
 function setStatus(on) {
   state.connected = on;
   $('status-dot').classList.toggle('on', on);
+  const rb = $('reconnect-banner');
+  if (rb) {
+    rb.textContent = t('reconnecting');
+    rb.classList.toggle('show', !on);
+  }
   if (!on && state.scene === 'gameplay') updateTurnUi();
 }
+// #41: keep the turn countdown and reconnect banner fresh without extra events.
+setInterval(() => { if (state.scene === 'gameplay') updateTurnUi(); }, 1000);
 
 // ── Event queue (coroutines/LeanTween replacement) ──────────────────
 // Server sends whole batches at once (human card + AI replies + trick
@@ -1206,7 +1221,10 @@ function apply(msg) {
       state.trump = msg.trump || null;
       state.hintId = null;
       renderTrumpBadge();
-      if (msg.turn === 0) playSound('sfx/your_turn.wav');
+      if (msg.turn === 0) {
+        playSound('sfx/your_turn.wav');
+        state.turnDeadline = Date.now() + 30000;  // #41: informational countdown
+      }
       break;
     case 'hint':
       // #10: server-side suggestion; highlight that card in your own hand.
@@ -1216,6 +1234,7 @@ function apply(msg) {
       break;
     case 'card_played':
       state.hintId = null;                 // the trick changed; hint is stale
+      state.turnDeadline = 0;              // #41: countdown ends with the turn
       state.counts[msg.seat] = Math.max(0, (state.counts[msg.seat] || 0) - 1);
       if (msg.seat === 0)
         state.hand = state.hand.filter((c) => c.id !== msg.card.id);
@@ -1505,7 +1524,8 @@ function renderScoreboard() {
 function updateTurnUi() {
   const mine = state.phase === 'playing' && state.turn === 0 && !busy && state.connected;
   const banner = $('turn-banner');
-  banner.textContent = mine ? t('yourTurn') : '';
+  const left = state.turnDeadline ? Math.max(0, Math.ceil((state.turnDeadline - Date.now()) / 1000)) : 0;
+  banner.textContent = mine ? t('yourTurn') + (left ? `  ${left}s` : '') : '';
   banner.classList.toggle('show', mine);
   $('btn-hint').disabled = !mine;          // #10
   for (let s = 0; s < 4; s++) {
@@ -1761,7 +1781,8 @@ const I18N = {
     music: 'Music Volume', sfx: 'Sound FX', speed: 'Game Speed', language: 'Language',
     yourName: 'Your name', westName: 'West (AI)', northName: 'North (partner)',
     eastName: 'East (AI)',
-    yourTurn: 'YOUR TURN', roundOver: 'Round Over', playAgain: 'Play Again', home: 'Home',
+    yourTurn: 'YOUR TURN', reconnecting: 'Reconnecting…',
+    roundOver: 'Round Over', playAgain: 'Play Again', home: 'Home',
     you: 'You', p1: 'Player 1', p2: 'Player 2', p3: 'Player 3',
     notTurn: 'Not your turn', hint: 'Hint', hintSuggested: 'Suggested card highlighted',
     mustFollow: (suit) => `You must follow suit ${suit}`,
@@ -1795,7 +1816,8 @@ const I18N = {
     music: 'सङ्गीत भोल्युम', sfx: 'ध्वनि प्रभाव', speed: 'खेल गति', language: 'भाषा',
     yourName: 'तपाईंको नाम', westName: 'पश्चिम (कम्प्युटर)',
     northName: 'उत्तर (साथी)', eastName: 'पूर्व (कम्प्युटर)',
-    yourTurn: 'तपाईंको पालो', roundOver: 'चरण समाप्त', playAgain: 'फेरि खेल्नुहोस्', home: 'गृह',
+    yourTurn: 'तपाईंको पालो', reconnecting: 'पुन: जोड्दै…',
+    roundOver: 'चरण समाप्त', playAgain: 'फेरि खेल्नुहोस्', home: 'गृह',
     you: 'तपाईं', p1: 'खेलाडी १', p2: 'खेलाडी २', p3: 'खेलाडी ३',
     notTurn: 'तपाईंको पालो होइन', hint: 'सुझाव', hintSuggested: 'सुझाव गरिएको कार्ड हाइलाइट गरियो',
     mustFollow: (suit) => `तपाईंले ${suit} फलो गर्नुपर्छ`,

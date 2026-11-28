@@ -61,6 +61,7 @@ px::UiState toPxState(const ClientState& state, const PxUiOverrides& o) {
     u.phase = phaseName(state.phase());
     u.turn = state.turn();
     u.busy = state.uiBusy();
+    u.turnSeconds = o.turnSeconds;
 
     for (const Card& card : state.hand()) u.hand.push_back(toUiCard(card));
     const auto& counts = state.counts();
@@ -156,6 +157,7 @@ px::UiState toPxState(const ClientState& state, const PxUiOverrides& o) {
     u.sceneOverride = o.sceneOverride;
     u.joinText = o.joinText;
     u.joinFocus = o.joinFocus;
+    u.tables = o.tables;  // #33
     u.poses = o.poses;
     return u;
 }

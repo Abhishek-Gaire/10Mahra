@@ -2,6 +2,7 @@
 #include "client_transport.hpp"
 
 #include <cerrno>
+#include <chrono>
 #include <utility>
 
 #include <fcntl.h>
@@ -63,6 +64,12 @@ std::vector<TransportEvent> ClientTransport::drainEvents() {
 void ClientTransport::queueEvent(TransportEvent event) {
     std::lock_guard<std::mutex> lock(eventMutex_);
     events_.push_back(std::move(event));
+}
+
+void ClientTransport::queueHeartbeat() {
+    const std::string payload = nlohmann::json{{"type", "ping"}}.dump();
+    std::lock_guard<std::mutex> lock(outMutex_);
+    outBuf_ += encodeFrame(payload);
 }
 
 int ClientTransport::openSocket() {
@@ -169,6 +176,9 @@ void ClientTransport::run() {
         queueEvent({TransportEventKind::Connected, kHostPeer, ""});
 
     std::string inBuf;
+    using Clock = std::chrono::steady_clock;
+    auto lastRx = Clock::now();
+    auto lastTx = lastRx;
     while (running_.load()) {
         bool haveOut = false;
         {
@@ -185,14 +195,25 @@ void ClientTransport::run() {
             if (errno == EINTR) continue;
             break;
         }
-        if (rc == 0) continue;  // timeout: re-check running_ next iteration
-
-        if (pfd.revents & (POLLERR | POLLHUP | POLLNVAL)) break;
-        if (pfd.revents & POLLIN) {
-            if (!recvAvailable(fd, inBuf)) break;
-            if (!decodeInto(inBuf)) break;
+        if (rc > 0) {
+            if (pfd.revents & (POLLERR | POLLHUP | POLLNVAL)) break;
+            if (pfd.revents & POLLIN) {
+                if (!recvAvailable(fd, inBuf)) break;
+                if (!decodeInto(inBuf)) break;
+                lastRx = Clock::now();  // any frame, including a pong, counts
+            }
+            if (pfd.revents & POLLOUT) flushOut(fd);
         }
-        if (pfd.revents & POLLOUT) flushOut(fd);
+
+        // #41: proactively ping so a half-open Wi-Fi/TCP link is detected even
+        // when the host sends no game events; drop it if nothing comes back.
+        const auto now = Clock::now();
+        if (now - lastTx >= std::chrono::milliseconds(kHeartbeatMs)) {
+            queueHeartbeat();
+            flushOut(fd);
+            lastTx = now;
+        }
+        if (now - lastRx >= std::chrono::milliseconds(kStaleMs)) break;
     }
 
     connected_.store(false);

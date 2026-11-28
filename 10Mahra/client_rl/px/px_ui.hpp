@@ -38,6 +38,13 @@ struct CardPose {
     bool faceDown = false;
 };
 
+// #33: a table heard over UDP discovery; tap it to join host:port directly.
+struct JoinTable {
+    std::string label;
+    std::string host;
+    int port = 0;
+};
+
 struct UiState {
     std::string scene = "home";                                  // home | lobby | settings | stats | howto | gameplay
     bool nepali = false, connected = true;
@@ -49,6 +56,7 @@ struct UiState {
     // gameplay
     std::string phase = "idle";                                  // idle | trump | playing | roundover
     int turn = -1; bool busy = false;
+    int turnSeconds = 0;  // #41: informational countdown on your turn
     std::vector<UiCard> hand; int counts[4] = {13, 13, 13, 13};
     bool trickHas[4] = {false, false, false, false}; UiCard trick[4]; int winnerSeat = -1;   // seats: 0 S, 1 W, 2 N, 3 E
     char trump = 0; int round = 1, tens[2] = {0, 0}, matchWins[2] = {0, 0}, matchTarget = 0, dealer = 3;
@@ -79,6 +87,8 @@ struct UiState {
     // #24: local-only Join screen (never a host scene).
     std::string sceneOverride, joinText;
     bool joinFocus = false;
+    // #33: LAN tables advertised by hosts; drawn under the address field.
+    std::vector<JoinTable> tables;
     std::vector<CardPose> poses;                                 // #18 animation seam
 };
 

@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
@@ -310,7 +311,11 @@ void GameServer::handleWsData(Conn& c) {
                 if (c.dead) return;
                 break;
             }
-            case 0xA:  // pong: ignore
+            case 0xA:  // pong: the browser is alive (#41)
+                c.lastPong = std::chrono::steady_clock::now();
+                // Serialise through GameRoom so the host's stale-peer check
+                // sees the same heartbeat as a TCP client's app-level pong.
+                room_.enqueueMessage(c.peer, nlohmann::json{{"type", "pong"}});
                 break;
             default:
                 closeConn(c);
@@ -360,6 +365,7 @@ int GameServer::run() {
         return 1;
     }
 
+    auto lastPing = std::chrono::steady_clock::now();
     while (g_running) {
         fd_set rfds, wfds;
         FD_ZERO(&rfds);
@@ -390,6 +396,21 @@ int GameServer::run() {
         if (rc > 0 && tcp_) tcp_->onFdEvents(rfds, wfds);
         for (auto& c : conns_)
             if (!c.dead && FD_ISSET(c.fd, &rfds)) onReadable(c);
+
+        // #41: proactive WS heartbeat. Browsers answer control pings with
+        // pong automatically; a silent tab is dropped so AI takes its seat.
+        const auto now = std::chrono::steady_clock::now();
+        if (now - lastPing >= std::chrono::seconds(5)) {
+            lastPing = now;
+            for (auto& c : conns_) {
+                if (c.dead || !c.ws) continue;
+                if (now - c.lastPong > std::chrono::seconds(20)) {
+                    closeConn(c);
+                    continue;
+                }
+                c.outBuf += std::string{static_cast<char>(0x89), 0};  // ping, no payload
+            }
+        }
 
         // One serial batch of all queued transport events (WS, TCP, JNI...).
         room_.pump();

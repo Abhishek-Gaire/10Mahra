@@ -225,20 +225,24 @@ void App::connectToHost() {
         showToast(tr(state_.settings().language, "joinBad"));
         return;
     }
+    connectToTable(target.ip, target.port);
+}
+
+void App::connectToTable(const std::string& host, int port) {
     link_->stop();
 #ifdef PLATFORM_ANDROID
     // #31: once we are a remote client there is no host on this device.
     nepali::rl::android::stopHostService();
 #endif
     options_.local = false;
-    options_.host = target.ip;
-    options_.port = target.port;
-    link_ = std::make_unique<TcpLink>(options_.host, options_.port);
+    options_.host = host;
+    options_.port = port;
+    link_ = std::make_unique<TcpLink>(host, port);
     link_->start();
     pendingLobby_ = true;  // host sends `welcome` first; go to seats after it
     joinOpen_ = false;
     joinFocus_ = false;
-    showToast(tr(state_.settings().language, "joinConnecting") + " " + target.ip);
+    showToast(tr(state_.settings().language, "joinConnecting") + " " + host);
 }
 
 float App::speedFactor() const {
@@ -266,7 +270,9 @@ void App::pumpNetwork(float dt) {
     for (const auto& event : link_->drain()) {
         if (event.kind == TransportEventKind::Message) {
             try {
-                enqueue(nlohmann::json::parse(event.text));
+                const auto msg = nlohmann::json::parse(event.text);
+                if (msg.value("type", std::string()) != "pong")  // #41: heartbeat
+                    enqueue(msg);
             } catch (const std::exception&) {
                 // Bad frames are ignored, just like the browser client.
             }
@@ -316,6 +322,15 @@ void App::applyQueued(float dt) {
     const std::vector<Pose> before = tablePoses(state_);
     const auto tensBefore = state_.tens();
     state_.apply(ev);
+
+    // #41: the turn clock is presentation-only — the host never auto-plays.
+    if (type == "play_start" && ev.value("turn", -1) == state_.mySeat()) {
+        turnDeadline_ = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+        turnTimerActive_ = true;
+    } else if (type == "card_played" || type == "deal_part" ||
+               type == "round_over" || type == "match_over" || type == "scene") {
+        turnTimerActive_ = false;
+    }
 
     if (options_.verbose) std::fprintf(stderr, "EV %s\n", type.c_str());
     if (type == "welcome" || type == "settings")
@@ -389,6 +404,33 @@ void App::applyQueued(float dt) {
 
 void App::update(float dt) {
     soundBank().updateMusic();  // keep the embedded OGG loop streaming
+    if (turnTimerActive_) {
+        const auto left = std::chrono::duration_cast<std::chrono::seconds>(
+            turnDeadline_ - std::chrono::steady_clock::now()).count();
+        if (left <= 0) { turnTimerActive_ = false; pxOverrides_.turnSeconds = 0; }
+        else pxOverrides_.turnSeconds = static_cast<int>(left);
+    } else {
+        pxOverrides_.turnSeconds = 0;
+    }
+    // #33: UDP discovery runs only while the local Join screen is open.
+    if (joinOpen_ && !discoveryActive_) {
+        discovery_.start();
+        discoveryActive_ = true;
+        discoveryRefresh_ = 0.0f;
+    } else if (!joinOpen_ && discoveryActive_) {
+        discovery_.stop();
+        discoveryActive_ = false;
+        joinTables_.clear();
+    }
+    if (joinOpen_) {
+        discoveryRefresh_ -= dt;
+        if (discoveryRefresh_ <= 0.0f) {
+            discoveryRefresh_ = 0.25f;
+            joinTables_.clear();
+            for (const auto& t : discovery_.tables())
+                joinTables_.push_back({t.name, t.host, t.port});
+        }
+    }
     actions_ = actionTracker_.sample();
     // #34: hotspot can be turned on/off from Settings while the app is open.
     hotspotTimer_ -= dt;
@@ -494,6 +536,9 @@ void App::drawPxScene(const Pointer& p) {
         pxOverrides_.sceneOverride = "join";
         pxOverrides_.joinText = joinText_;
         pxOverrides_.joinFocus = joinFocus_;
+        pxOverrides_.tables = joinTables_;  // #33: discovered LAN tables
+    } else {
+        pxOverrides_.tables.clear();
     }
     pxOverrides_.settingsScroll = pxScroll_;
     pxOverrides_.focusName = pxFocusName_;
@@ -537,6 +582,11 @@ void App::handlePxInput(const Pointer& p) {
         for (const auto& hit : pxUi_.hits) {
             if (!hit.enabled || !p.pressed || !CheckCollisionPointRec(p.pos, hit.r)) continue;
             if (hit.id == "join-field") joinFocus_ = true;
+            else if (hit.id.rfind("join-table-", 0) == 0 && hit.index >= 0 &&
+                     hit.index < static_cast<int>(joinTables_.size())) {
+                // #33: tap a discovered table and join host:port directly.
+                connectToTable(joinTables_[hit.index].host, joinTables_[hit.index].port);
+            }
             else if (hit.id == "btn-join-back") { joinOpen_ = false; joinFocus_ = false; }
             else if (hit.id == "btn-join-connect") connectToHost();
             break;

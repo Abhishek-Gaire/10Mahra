@@ -41,6 +41,9 @@ struct PxUiOverrides {
     // #24: Join screen is local UI; the app fills these when it is open.
     std::string sceneOverride, joinText;
     bool joinFocus = false;
+    // #33: LAN tables advertised by hosts, shown in the Join screen.
+    std::vector<px::JoinTable> tables;
+    int turnSeconds = 0;  // #41: countdown on your turn (0 = none)
 };
 
 px::UiState toPxState(const ClientState& state, const PxUiOverrides& o = {});

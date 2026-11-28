@@ -60,7 +60,9 @@ const Dict EN = {
     {"played","played"},{"wonWith","won with"},{"namedTrump","named trump"},
     {"won","won"},{"trick","Trick"},
     {"host","HOST"},{"scanToJoin","Scan to join (browser)"},{"noLan","No LAN address"},
-    {"nativeTcp","Native TCP"}};
+    {"nativeTcp","Native TCP"},
+    {"tablesTitle","Tables on your network"},{"scanning","Scanning for tables…"},
+    {"reconnecting","Reconnecting…"},{"turnSeconds","s"}};
 const Dict NE = {
     {"play","खेल सुरु"},{"settings","सेटिङ"},{"stats","तथ्याङ्क"},{"back","← फर्कनुहोस्"},{"leave","खेल छोड्नुहोस्"},{"leaveTitle","खेल छोड्नुहोस्?"},
     {"leaveBody","के तपाईं मुख्य मेनुमा फर्कन चाहनुहुन्छ?"},{"yes","हो"},{"no","होइन"},{"reset","पूर्वनिर्धारितमा फर्काउनुहोस्"},
@@ -86,7 +88,9 @@ const Dict NE = {
     {"played","खेले"},{"wonWith","सँग जित्यो"},{"namedTrump","ट्रम्प छाने"},
     {"won","जित्यो"},{"trick","ट्रिक"},
     {"host","होस्ट"},{"scanToJoin","जोड्न स्क्यान गर्नुहोस् (ब्राउजर)"},
-    {"noLan","LAN ठेगाना छैन"},{"nativeTcp","नेटिभ TCP"}};
+    {"noLan","LAN ठेगाना छैन"},{"nativeTcp","नेटिभ TCP"},
+    {"tablesTitle","तपाईंको नेटवर्कमा भएका टेबलहरू"},{"scanning","टेबलहरू खोज्दै…"},
+    {"reconnecting","पुन: जोड्दै…"},{"turnSeconds","से."}};
 bool g_ne = false;
 static Palette g_pal;
 static std::function<std::string(const std::string&)> g_translator;
@@ -167,6 +171,14 @@ void Ui::statusDot() {
         shadowRR(c, 10, 10, 10, 10, 5, 0, 0, blur, 0, sh, false, 10, 10, 10, 10, 5);
         fillRR(c, 10, 10, 10, 10, 5, solid(col)); return c; });
     DrawTexture(tx, W - 12 - 10 - 10, 10 - 10, WHITE);
+    // #41: a visible reconnect banner, not just a red dot, while we retry.
+    if (!S->connected && (S->scene == "gameplay" || S->scene == "lobby")) {
+        const std::string msg = t("reconnecting");
+        const TextStyle rs = TS(clampf(W * .0105f, 9.6f, 11.8f));
+        const float w = textWidth(msg, rs) + 18, h = lh(msg, rs) + 8;
+        DrawRectangleRounded({ W - 24 - w, 28, w, h }, .2f, 6, C(0xC0392B, .92f));
+        textTop(msg, rs, W - 24 - w + 9, 32, C(0xFFFFFF));
+    }
 }
 void Ui::toastLayer() {
     if (S->toast.empty() || S->toastShow <= 0) return;
@@ -618,7 +630,7 @@ void Ui::join() {
         return c; });
     DrawTexture(bgTex, 0, 0, WHITE);
 
-    const float pw = clampf(W * .46f, 360, 620), ph = clampf(H * .50f, 320, 400);
+    const float pw = clampf(W * .46f, 360, 620), ph = clampf(H * .62f, 360, 480);
     const float x = (W - pw) / 2.f, y = (H - ph) / 2.f;
     Texture2D& panel = cached("joinpanel" + std::to_string((int)pw) + "x" + std::to_string((int)ph), [&] {
         Canvas c((int)pw + 40, (int)ph + 40); float ox = 20, oy = 20;
@@ -660,6 +672,30 @@ void Ui::join() {
     woodButton("btn-join-connect", hits, cx - bw - 10, yy, bw, bh, connect, hint, 12, M, Down);
     const float bw2 = std::max(150.f, textWidth(back, hint) + 48);
     woodButton("btn-join-back", hits, cx + 10, yy, bw2, bh, back, hint, 12, M, Down);
+
+    // #33: tables heard over UDP, tap one to join without typing an address.
+    yy += bh + 18;
+    textTop(t("tablesTitle"), hint, x + 28, yy, C(g_pal.gold));
+    yy += lh(t("tablesTitle"), hint) + 8;
+    if (S->tables.empty()) {
+        textTop(t("scanning"), hint, x + 28, yy, C(g_pal.cream, .6f));
+    } else {
+        for (std::size_t i = 0; i < S->tables.size() && i < 4; ++i) {
+            const auto& tb = S->tables[i];
+            const std::string label = tb.label + "  ·  " + tb.host + ":" + std::to_string(tb.port);
+            Rectangle r{ (float)snap(x + 28), (float)snap(yy),
+                         (float)snap(pw - 56), (float)snap(32) };
+            const bool hov = CheckCollisionPointRec(M, r);
+            DrawTexture(boxTex("jointable" + std::to_string(i) + (hov ? "h" : "n") +
+                               std::to_string((int)r.width) + "x" + std::to_string((int)r.height),
+                               r.width, r.height, 8,
+                               rgb(hov ? g_pal.cyan : g_pal.panel, .65f),
+                               rgb(g_pal.border), 1), (int)r.x, (int)r.y, WHITE);
+            textTop(label, hint, r.x + 10, r.y + 8, C(g_pal.cream));
+            hits.push_back({ "join-table-" + std::to_string(i), r, (int)i, true });
+            yy += 38;
+        }
+    }
 }
 
 // ───────────────────────────── LOBBY (#23) ─────────────────────────────
@@ -931,6 +967,7 @@ void Ui::gameplay() {
     // turn banner
     if (S->phase == "playing" && S->turn == 0 && !S->busy && S->connected) {
         TextStyle bs = TS(clampf(W * .0135f, 10.56f, 14.4f), false, clampf(W * .0135f, 10.56f, 14.4f) * .18f); std::string txt = upper(t("yourTurn"));
+        if (S->turnSeconds > 0) txt += "  " + std::to_string(S->turnSeconds) + "s";  // #41
         float w = textWidth(txt, bs) + 32 + 2, h = lh(txt, bs) + 8 + 2, bx = W / 2.f - w / 2, bb = iy + ih - (ih * .04f + hch + 74), by = bb - h;
         Texture2D& tx_ = cached("banner" + std::to_string(snap(w)) + "x" + std::to_string(snap(h)), [&] { Canvas c((int)std::ceil(w) + 80, (int)std::ceil(h) + 80);
             shadowRR(c, 40, 40, w, h, 999, 0, 0, 18, 0, rgb(g_pal.cyan, .18f), false, 40, 40, w, h, 999); fillRR(c, 40, 40, w, h, 999, solid(rgb(0x041612, .55f)));

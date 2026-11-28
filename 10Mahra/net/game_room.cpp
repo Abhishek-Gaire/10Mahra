@@ -6,6 +6,12 @@
 #include <vector>
 
 namespace nepali {
+namespace {
+// #41: five pings at 5 s intervals can be missed before a peer is declared
+// dead. Long enough for a Wi-Fi flap, short enough for AI takeover to feel
+// prompt.
+constexpr auto kPeerTimeout = std::chrono::seconds(20);
+}  // namespace
 
 GameRoom::GameRoom(Transport& transport, std::string snapshotPath,
                    std::string statsPath)
@@ -75,6 +81,7 @@ void GameRoom::pump() {
             case Kind::Message:      processMessage(event.peer, event.msg); break;
         }
     }
+    checkHeartbeat();
     if (seatsDirty_) {
         seatsDirty_ = false;
         broadcast(seatsEvent());
@@ -85,6 +92,18 @@ void GameRoom::pump() {
         snapshotDirty_ = false;
         driveAi();
         snapshots_.save(session_.toJson());
+    }
+}
+
+void GameRoom::checkHeartbeat() {
+    if (!transport_.heartbeatEnabled()) return;
+    const auto now = std::chrono::steady_clock::now();
+    std::vector<PeerId> stale;
+    for (const auto& [peer, seen] : lastSeen_)
+        if (now - seen > kPeerTimeout) stale.push_back(peer);
+    for (PeerId peer : stale) {
+        lastSeen_.erase(peer);
+        transport_.close(peer);  // notifies Disconnected -> AI takes the seat
     }
 }
 
@@ -129,6 +148,7 @@ int GameRoom::seatOf(PeerId peer) const {
 }
 
 void GameRoom::processConnected(PeerId peer) {
+    lastSeen_[peer] = std::chrono::steady_clock::now();
     // Snapshot before adding the peer: a fresh connection must get `welcome`
     // first, not the fade-out/scene broadcasts meant for the other clients.
     const bool active = resumable();
@@ -163,6 +183,7 @@ void GameRoom::processConnected(PeerId peer) {
 }
 
 void GameRoom::processDisconnected(PeerId peer) {
+    lastSeen_.erase(peer);
     auto it = seats_.find(peer);
     if (it == seats_.end()) return;
     if (it->second >= 0) {
@@ -237,7 +258,13 @@ nlohmann::json GameRoom::seatsEvent() const {
 
 void GameRoom::processMessage(PeerId peer, const nlohmann::json& msg) {
     if (!msg.is_object()) return;
+    lastSeen_[peer] = std::chrono::steady_clock::now();
     const std::string type = msg.value("type", std::string());
+    if (type == "ping") {           // #41: app-level heartbeat from native clients
+        sendToPeer(peer, {{"type", "pong"}});
+        return;
+    }
+    if (type == "pong") return;     // WS control pongs are handled in GameServer
     const int seat = seatOf(peer);
 
     if (type == "start_game") {

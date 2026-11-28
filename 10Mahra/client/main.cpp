@@ -6,6 +6,7 @@
 #include <sstream>
 #include <string>
 
+#include "discovery.hpp"
 #include "game_server.hpp"
 #include "host_address.hpp"
 #include "simulator.hpp"
@@ -29,10 +30,12 @@ int main(int argc, char** argv) {
     std::string htmlPath;  // optional override; default: ui/game.html next to cwd
     std::string snapshotPath = "snapshot.json";  // #15 save/resume file
     std::string statsPath = "stats.json";        // #20 lifetime statistics
+    std::string tableName = "10 Mahra";           // #33 LAN discovery label
     for (int i = 1; i < argc; ++i) {
         if (std::string(argv[i]) == "--port" && i + 1 < argc) port = std::atoi(argv[++i]);
         else if (std::string(argv[i]) == "--tcp-port" && i + 1 < argc) tcpPort = std::atoi(argv[++i]);
         else if (std::string(argv[i]) == "--html" && i + 1 < argc) htmlPath = argv[++i];
+        else if (std::string(argv[i]) == "--table-name" && i + 1 < argc) tableName = argv[++i];
         else if (std::string(argv[i]) == "--snapshot" && i + 1 < argc)
             snapshotPath = argv[++i];
         else if (std::string(argv[i]) == "--stats" && i + 1 < argc)
@@ -66,6 +69,12 @@ int main(int argc, char** argv) {
         if (html.empty()) html = readFile("game.html");
     }
     nepali::GameServer server(port, std::move(html), tcpPort, snapshotPath, statsPath);
+
+    // #33: advertise the native TCP table so phones can find it without typing
+    // an IP. Stops with the server; only public name/port go over UDP.
+    nepali::DiscoveryBroadcaster discovery(tableName, tcpPort > 0 ? tcpPort : 0);
+    if (tcpPort > 0 && !discovery.start())
+        std::fprintf(stderr, "could not start LAN discovery\n");
 
     std::printf("10 Mahra (दस) C++ server — open http://localhost:%d\n", port);
     if (tcpPort > 0) std::printf("native TCP listening on port %d\n", tcpPort);

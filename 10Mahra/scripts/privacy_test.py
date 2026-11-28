@@ -50,13 +50,25 @@ class Client:
         return buf
 
     def recv_text(self):
-        hdr = self._exact(2)
-        n = hdr[1] & 0x7F
-        if n == 126:
-            n = struct.unpack(">H", self._exact(2))[0]
-        elif n == 127:
-            n = struct.unpack(">Q", self._exact(8))[0]
-        return json.loads(self._exact(n).decode())
+        # #41: the host now sends proactive ping frames; answer them and keep
+        # looking for the next JSON text frame instead of parsing the ping.
+        while True:
+            hdr = self._exact(2)
+            opcode = hdr[0] & 0x0F
+            n = hdr[1] & 0x7F
+            if n == 126:
+                n = struct.unpack(">H", self._exact(2))[0]
+            elif n == 127:
+                n = struct.unpack(">Q", self._exact(8))[0]
+            payload = self._exact(n)
+            if opcode == 0x9:  # ping -> masked pong
+                mask = os.urandom(4)
+                masked = bytes(b ^ mask[i % 4] for i, b in enumerate(payload))
+                self.s.sendall(bytes([0x8A, 0x80 | len(payload)]) + mask + masked)
+                continue
+            if opcode == 0xA:  # pong
+                continue
+            return json.loads(payload.decode())
 
     def drain(self, seconds=0.35):
         out = []

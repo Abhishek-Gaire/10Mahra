@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "bluetooth_relay_transport.hpp"
+#include "discovery.hpp"
 #include "embedded_sounds.hpp"
 #include "game_room.hpp"
 #include "loopback_transport.hpp"
@@ -675,4 +676,56 @@ TEST_CASE("embedded sound pack: every asset decodes to a real audio file") {
     CHECK(findSound("music/bgm_loop.wav") != nullptr);
     CHECK(findSound("missing.wav") == nullptr);
     CHECK(base64Decode(base64Encode(reinterpret_cast<const unsigned char*>("hey"), 3)) == "hey");
+}
+
+TEST_CASE("#33: LAN discovery advertises a table and deduplicates repeats") {
+    constexpr int discoveryPort = 18787;
+    DiscoveryListener listener(discoveryPort);
+    REQUIRE(listener.start());
+    DiscoveryBroadcaster host("Test Table", 8081, 60, discoveryPort, "127.0.0.1");
+    REQUIRE(host.start());
+
+    bool found = false;
+    std::string name, ip;
+    int port = 0;
+    for (int i = 0; i < 50 && !found; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        const auto tables = listener.tables();
+        if (!tables.empty()) {
+            found = true;
+            name = tables[0].name;
+            ip = tables[0].host;
+            port = tables[0].port;
+        }
+    }
+    CHECK(found);
+    CHECK(name == "Test Table");
+    CHECK(port == 8081);
+    CHECK_FALSE(ip.empty());
+    CHECK(listener.tables().size() == 1);  // repeated beacons are deduplicated
+
+    host.stop();
+    listener.stop();
+}
+
+TEST_CASE("#41: a heartbeat ping gets a pong without touching the game") {
+    LoopbackTransport wire;
+    GameRoom room(wire, "", "");
+    const PeerId peer = wire.connect();
+    room.onConnected(peer);
+    room.pump();
+    wire.clearSent();
+
+    room.enqueueMessage(peer, nlohmann::json{{"type", "ping"}});
+    room.pump();
+    bool pong = false;
+    for (const auto& s : wire.sent())
+        if (s.msg.value("type", "") == "pong") pong = true;
+    CHECK(pong);
+    CHECK_FALSE(room.gameActive());  // pure heartbeat, no rules side effects
+
+    wire.clearSent();
+    room.enqueueMessage(peer, nlohmann::json{{"type", "pong"}});
+    room.pump();
+    CHECK(wire.sent().empty());      // a pong is not echoed back
 }

@@ -62,6 +62,7 @@ public:
     }
 
     void close(PeerId peer) override { disconnect(peer); }
+    bool heartbeatEnabled() const override { return false; }  // #41: no wire
 
     std::vector<Sent> sent() const {
         std::lock_guard<std::mutex> lock(mutex_);

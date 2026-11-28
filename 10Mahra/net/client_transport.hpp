@@ -58,6 +58,8 @@ public:
 private:
     static constexpr int kConnectTimeoutMs = 2000;
     static constexpr int kPollTimeoutMs = 100;
+    static constexpr int kHeartbeatMs = 5000;  // #41: app-level ping interval
+    static constexpr int kStaleMs = 20000;     // #41: drop a silent host
 
     void run();
     int openSocket();                        // -1 on failure
@@ -65,6 +67,7 @@ private:
     void flushOut(int fd);
     bool decodeInto(std::string& inBuf);  // false on protocol error
     void queueEvent(TransportEvent event);
+    void queueHeartbeat();  // #41: framed {"type":"ping"} on the network thread
 
     std::string host_;
     int port_;

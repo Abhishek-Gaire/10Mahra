@@ -42,6 +42,11 @@ public:
     virtual void broadcast(const nlohmann::json& msg) = 0;
     virtual void close(PeerId peer) = 0;
 
+    // #41: in-process loopback peers never send wire heartbeats, so GameRoom
+    // must not time them out. Real transports (TCP/Bluetooth/WS) keep the
+    // default and either send app-level pings or rely on WS control frames.
+    virtual bool heartbeatEnabled() const { return true; }
+
 protected:
     void notify(TransportEvent event) const {
         if (handler_) handler_(event);

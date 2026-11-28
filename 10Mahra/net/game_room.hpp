@@ -5,11 +5,13 @@
 // host thread drains them in pump() so the session is always touched serially.
 #pragma once
 
+#include <chrono>
 #include <cstddef>
 #include <deque>
 #include <map>
 #include <mutex>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include <nlohmann/json.hpp>
@@ -61,6 +63,7 @@ private:
     void processConnected(PeerId peer);
     void processDisconnected(PeerId peer);
     void processMessage(PeerId peer, const nlohmann::json& msg);
+    void checkHeartbeat();  // #41: drop peers that stopped answering pings
 
     // #15: after a reconnect/AI takeover, let the AI finish any pending turn
     // and emit the resulting events before persisting the new state.
@@ -86,6 +89,8 @@ private:
     std::deque<Incoming> queue_;
 
     std::map<PeerId, int> seats_;  // peer -> seat (-1 = spectator)
+    // #41: last time each peer sent anything (incl. a ping/pong).
+    std::unordered_map<PeerId, std::chrono::steady_clock::time_point> lastSeen_;
     GameSession session_;
     SettingsStore store_;
     AudioManager audio_;
