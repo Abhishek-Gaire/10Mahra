@@ -1,6 +1,10 @@
 // client_rl/android_bluetooth.cpp — #35: JNI entry points called by BtHelper.
 // The Java side owns RFCOMM sockets; these callbacks feed the same
 // BluetoothRelayTransport (and therefore GameRoom) used by TCP and loopback.
+// Android-only: keep the whole translation unit behind PLATFORM_ANDROID so
+// desktop IDEs/clangd do not try to resolve JNI headers or symbols.
+#ifdef PLATFORM_ANDROID
+
 #include <jni.h>
 
 #include <cstddef>
@@ -44,3 +48,5 @@ Java_com_nepalimahra_game_BtHelper_onBtDisconnected(JNIEnv*, jclass, jint id) {
 }
 
 }  // extern "C"
+
+#endif  // PLATFORM_ANDROID
