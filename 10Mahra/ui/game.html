@@ -1092,6 +1092,7 @@ function apply(msg) {
       state.phase = 'idle';
       showScene(state.scene);
       applySettings();
+      startMusic();
       break;
     case 'scene':
       state.scene = msg.name;
@@ -1110,6 +1111,8 @@ function apply(msg) {
       break;
     case 'deal_part':
       leavingGame = false;
+      const prevHandLen = state.hand.length;
+      const prevDealRound = state.round;
       state.hand = msg.you || [];
       state.hintId = null;                 // a new deal invalidates any hint
       state.counts = msg.counts || [0, 0, 0, 0];
@@ -1136,6 +1139,13 @@ function apply(msg) {
       renderAll();
       renderScoreboard();
       renderTrumpBadge();
+      // A fresh round (or redeal) shuffles once, then each dealt card flicks.
+      const freshDeal = prevHandLen === 0 || msg.round !== prevDealRound ||
+                        prevHandLen > state.hand.length;
+      if (freshDeal) playSound('sfx/shuffle.wav');
+      const dealt = Math.max(0, state.hand.length - (freshDeal ? 0 : prevHandLen));
+      for (let i = 0; i < dealt; i++)
+        playSound(variation('card_deal', 3), { delay: i * 60 });
       break;
     case 'state': {
       // #15 reconnect / resume: one redacted snapshot rebuilds the whole table.
@@ -1187,6 +1197,7 @@ function apply(msg) {
       state.trump = msg.suit;
       $('trump-modal').classList.remove('open');
       renderTrumpBadge();
+      playSound('sfx/trump_picked.wav');
       toast(`${t('trumpIs')} ${msg.symbol}`);
       break;
     case 'play_start':
@@ -1195,6 +1206,7 @@ function apply(msg) {
       state.trump = msg.trump || null;
       state.hintId = null;
       renderTrumpBadge();
+      if (msg.turn === 0) playSound('sfx/your_turn.wav');
       break;
     case 'hint':
       // #10: server-side suggestion; highlight that card in your own hand.
@@ -1214,12 +1226,19 @@ function apply(msg) {
       renderCounts(); renderHand(); cardSound();
       break;
     case 'trick_complete':
+      const prevTens = state.tens.slice();
       state.tens = msg.tens;
       state.teamCards = msg.teamCards;
       state.trickNumber = msg.trickNumber;
       state.turn = msg.turn;
       flashWinner(msg.winner);
       renderScoreboard();
+      if (typeof msg.winner === 'number' && msg.winner >= 0) {
+        const winnerTeam = msg.winner % 2;  // teams: 0+2 vs 1+3
+        playSound(winnerTeam === 0 ? 'sfx/trick_win.wav' : 'sfx/trick_lost.wav');
+        if (msg.tens[winnerTeam] > prevTens[winnerTeam])
+          playSound('sfx/ten_captured.wav', { delay: 180 });
+      }
       break;
     case 'trick_clear':
       state.trick = {}; state.ledSuit = null;
@@ -1232,6 +1251,8 @@ function apply(msg) {
       state.teamCards = msg.teamCards;
       recordHistory(msg);                // #5: one line per finished round
       applyMatch(msg);                   // #13: wins + first-to-N target
+      if (!msg.matchOver && !msg.tie && typeof msg.winnerTeam === 'number')
+        playSound(msg.winnerTeam === 0 ? 'sfx/round_win.wav' : 'sfx/round_lose.wav');
       if (!leavingGame) {
         if (state.matchOver) showMatchOver();
         else showRoundOver(msg);
@@ -1239,10 +1260,12 @@ function apply(msg) {
       break;
     case 'match_over':
       applyMatch(msg);
+      playSound(msg.winnerTeam === 0 ? 'sfx/match_win.wav' : 'sfx/match_lose.wav');
       if (!leavingGame) showMatchOver(msg);   // queued event from the round just ended
       break;
     case 'error':
-      toast(msg.message);
+      playSound('sfx/error.wav');
+      toast(msg.message, false);   // error already has its own sound
       break;
   }
   updateTurnUi();
@@ -1603,8 +1626,12 @@ function applySettings() {
 }
 
 function applyVolumes() {
-  // The music slider already reaches every browser in `settings`; a looping
-  // <audio> element can read state.settings.music here (Next Step #5).
+  if (bgm) {
+    bgm.volume = Math.min(1, state.settings.music);
+    if (state.settings.music <= 0.01) bgm.pause();
+    else if (audioReady && !document.hidden) startMusic();
+  }
+  sfxCache.forEach((el) => { el.volume = Math.min(1, state.settings.sfx); });
 }
 
 $('music-slider').addEventListener('input', (e) => {
@@ -1631,35 +1658,97 @@ $('must-hold-check').addEventListener('change', (e) => sendRule('mustHoldTrumpSu
 $('require-face-check').addEventListener('change', (e) => sendRule('requireFaceCard', e.target.checked));
 $('difficulty-select').addEventListener('change', (e) => sendRule('aiDifficulty', Number(e.target.value)));
 $('match-select').addEventListener('change', (e) => sendRule('matchTarget', Number(e.target.value)));
+// Every settings control gets the toggle blip; sliders fire it on release only.
+['music-slider', 'sfx-slider', 'speed-select', 'dealer-select', 'rotation-select',
+ 'tie-select', 'must-hold-check', 'require-face-check', 'difficulty-select',
+ 'match-select'].forEach((id) => $(id).addEventListener('change', toggleSound));
 document.querySelectorAll('.match-btn').forEach((b) =>
   b.addEventListener('click', () => {
     clickSound();
     sendRule('matchTarget', Number(b.dataset.target));
   }));
 
-// ── Sounds (AudioManager playback half) ──────────────────────────────
+// ── Sounds: all 21 effects + the looping music loop from ui/sounds/ ──
+// The host embeds the whole pack, so these URLs work from the single binary
+// and in a browser on Linux, Windows, macOS and Android alike.
+const SOUND_ROOT = (location.pathname.endsWith('/')
+  ? location.pathname
+  : location.pathname.replace(/[^/]*$/, '')) + 'sounds/';
+
 let audioCtx = null;
+let audioReady = false;
+let bgm = null;
+const sfxCache = new Map();
+
 function ensureAudio() {
-  if (!audioCtx)
-    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-  if (audioCtx.state === 'suspended') audioCtx.resume();
+  audioReady = true;
+  if (!audioCtx) {
+    try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); }
+    catch (_) { /* HTMLAudio works without a context on most browsers */ }
+  }
+  if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+  if (bgm) startMusic();
 }
 document.addEventListener('pointerdown', ensureAudio, { once: false });
 
-function blip(freq, dur, vol) {
-  if (!audioCtx || state.settings.sfx <= 0.01) return;
-  const osc = audioCtx.createOscillator();
-  const gain = audioCtx.createGain();
-  osc.type = 'triangle';
-  osc.frequency.value = freq;
-  gain.gain.setValueAtTime(vol * state.settings.sfx, audioCtx.currentTime);
-  gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + dur);
-  osc.connect(gain).connect(audioCtx.destination);
-  osc.start();
-  osc.stop(audioCtx.currentTime + dur);
+function soundEl(name) {
+  let el = sfxCache.get(name);
+  if (!el) {
+    el = new Audio(SOUND_ROOT + name);
+    el.preload = 'auto';
+    sfxCache.set(name, el);
+  }
+  return el;
 }
-function cardSound() { blip(300 + Math.random() * 80, 0.12, 0.22); }
-function clickSound() { blip(520, 0.06, 0.14); }
+
+function playSound(name, { rate = 1, volume = null, delay = 0 } = {}) {
+  if (!audioReady || state.settings.sfx <= 0.01) return;
+  const fire = () => {
+    const el = soundEl(name);
+    el.volume = Math.min(1, volume === null ? state.settings.sfx : volume);
+    el.playbackRate = rate;
+    try { el.currentTime = 0; } catch (_) { /* not seekable yet */ }
+    const p = el.play();
+    if (p && p.catch) p.catch(() => {});
+  };
+  if (delay > 0) setTimeout(fire, delay); else fire();
+}
+
+function variation(prefix, n) { return `sfx/${prefix}_${1 + Math.floor(Math.random() * n)}.wav`; }
+
+function cardSound() {
+  playSound(variation('card_play', 3), { rate: 0.95 + Math.random() * 0.1 });
+}
+function clickSound() { playSound('sfx/ui_click.wav'); }
+function backSound() { playSound('sfx/ui_back.wav'); }
+function toggleSound() { playSound('sfx/ui_toggle.wav'); }
+
+function startMusic() {
+  if (!bgm) {
+    bgm = new Audio(SOUND_ROOT + 'music/bgm_loop.ogg');
+    bgm.loop = true;
+    bgm.volume = Math.min(1, state.settings.music);
+    // Safari/iOS may not decode Ogg Vorbis; the embedded WAV is the fallback.
+    bgm.addEventListener('error', () => {
+      if (bgm && bgm.src.endsWith('.ogg')) {
+        bgm.src = SOUND_ROOT + 'music/bgm_loop.wav';
+        if (audioReady && state.settings.music > 0.01) {
+          const p = bgm.play();
+          if (p && p.catch) p.catch(() => {});
+        }
+      }
+    });
+  }
+  if (audioReady && state.settings.music > 0.01) {
+    const p = bgm.play();
+    if (p && p.catch) p.catch(() => {});
+  }
+}
+document.addEventListener('visibilitychange', () => {
+  if (!bgm) return;
+  if (document.hidden) bgm.pause();
+  else if (audioReady && state.settings.music > 0.01) startMusic();
+});
 
 // ── i18n ─────────────────────────────────────────────────────────────
 const I18N = {
@@ -1746,7 +1835,8 @@ function applyLang() {
 
 // ── Toast ────────────────────────────────────────────────────────────
 let toastTimer = null;
-function toast(msg) {
+function toast(msg, sound = true) {
+  if (sound) playSound('sfx/toast.wav');
   const el = $('toast');
   el.textContent = msg;
   el.classList.add('show');
@@ -1769,7 +1859,7 @@ $('btn-stats').addEventListener('click', () => {
   net.send({ type: 'goto_scene', scene: 'stats' });
 });
 $('btn-stats-back').addEventListener('click', () => {
-  clickSound();
+  backSound();
   net.send({ type: 'goto_scene', scene: 'home' });
 });
 $('btn-reset-stats').addEventListener('click', () => {
@@ -1777,7 +1867,7 @@ $('btn-reset-stats').addEventListener('click', () => {
   net.send({ type: 'reset_stats' });
 });
 $('btn-back').addEventListener('click', () => {
-  clickSound();
+  backSound();
   net.send({ type: 'goto_scene', scene: 'home' });
 });
 $('btn-hint').addEventListener('click', () => {
@@ -1789,7 +1879,9 @@ $('btn-leave').addEventListener('click', () => {
   clickSound();
   $('confirm-modal').classList.add('open');
 });
-$('btn-leave-no').addEventListener('click', () => $('confirm-modal').classList.remove('open'));
+$('btn-leave-no').addEventListener('click', () => {
+  backSound(); $('confirm-modal').classList.remove('open');
+});
 $('btn-leave-yes').addEventListener('click', () => {
   $('confirm-modal').classList.remove('open');
   leavingGame = true;

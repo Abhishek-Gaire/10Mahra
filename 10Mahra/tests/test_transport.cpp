@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "bluetooth_relay_transport.hpp"
+#include "embedded_sounds.hpp"
 #include "game_room.hpp"
 #include "loopback_transport.hpp"
 #include "net_link.hpp"
@@ -655,4 +656,23 @@ TEST_CASE("threaded local link hosts the session off the render thread") {
 
     link.stop();
     CHECK_FALSE(link.connected());
+}
+
+TEST_CASE("embedded sound pack: every asset decodes to a real audio file") {
+    const auto& all = embeddedSounds();
+    if (all.empty()) return;  // builds without Python have no generated bank
+
+    CHECK(all.size() == 23);  // 21 effects + 2 music formats
+    for (const auto& asset : all) {
+        const std::string bytes = decodeSound(asset);
+        REQUIRE_FALSE(bytes.empty());
+        const std::string magic = bytes.substr(0, 4);
+        if (std::string(asset.ext) == ".wav") CHECK(magic == "RIFF");
+        else CHECK(magic == "OggS");
+    }
+    CHECK(findSound("sfx/card_play_1.wav") != nullptr);
+    CHECK(findSound("music/bgm_loop.ogg") != nullptr);
+    CHECK(findSound("music/bgm_loop.wav") != nullptr);
+    CHECK(findSound("missing.wav") == nullptr);
+    CHECK(base64Decode(base64Encode(reinterpret_cast<const unsigned char*>("hey"), 3)) == "hey");
 }

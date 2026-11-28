@@ -55,7 +55,7 @@ private:
     void handleHttp(Conn& c, const std::string& request);
     void handleWsData(Conn& c);
     void respond(Conn& c, const std::string& status, const std::string& type,
-                 const std::string& body);
+                 const std::string& body, bool cacheable = false);
 
     PeerId nextPeerId_ = 1;
     int port_;

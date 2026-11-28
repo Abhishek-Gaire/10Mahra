@@ -323,14 +323,26 @@ void App::applyQueued(float dt) {
     if (type == "welcome" || type == "deal_part") leaving_ = false;
     if (type == "transition")
         fadeTarget_ = (ev.value("phase", std::string()) == "out") ? 1.0f : 0.0f;
+    // The whole sound pack, scaled by the host's SFX / music settings.
+    const float sfx = static_cast<float>(state_.settings().sfx);
+    if (type == "welcome" || type == "settings")
+        soundBank().startMusic(static_cast<float>(state_.settings().music));
     if (!state_.toast().empty() && state_.toast() != lastServerToast_) {
         showToast(state_.toast());
+        soundBank().play(SoundKind::Toast, sfx * 0.6f);
         lastServerToast_ = state_.toast();
     }
-    // #8: one distinct sound per moment, scaled by the host's SFX setting.
-    const float sfx = static_cast<float>(state_.settings().sfx);
-    if (type == "card_played") {
-        soundBank().play(SoundKind::CardPlay, sfx * 0.6f);
+    const int myTeam = state_.mySeat() % 2;
+    if (type == "deal_part") {
+        soundBank().play(SoundKind::Shuffle, sfx * 0.5f);
+        soundBank().playVariation("card_deal", 3, sfx * 0.4f);
+    } else if (type == "trump_picked") {
+        soundBank().play(SoundKind::TrumpPicked, sfx * 0.8f);
+    } else if (type == "play_start") {
+        if (ev.value("turn", -1) == state_.mySeat())
+            soundBank().play(SoundKind::YourTurn, sfx * 0.7f);
+    } else if (type == "card_played") {
+        soundBank().playVariation("card_play", 3, sfx * 0.6f);
 #ifdef PLATFORM_ANDROID
         // #11: short buzz when the turn comes back to this seat.
         if (state_.scene() == Scene::Gameplay &&
@@ -339,23 +351,33 @@ void App::applyQueued(float dt) {
 #endif
     } else if (type == "trick_complete") {
         const int winner = ev.value("winner", -1);
-        const bool ours = winner >= 0 && winner % 2 == state_.mySeat() % 2;
+        const bool ours = winner >= 0 && winner % 2 == myTeam;
         const auto tens = state_.tens();
         const bool ten = tens[0] != tensBefore[0] || tens[1] != tensBefore[1];
         if (ten) soundBank().play(SoundKind::TenCaptured, sfx * 0.85f);
-        else if (ours) soundBank().play(SoundKind::TrickWin, sfx * 0.7f);
+        else soundBank().play(ours ? SoundKind::TrickWin : SoundKind::TrickLost,
+                              sfx * 0.7f);
 #ifdef PLATFORM_ANDROID
         // #11: a captured ten gets a longer pulse (stronger for our team);
         // ordinary tricks stay silent so a round does not buzz 13 times.
         if (ten && state_.scene() == Scene::Gameplay)
             nepali::rl::android::vibrate(ours ? 45 : 25);
 #endif
-    } else if (type == "round_over" &&
-               ev.value("winnerTeam", -1) == state_.mySeat() % 2) {
-        soundBank().play(SoundKind::RoundWin, sfx);
+    } else if (type == "round_over" && !ev.value("matchOver", false)) {
+        const int winnerTeam = ev.value("winnerTeam", -1);
+        if (winnerTeam >= 0 && !ev.value("tie", false))
+            soundBank().play(winnerTeam == myTeam ? SoundKind::RoundWin
+                                                  : SoundKind::RoundLose, sfx);
 #ifdef PLATFORM_ANDROID
-        nepali::rl::android::vibrate(70);
+        if (winnerTeam == myTeam) nepali::rl::android::vibrate(70);
 #endif
+    } else if (type == "match_over") {
+        const int winnerTeam = ev.value("winnerTeam", -1);
+        if (winnerTeam >= 0)
+            soundBank().play(winnerTeam == myTeam ? SoundKind::MatchWin
+                                                  : SoundKind::MatchLose, sfx);
+    } else if (type == "error") {
+        soundBank().play(SoundKind::Error, sfx * 0.8f);
     }
 
     wait_ = delayFor(ev);
@@ -366,6 +388,7 @@ void App::applyQueued(float dt) {
 }
 
 void App::update(float dt) {
+    soundBank().updateMusic();  // keep the embedded OGG loop streaming
     actions_ = actionTracker_.sample();
     // #34: hotspot can be turned on/off from Settings while the app is open.
     hotspotTimer_ -= dt;

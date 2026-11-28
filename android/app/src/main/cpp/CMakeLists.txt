@@ -12,6 +12,21 @@ endif()
 
 set(NEPALI_SRC "${NEPALI_ROOT}/10Mahra")
 
+# Bake the whole sound pack into the shared library, so the Android client
+# needs no file access (APK assets) and plays every sound like desktop does.
+find_package(Python3 QUIET COMPONENTS Interpreter)
+set(NEPALI_GENERATED_DIR "${CMAKE_BINARY_DIR}/generated")
+if(Python3_Interpreter_FOUND AND EXISTS "${NEPALI_SRC}/ui/sounds")
+    file(MAKE_DIRECTORY "${NEPALI_GENERATED_DIR}")
+    execute_process(
+        COMMAND "${Python3_EXECUTABLE}" "${NEPALI_SRC}/tools/embed_sounds.py"
+                "${NEPALI_SRC}/ui/sounds" "${NEPALI_GENERATED_DIR}/embedded_sounds.h"
+        RESULT_VARIABLE embed_result ERROR_VARIABLE embed_err)
+    if(NOT embed_result EQUAL 0)
+        message(WARNING "sound embedding failed: ${embed_err}")
+    endif()
+endif()
+
 # Use the vendored raylib (no downloads) in its Android configuration.
 set(PLATFORM "Android" CACHE STRING "Raylib target platform" FORCE)
 set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
@@ -46,6 +61,7 @@ add_library(nepali_game SHARED
 target_include_directories(nepali_game PRIVATE
     "${NEPALI_SRC}/core"
     "${NEPALI_SRC}/net"
+    "${NEPALI_GENERATED_DIR}"
     "${NEPALI_SRC}/client_rl"
     "${NEPALI_SRC}/client_rl/px"
     "${NEPALI_SRC}/third_party"

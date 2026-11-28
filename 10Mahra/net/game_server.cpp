@@ -19,6 +19,7 @@
 #if __has_include("embedded_ui.h")
 #include "embedded_ui.h"  // optional single-binary UI (tools/embed_html.py)
 #endif
+#include "embedded_sounds.hpp"  // generated sound bank (tools/embed_sounds.py)
 
 namespace nepali {
 namespace {
@@ -29,6 +30,30 @@ std::string readIcon(const char* name) {
     const std::string paths[] = {
         std::string("../assets/icons/web/") + name,
         std::string("assets/icons/web/") + name,
+    };
+    for (const std::string& path : paths) {
+        std::ifstream in(path, std::ios::binary);
+        if (in) return std::string(std::istreambuf_iterator<char>(in),
+                                   std::istreambuf_iterator<char>());
+    }
+    return {};
+}
+
+// Sounds come from the embedded table first (works in the single binary and on
+// Android). The disk paths are a convenience for running straight from source;
+// names are tightly validated because this is still a plain HTTP file route.
+std::string readSoundFile(const std::string& name) {
+    if (name.empty() || name.front() == '/' || name.find("..") != std::string::npos ||
+        name.find('\\') != std::string::npos)
+        return {};
+    for (unsigned char ch : name)
+        if (!(std::isalnum(ch) || ch == '/' || ch == '_' || ch == '-' || ch == '.'))
+            return {};
+    const std::string paths[] = {
+        "ui/sounds/" + name,
+        "../ui/sounds/" + name,
+        "../10Mahra_sounds/" + name,
+        "10Mahra_sounds/" + name,
     };
     for (const std::string& path : paths) {
         std::ifstream in(path, std::ios::binary);
@@ -212,6 +237,21 @@ void GameServer::handleHttp(Conn& c, const std::string& request) {
         }
     }
     if (path == "/favicon.ico") { respond(c, "204 No Content", "text/plain", ""); return; }
+
+    // Sound pack: every asset is embedded, so this works from the single
+    // binary and on every host OS; disk is only a development fallback.
+    if (path.rfind("/sounds/", 0) == 0) {
+        const std::string name = path.substr(std::string("/sounds/").size());
+        const SoundAsset* asset = findSound(name);
+        std::string body = asset ? decodeSound(*asset) : readSoundFile(name);
+        if (!body.empty()) {
+            const char* type = asset ? asset->type :
+                (name.size() >= 4 && name.compare(name.size() - 4, 4, ".ogg") == 0
+                     ? "audio/ogg" : "audio/wav");
+            respond(c, "200 OK", type, body, true);
+            return;
+        }
+    }
     if (path == "/" || path == "/index.html" || path == "/game.html") {
         respond(c, "200 OK", "text/html; charset=utf-8", html_);
         return;
@@ -220,12 +260,13 @@ void GameServer::handleHttp(Conn& c, const std::string& request) {
 }
 
 void GameServer::respond(Conn& c, const std::string& status, const std::string& type,
-                         const std::string& body) {
+                         const std::string& body, bool cacheable) {
     c.outBuf += "HTTP/1.1 " + status + "\r\n"
                 "Content-Type: " + type + "\r\n"
                 "Content-Length: " + std::to_string(body.size()) + "\r\n"
-                "Cache-Control: no-store\r\n"
-                "Connection: close\r\n\r\n" + body;
+                + (cacheable ? std::string("Cache-Control: public, max-age=86400\r\n")
+                             : std::string("Cache-Control: no-store\r\n"))
+                + "Connection: close\r\n\r\n" + body;
     flush(c);
     c.closeAfterFlush = true;
 }

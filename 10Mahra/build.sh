@@ -10,8 +10,14 @@ if command -v python3 >/dev/null 2>&1 && [ -f ui/game.html ]; then
     python3 tools/embed_html.py ui/game.html net/embedded_ui.h
 fi
 
+# Embed all 21 effects + the music loop so the sounds work in the single
+# binary and on Linux / Windows / macOS / Android without external files.
+if command -v python3 >/dev/null 2>&1 && [ -d ui/sounds ]; then
+    python3 tools/embed_sounds.py ui/sounds net/embedded_sounds.h
+fi
+
 # Layering (roadmap #27): client -> net -> core. #40 adds sim/tests on core.
-CXXFLAGS="-std=c++17 -O2 -Wall -Wextra -pthread -Ithird_party -Icore -Inet -Iclient -Isim"
+CXXFLAGS="-std=c++17 -O2 -Wall -Wextra -pthread -Ithird_party -Icore -Inet -Iclient -Iclient_rl -Isim"
 
 # Game server / browser UI client (#36: GameServer is a Transport adapter).
 g++ $CXXFLAGS -o build/nepali_card_game \

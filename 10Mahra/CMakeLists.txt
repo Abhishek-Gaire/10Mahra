@@ -12,6 +12,23 @@ find_package(Threads REQUIRED)
 get_filename_component(NEPALI_REPO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
 set(NEPALI_ICON_ROOT "${NEPALI_REPO_ROOT}/assets/icons")
 
+# Sound pack: bake every WAV/OGG into a header in the build tree so the HTTP
+# server and the native client can play them from memory on every platform
+# (including the single binary and an Android APK). No downloads at build time.
+find_package(Python3 QUIET COMPONENTS Interpreter)
+set(NEPALI_GENERATED_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
+if(Python3_Interpreter_FOUND AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/ui/sounds")
+    file(MAKE_DIRECTORY "${NEPALI_GENERATED_DIR}")
+    execute_process(
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/embed_sounds.py"
+                "${CMAKE_CURRENT_SOURCE_DIR}/ui/sounds"
+                "${NEPALI_GENERATED_DIR}/embedded_sounds.h"
+        RESULT_VARIABLE embed_result OUTPUT_VARIABLE embed_out ERROR_VARIABLE embed_err)
+    if(NOT embed_result EQUAL 0)
+        message(WARNING "sound embedding failed: ${embed_err}")
+    endif()
+endif()
+
 # #28: the raylib client is opt-in. core/net and all tests stay GL-free; the
 # vendored raylib (third_party/raylib, pinned tag 6.2) is only compiled when
 # this option is on. No downloads at configure/build time.
@@ -40,7 +57,9 @@ add_library(nepali_net STATIC
     net/client_transport.cpp
     net/host_address.cpp
     net/settings_store.cpp)
-target_include_directories(nepali_net PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/net)
+target_include_directories(nepali_net PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/net
+    ${NEPALI_GENERATED_DIR})
 target_link_libraries(nepali_net PUBLIC nepali_core nlohmann_json Threads::Threads)
 
 # client: HTTP/WebSocket host bootstrap; the native UI lives in client_rl (#28).

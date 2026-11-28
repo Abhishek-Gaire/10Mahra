@@ -27,6 +27,34 @@ inline std::string base64Encode(const unsigned char* data, size_t len) {
     return out;
 }
 
+// Inverse of base64Encode(). Whitespace is ignored and '=' ends the payload;
+// used by the generated sound bank to turn embedded base64 back into bytes.
+inline std::string base64Decode(const std::string& in) {
+    static const char* tbl =
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    int value[256];
+    for (int i = 0; i < 256; ++i) value[i] = -1;
+    for (int i = 0; i < 64; ++i) value[static_cast<unsigned char>(tbl[i])] = i;
+
+    std::string out;
+    out.reserve(in.size() / 4 * 3);
+    unsigned bits = 0;
+    int count = 0;
+    for (char ch : in) {
+        if (ch == '=') break;
+        if (ch == '\r' || ch == '\n' || ch == ' ' || ch == '\t') continue;
+        const int v = value[static_cast<unsigned char>(ch)];
+        if (v < 0) continue;
+        bits = (bits << 6) | static_cast<unsigned>(v);
+        count += 6;
+        if (count >= 8) {
+            count -= 8;
+            out.push_back(static_cast<char>((bits >> count) & 0xFF));
+        }
+    }
+    return out;
+}
+
 inline std::string sha1(const std::string& input) {
     uint32_t h[5] = {0x67452301u, 0xEFCDAB89u, 0x98BADCFEu, 0x10325476u, 0xC3D2E1F0u};
 

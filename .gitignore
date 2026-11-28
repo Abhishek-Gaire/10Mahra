@@ -13,6 +13,8 @@ Makefile
 
 # Generated from ui/game.html by build.sh
 10Mahra/net/embedded_ui.h
+# Generated from ui/sounds/ by tools/embed_sounds.py
+10Mahra/net/embedded_sounds.h
 
 # Runtime state (created with defaults on first run)
 10Mahra/settings.json
