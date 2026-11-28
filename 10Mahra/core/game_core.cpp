@@ -322,6 +322,13 @@ bool GameSession::fromJson(const nlohmann::json& j) {
                     rec.dealer < 0 || rec.dealer > 3 || rt[0] < 0 || rt[1] < 0 ||
                     rw[0] < 0 || rw[1] < 0) return false;
                 rec.tens = rt;
+                // #41: additive — histories saved before the card tiebreak
+                // have no card tally; the UI only shows it when present.
+                if (hr.contains("cards")) {
+                    auto rc = hr["cards"].get<std::array<int, 2>>();
+                    if (rc[0] < 0 || rc[1] < 0 || (rc[0] + rc[1]) % 4) return false;
+                    rec.cards = rc;
+                }
                 rec.matchWins = rw;
                 history.push_back(rec);
             }
@@ -355,6 +362,25 @@ bool GameSession::fromJson(const nlohmann::json& j) {
     }
 }
 
+// ── round verdict — tens first, then captured cards (#41) ─────────────
+RoundOutcome GameSession::decideRound() const {
+    // 3 tens wins immediately (possibly before trick 13); 4 is a sweep.
+    if (tens_[0] >= 3 || tens_[1] >= 3) {
+        const int w = tens_[0] >= 3 ? 0 : 1;
+        return {false, w, tens_[w] == 4 ? "four_tens" : "three_tens"};
+    }
+
+    // 2–2 after all 13 tricks: the team that won more cards takes the round.
+    // cardsWon_ are multiples of 4 summing to 52, so after 13 (odd) tricks the
+    // tallies are always unequal — the fallback below only guards crafted or
+    // older states. Mid-round 2–2 is not a verdict yet.
+    const bool complete = phase_ == Phase::RoundOver || trickNumber_ == kCardsPerHand;
+    if (complete && cardsWon_[0] != cardsWon_[1])
+        return {false, cardsWon_[0] > cardsWon_[1] ? 0 : 1, "card_count"};
+
+    return {true, -1, "tie"};
+}
+
 nlohmann::json GameSession::stateEvent(int seat) const {
     if (seat < 0) seat = 0;
     nlohmann::json cards = nlohmann::json::array();
@@ -374,12 +400,8 @@ nlohmann::json GameSession::stateEvent(int seat) const {
     nlohmann::json history = nlohmann::json::array();
     for (const auto& r : history_) history.push_back(r.toJson());
 
-    int winnerTeam = -1;
-    std::string reason = "tie";
-    if (phase_ == Phase::RoundOver && (tens_[0] >= 3 || tens_[1] >= 3)) {
-        winnerTeam = tens_[0] >= 3 ? 0 : 1;
-        reason = tens_[winnerTeam] == 4 ? "four_tens" : "three_tens";
-    }
+    const RoundOutcome outcome = decideRound();
+    const int winnerTeam = outcome.winnerTeam;
 
     return {{"type", "state"}, {"seat", seat}, {"you", cards},
             {"counts", counts}, {"phase", phaseName(phase_)},
@@ -388,7 +410,7 @@ nlohmann::json GameSession::stateEvent(int seat) const {
             {"trump", trump}, {"trumpChosen", trumpChosen_},
             {"turn", turn_}, {"leader", leader_},
             {"trickNumber", trickNumber_}, {"trick", trick},
-            {"tie", winnerTeam < 0}, {"winnerTeam", winnerTeam}, {"reason", reason},
+            {"tie", outcome.tie}, {"winnerTeam", winnerTeam}, {"reason", outcome.reason},
             {"rules", rules_.toJson()}, {"matchWins", matchWins_},
             {"matchTarget", rules_.matchTarget}, {"matchOver", matchOver_},
             {"history", history}};
@@ -619,14 +641,14 @@ void GameSession::resolveTrick(std::vector<nlohmann::json>& events) {
 // ── SEAM 3: round end + dealer rotation ──────────────────────────────
 void GameSession::finishRound(std::vector<nlohmann::json>& events) {
     const int dealtBy = dealer_;                   // dealer of the round just played
-    const bool tie = !roundDecided();              // only possible after 13 tricks
-    int winnerTeam = tie ? -1 : (tens_[0] >= 3 ? 0 : 1);
-    std::string reason = tie ? "tie"
-                      : (tens_[winnerTeam] == 4 ? "four_tens" : "three_tens");
+    const RoundOutcome outcome = decideRound();
+    const bool tie = outcome.tie;
+    const int winnerTeam = outcome.winnerTeam;
+    const std::string& reason = outcome.reason;
 
     redealCount_ = 0;                  // next round gets a fresh retry budget
-    // #13: every won round is ONE match win — a four-ten sweep is no different
-    // from a three-ten win. Ties score for nobody.
+    // #13: every won round is ONE match win — a sweep or a 2–2 card-count
+    // win is no different from a three-ten win. Ties score for nobody.
     if (!tie) {
         ++matchWins_[winnerTeam];
         if (rules_.matchTarget > 0 && matchWins_[winnerTeam] >= rules_.matchTarget)
@@ -634,8 +656,8 @@ void GameSession::finishRound(std::vector<nlohmann::json>& events) {
     }
 
     // #14: dealer rotation. House keeps the original placeholder rule:
-    // 3 tens → +1, sweep → +3, tie → unchanged. The other modes apply one
-    // direction to every decided round; None keeps the dealer.
+    // 3 tens / card count → +1, sweep → +3, tie → unchanged. The other modes
+    // apply one direction to every decided round; None keeps the dealer.
     const bool rotate = !tie || rules_.tie == TieRule::RotateDealer;
     if (rotate) {
         int step = 0;
@@ -661,6 +683,7 @@ void GameSession::finishRound(std::vector<nlohmann::json>& events) {
     rec.winnerTeam = winnerTeam;
     rec.dealer = dealtBy;
     rec.tens = tens_;
+    rec.cards = cardsWon_;
     rec.matchWins = matchWins_;
     rec.reason = reason;
     history_.push_back(rec);

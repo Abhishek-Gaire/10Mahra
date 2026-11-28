@@ -1051,7 +1051,9 @@ function recordHistory(msg) {
   if (state.history.some((r) => r.round === msg.round)) return;  // no duplicates
   state.history.push({
     round: msg.round, winnerTeam: msg.winnerTeam, dealer: msg.dealer,
-    tens: msg.tens || [0, 0], matchWins: msg.matchWins || state.matchWins,
+    tens: msg.tens || [0, 0],
+    cards: msg.cards || msg.teamCards || [0, 0],   // #41: 2–2 tiebreak
+    matchWins: msg.matchWins || state.matchWins,
     reason: msg.reason || 'tie',
   });
   if (state.history.length > 20) state.history.shift();
@@ -1081,7 +1083,9 @@ function renderStats() {
                 : r.winnerTeam === 0 ? t('yourTeam') : t('opponents');
     const result = `<span>R${r.round} · <span class="${cls}">${label}</span></span>`;
     const detail = `${t('tens')} ${(r.tens || [0, 0]).join(':')}` +
-      (r.reason === 'four_tens' ? ` · ${t('sweepShort')}` : '');
+      (r.reason === 'four_tens' ? ` · ${t('sweepShort')}` : '') +
+      (r.reason === 'card_count'
+        ? ` · ${t('cardsShort')} ${(r.cards || [0, 0]).join(':')}` : '');
     li.innerHTML = `${result}<span>${detail}</span>`;
     list.appendChild(li);
   });
@@ -1200,7 +1204,8 @@ function apply(msg) {
         state.phase = 'roundover';
         if (state.matchOver) showMatchOver();
         else showRoundOver({ tie: msg.tie, winnerTeam: msg.winnerTeam,
-                             tens: msg.tens, reason: msg.reason });
+                             tens: msg.tens, teamCards: msg.teamCards,
+                             reason: msg.reason });
       } else {
         state.phase = 'idle';
       }
@@ -1571,6 +1576,13 @@ function showRoundOver(msg) {
     const li = document.createElement('li');
     li.textContent = t('tensResult', msg.tens[0], msg.tens[1]);
     list.appendChild(li);
+    if (msg.reason === 'card_count') {
+      const cards = document.createElement('li');
+      cards.textContent = t('cardCountResult',
+        (msg.teamCards || state.teamCards || [0, 0])[0],
+        (msg.teamCards || state.teamCards || [0, 0])[1]);
+      list.appendChild(cards);
+    }
     if (msg.reason === 'four_tens') {
       const sweep = document.createElement('li');
       sweep.textContent = t('sweep');
@@ -1791,6 +1803,8 @@ const I18N = {
     trumpIs: 'Trump is', tie: 'Tie', sameDealer: 'Same dealer deals again',
     yourTeamWins: 'Your team wins!', opponentsWin: 'Opponents win',
     tensResult: (a, b) => `Tens — Your team ${a} : ${b} Opponents`,
+    cardCountResult: (a, b) => `Cards won — Your team ${a} : ${b} Opponents`,
+    cardsShort: 'cards',
     sweep: 'All four 10s — sweep!', nextRound: 'Next Round',
     matchLength: 'Rounds to win (a sweep counts as one)', unlimited: 'Unlimited',
     startingDealer: 'Starting Dealer', dealerRotation: 'Dealer Rotation',
@@ -1826,6 +1840,8 @@ const I18N = {
     trumpIs: 'ट्रम्प', tie: 'बराबरी', sameDealer: 'उही डिलरले फेरि बाँड्छ',
     yourTeamWins: 'तपाईंको टोली विजयी!', opponentsWin: 'प्रतिद्वन्द्वी विजयी',
     tensResult: (a, b) => `दस — तपाईं ${a} : ${b} प्रतिद्वन्द्वी`,
+    cardCountResult: (a, b) => `जितेका कार्ड — तपाईं ${a} : ${b} प्रतिद्वन्द्वी`,
+    cardsShort: 'कार्ड',
     sweep: 'चारै दस — स्वीप!', nextRound: 'अर्को राउन्ड',
     matchLength: 'जित्नुपर्ने राउन्ड (स्वीप पनि एक जित)', unlimited: 'असीमित',
     startingDealer: 'सुरुको डिलर', dealerRotation: 'डिलर घुमाइ',

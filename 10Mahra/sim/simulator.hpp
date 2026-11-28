@@ -29,6 +29,7 @@ struct Stats {
     long long ties = 0;
     long long sweeps = 0;       // four_tens
     long long threeTens = 0;
+    long long cardWins = 0;     // #41: 2–2 on tens, won on card count
     long long tricks = 0;
 };
 
@@ -157,11 +158,21 @@ inline void checkEvents(const GameSession& s,
             rs.winnerTeam = j.at("winnerTeam").get<int>();
             auto finalTens = j.at("tens").get<std::array<int, 2>>();
             SIM_ASSERT(finalTens == rs.tens, "round_over tens disagree with tricks");
+            auto finalCards = j.at("teamCards").get<std::array<int, 2>>();
+            SIM_ASSERT(finalCards == rs.cardsWon, "round_over card tally disagrees with tricks");
+            SIM_ASSERT(finalCards[0] + finalCards[1] == 4 * rs.tricks,
+                       "round_over card tally does not match trick count");
 
             if (rs.tie) {
                 SIM_ASSERT((rs.reason == "tie" && rs.winnerTeam == -1 &&
-                            finalTens == (std::array<int, 2>{2, 2}) && rs.tricks == 13),
+                            finalTens == (std::array<int, 2>{2, 2}) &&
+                            finalCards[0] == finalCards[1] && rs.tricks == 13),
                            "bad tie round");
+            } else if (rs.reason == "card_count") {
+                SIM_ASSERT(rs.winnerTeam == 0 || rs.winnerTeam == 1, "bad winner team");
+                SIM_ASSERT(finalTens == (std::array<int, 2>{2, 2}) && rs.tricks == 13 &&
+                           finalCards[rs.winnerTeam] > finalCards[1 - rs.winnerTeam],
+                           "card-count win without more cards");
             } else {
                 SIM_ASSERT(rs.winnerTeam == 0 || rs.winnerTeam == 1, "bad winner team");
                 SIM_ASSERT(finalTens[rs.winnerTeam] >= 3 &&
@@ -237,7 +248,8 @@ inline Stats runWithRules(int games, const Rules& rules,
         if (rs.tie) ++st.ties;
         else {
             ++st.teamWins[rs.winnerTeam];
-            if (rs.reason == "four_tens") ++st.sweeps;
+            if (rs.reason == "card_count") ++st.cardWins;
+            else if (rs.reason == "four_tens") ++st.sweeps;
             else ++st.threeTens;
         }
     }
@@ -259,6 +271,7 @@ inline std::string format(const Stats& st) {
         << "   ties: " << st.ties << " (" << pct(st.ties) << "%)"
         << "\nsweeps: " << st.sweeps
         << "   three-tens wins: " << st.threeTens
+        << "   card-count wins: " << st.cardWins
         << "   avg tricks/round: "
         << (static_cast<double>(st.tricks) / static_cast<double>(st.games));
     return out.str();

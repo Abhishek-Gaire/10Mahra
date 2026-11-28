@@ -87,6 +87,30 @@ Card firstAiPlay(const nlohmann::json& snap, unsigned seed = 0) {
     return Card();
 }
 
+// #41: one trick left, already 2–2 on tens. `cards` sums to 48 (12 tricks).
+// Every remaining card is a spade and `winnerSeat` holds the ace, so the last
+// trick — and therefore the card-count verdict — is fully deterministic.
+nlohmann::json tiebreakSnapshot(const Rules& rules, std::array<int, 2> cards,
+                                int winnerSeat) {
+    nlohmann::json hands = nlohmann::json::array();
+    const Rank low[] = {Rank::Two, Rank::Three, Rank::Four};
+    int k = 0;
+    for (int seat = 0; seat < 4; ++seat) {
+        const Card c = (seat == winnerSeat)
+            ? Card(Suit::Spades, Rank::Ace) : Card(Suit::Spades, low[k++]);
+        hands.push_back(nlohmann::json::array({c.id()}));
+    }
+    return {{"version", GameSession::kSnapshotVersion}, {"phase", "playing"},
+            {"round", 1}, {"dealer", 3}, {"picker", 0}, {"leader", 0},
+            {"turn", 0}, {"trump", "H"}, {"trumpChosen", true},
+            {"trickNumber", 12}, {"tens", {2, 2}}, {"cardsWon", cards},
+            {"hands", hands}, {"deck", nlohmann::json::array()},
+            {"trick", nlohmann::json::array()},
+            {"humanSeats", {false, false, false, false}},
+            {"rules", rules.toJson()}, {"matchWins", {0, 0}},
+            {"matchOver", false}, {"history", nlohmann::json::array()}};
+}
+
 }  // namespace
 
 TEST_CASE("two-stage deal conserves all 52 cards") {
@@ -209,11 +233,84 @@ TEST_CASE("a full round satisfies every invariant") {
     CHECK(sim::totalCards(g) == 52);
 }
 
+TEST_CASE("#41 a 2–2 ten split is won by the team holding more cards") {
+    Rules rules;
+    GameSession g;
+    // 36:12 after 12 tricks; seat 0 (South) wins the last trick → 40:12.
+    REQUIRE(g.fromJson(tiebreakSnapshot(rules, {36, 12}, 0)));
+    std::vector<nlohmann::json> events;
+    REQUIRE(g.playAiTurn(events));
+    CHECK(g.phase() == Phase::RoundOver);
+
+    nlohmann::json over;
+    for (const auto& ev : events)
+        if (ev["type"] == "round_over") over = ev;
+    REQUIRE(over.is_object());
+    CHECK_FALSE(over["tie"].get<bool>());
+    CHECK(over["winnerTeam"].get<int>() == 0);
+    CHECK(over["reason"].get<std::string>() == "card_count");
+    CHECK(over["tens"].get<std::array<int, 2>>() == std::array<int, 2>{2, 2});
+    CHECK(over["teamCards"].get<std::array<int, 2>>() == std::array<int, 2>{40, 12});
+    CHECK(g.matchWins(0) == 1);              // one match win, like any round win
+    CHECK(g.matchWins(1) == 0);
+    CHECK(over["dealer"].get<int>() == 0);   // House rotation: decided → +1
+    CHECK(over["picker"].get<int>() == 1);
+
+    // A reconnect must see the same verdict from the authoritative snapshot.
+    GameSession reconnect;
+    REQUIRE(reconnect.fromJson(g.toJson()));
+    const auto st = reconnect.stateEvent(0);
+    CHECK_FALSE(st["tie"].get<bool>());
+    CHECK(st["winnerTeam"].get<int>() == 0);
+    CHECK(st["reason"].get<std::string>() == "card_count");
+    CHECK(st["teamCards"].get<std::array<int, 2>>() == std::array<int, 2>{40, 12});
+    REQUIRE(reconnect.history().size() == 1);
+    CHECK(reconnect.history()[0].cards == std::array<int, 2>{40, 12});
+}
+
+TEST_CASE("#41 the card-count winner is the side with more cards, not the trick winner") {
+    GameSession g;
+    // Team 1 leads 36:12; seat 2 (team 0) wins the last trick but ends 16:36.
+    REQUIRE(g.fromJson(tiebreakSnapshot(Rules{}, {12, 36}, 2)));
+    std::vector<nlohmann::json> events;
+    REQUIRE(g.playAiTurn(events));
+
+    nlohmann::json over;
+    for (const auto& ev : events)
+        if (ev["type"] == "round_over") over = ev;
+    REQUIRE(over.is_object());
+    CHECK_FALSE(over["tie"].get<bool>());
+    CHECK(over["winnerTeam"].get<int>() == 1);
+    CHECK(over["reason"].get<std::string>() == "card_count");
+    CHECK(over["teamCards"].get<std::array<int, 2>>() == std::array<int, 2>{16, 36});
+    CHECK(g.matchWins(0) == 0);
+    CHECK(g.matchWins(1) == 1);
+}
+
+TEST_CASE("#41 a card-count win counts toward a first-to-N match") {
+    Rules rules;
+    rules.matchTarget = 1;
+    GameSession g;
+    REQUIRE(g.fromJson(tiebreakSnapshot(rules, {36, 12}, 0)));
+    std::vector<nlohmann::json> events;
+    REQUIRE(g.playAiTurn(events));
+    CHECK(g.matchOver());
+    CHECK(g.matchWins(0) == 1);
+
+    bool sawMatchOver = false;
+    for (const auto& ev : events)
+        if (ev["type"] == "match_over") {
+            sawMatchOver = true;
+            CHECK(ev["winnerTeam"].get<int>() == 0);
+        }
+    CHECK(sawMatchOver);
+}
+
 TEST_CASE("simulator fuzzes 200 rounds without breaking an invariant") {
     const auto st = sim::run(200, "unit-fuzz");
     CHECK(st.games == 200);
     CHECK(st.teamWins[0] + st.teamWins[1] + st.ties == 200);
-    CHECK(st.sweeps + st.threeTens + st.ties == 200);
+    CHECK(st.sweeps + st.threeTens + st.cardWins + st.ties == 200);
 }
 
 TEST_CASE("#17 worked examples pick the specified suit") {
@@ -484,7 +581,7 @@ TEST_CASE("#16 every difficulty completes invariant-checked rounds") {
         const auto st = sim::runWithRules(120, r, "difficulty-unit", 17u);
         CHECK(st.games == 120);
         CHECK(st.teamWins[0] + st.teamWins[1] + st.ties == 120);
-        CHECK(st.sweeps + st.threeTens + st.ties == 120);
+        CHECK(st.sweeps + st.threeTens + st.cardWins + st.ties == 120);
     }
 }
 

@@ -74,6 +74,9 @@ build-cmake && ctest --test-dir build-cmake`.
   of truth for the game; where docs and code disagree, `10Mahra/core/` wins.
 - [`10Mahra/README.md`](10Mahra/README.md) — architecture, features, protocol
   and detailed test coverage.
+- [`AI_RULES_AND_SIMULATION.md`](AI_RULES_AND_SIMULATION.md) — all AI rules for
+  Easy/Normal/Hard, the #39 Hard-AI design narrative, simulator invariants and
+  measured results from real runs.
 - [`AGENTS.md`](AGENTS.md) — conventions and invariants to preserve.
 
 ## License

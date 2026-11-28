@@ -27,13 +27,23 @@ struct RoundRecord {
     int winnerTeam = -1;                 // -1 = tie
     int dealer = 0;
     std::array<int, 2> tens{0, 0};
+    std::array<int, 2> cards{0, 0};      // captured cards (the 2–2 tiebreak)
     std::array<int, 2> matchWins{0, 0};
-    std::string reason = "tie";          // three_tens | four_tens | tie
+    std::string reason = "tie";          // three_tens | four_tens | card_count | tie
 
     nlohmann::json toJson() const {
         return {{"round", round}, {"winnerTeam", winnerTeam}, {"dealer", dealer},
-                {"tens", tens}, {"matchWins", matchWins}, {"reason", reason}};
+                {"tens", tens}, {"cards", cards}, {"matchWins", matchWins},
+                {"reason", reason}};
     }
+};
+
+// The final verdict, derived only from public tallies. finishRound() writes it
+// into events and stateEvent() reuses it so a reconnect shows the same result.
+struct RoundOutcome {
+    bool tie = false;
+    int winnerTeam = -1;
+    std::string reason = "tie";
 };
 
 enum class Phase { Idle, TrumpSelection, Playing, RoundOver };
@@ -147,6 +157,7 @@ private:
     void resolveTrick(std::vector<nlohmann::json>& events);
     void finishRound(std::vector<nlohmann::json>& events);
     bool roundDecided() const { return tens_[0] >= 3 || tens_[1] >= 3; }
+    RoundOutcome decideRound() const;
     bool faceCardInEveryHand() const;
 
     Suit chooseAiTrump(int seat) const;

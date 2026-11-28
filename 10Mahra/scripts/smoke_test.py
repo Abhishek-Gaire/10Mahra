@@ -143,13 +143,21 @@ def main():
         # `dealer` on this event is already the dealer for the NEXT round.
         if msg["tie"]:
             assert t == [2, 2] and msg["winnerTeam"] == -1 and msg["reason"] == "tie"
+            assert msg["teamCards"][0] == msg["teamCards"][1], "tie needs equal card tallies"
             assert msg["dealer"] == dealer, "tie must keep the same dealer"
         else:
             wt = msg["winnerTeam"]
-            assert wt in (0, 1) and t[wt] >= 3
-            assert t[1 - wt] <= 1
-            assert msg["reason"] == ("four_tens" if t[wt] == 4 else "three_tens")
-            step = 3 if msg["reason"] == "four_tens" else 1
+            assert wt in (0, 1)
+            cards = msg["teamCards"]
+            if msg["reason"] == "card_count":
+                # #41: 2–2 on tens — the side with more captured cards wins.
+                assert t == [2, 2] and trick_no == 13
+                assert cards[wt] > cards[1 - wt]
+                step = 1
+            else:
+                assert t[wt] >= 3 and t[1 - wt] <= 1
+                assert msg["reason"] == ("four_tens" if t[wt] == 4 else "three_tens")
+                step = 3 if msg["reason"] == "four_tens" else 1
             assert msg["dealer"] == (dealer + step) % 4, "wrong dealer rotation"
         assert msg["picker"] == (msg["dealer"] + 1) % 4
         return msg

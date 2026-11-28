@@ -47,7 +47,9 @@ client / client_rl → net → core
 - Follow suit if able; if void, **any** card may be played (trumping optional,
   trump may be led at any time). Highest trump wins, else highest of led suit.
 - A team capturing **3 tens (10-cards)** wins immediately; 4 tens is a sweep;
-  a 2–2 tie after 13 tricks redeals with the same dealer.
+  a **2–2 split after 13 tricks is decided by captured cards** (`teamCards`):
+  e.g. 40 cards vs 12 wins for the 40-card side with reason `card_count`.
+  Only an exact card-count tie stays a draw and redeals with the same dealer.
 - House rules are values in `core/rules.hpp` (`Rules`), set before `newGame()`
   and delivered in `settings`. Defaults preserve the original game: starting
   dealer East (3), `House` rotation (3 tens → +1, sweep → −1), ties keep the

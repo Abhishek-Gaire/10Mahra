@@ -125,10 +125,20 @@ made** (the other modes are in `core/rules.hpp`, #14):
 |---|---|---|
 | Win by 3 tens | Winner has exactly 3 | `dealer + 1` (clockwise) |
 | Sweep | Winner has all 4 | `dealer + 3` ≡ `dealer − 1` (anti-clockwise) |
-| Tie | 2 tens each after 13 tricks | unchanged — same dealer deals again |
+| Win by cards (#41) | 2 tens each after 13 tricks, unequal card tallies | `dealer + 1` (clockwise) |
+| Tie | 2 tens each, identical card tallies | unchanged — same dealer deals again |
 
 Either winning direction hands the deal to the **losing team**; only which of
 the two losers differs. The next picker is always `(dealer + 1) % 4`.
+
+**#41 — 2–2 is decided on cards.** A team owns the cards of the tricks it wins,
+so `teamCards` sums to 52 in multiples of 4. If the tens finish 2–2, the side with
+the larger `teamCards` tally wins the round with `reason:"card_count"` and takes
+one match win. Example: team A 40 cards / 2 tens against team B 12 cards / 2 tens
+→ team A wins. Because 13 is odd, the two tallies can never be equal after a
+full round, so in normal play every round now has a winner; the tie row above is
+kept for defensive handling of older or crafted saves. `Rules.tie` still controls
+dealer rotation for a genuine tie and is otherwise unused.
 
 **Configurable (#14):** `Rules.rotation` can be `House` (default, table above),
 `Clockwise` (`+1` for any decided round), `AntiClockwise` (`−1`), or `None`;
@@ -250,7 +260,7 @@ Key design ideas:
 | `card_played` | `seat`, `card`, `turn` | `turn` is `-1` on the 4th card of a trick |
 | `trick_complete` | `winner`, `trickNumber`, `turn`, `tens`, `teamCards` | Per-team tens `[t0,t1]` and captured cards `[t0,t1]` |
 | `trick_clear` | — | Clear the trick area |
-| `round_over` | `tie`, `winnerTeam`, `reason`, `tens`, `teamCards`, `dealer`, `picker`, `round`, `matchWins`, `matchTarget`, `matchOver` | `winnerTeam` is `-1` on a tie; `reason` is `three_tens`, `four_tens` or `tie` |
+| `round_over` | `tie`, `winnerTeam`, `reason`, `tens`, `teamCards`, `dealer`, `picker`, `round`, `matchWins`, `matchTarget`, `matchOver` | `winnerTeam` is `-1` only on a true tie; `reason` is `three_tens`, `four_tens`, `card_count` (#41) or `tie` |
 | `match_over` | `winnerTeam`, `wins`, `target`, `round` | Sent after `round_over` when a team reaches the chosen round target (#13) |
 | `state` | same public fields as `deal_part` + `trick`, `turn`, `rules`, `matchWins`, `history` | Reconnect catch-up (#15): only the receiver's hand, never another seat's; #5 history replaces (not appends to) the client list |
 | `stats` | `stats` | Lifetime counters after every `round_over`/`match_over` and on `reset_stats` |
@@ -561,7 +571,7 @@ if (type == "start_game") {
 } else if (type == "next_round") {
     if (session_.phase() == Phase::RoundOver) {
         std::vector<nlohmann::json> events;
-        session_.startRound(events);           // same dealer on tie, rotated on win
+        session_.startRound(events);           // same dealer only on a true tie
         for (const auto& ev : events) sendEvent(ev);   // deal_part routed per seat
     }
 } else if (type == "join") {
@@ -741,7 +751,7 @@ Manual checklist:
 3. Later rounds with an AI picker announce trump and deal in one animated batch.
 4. Void of the led suit → all your cards remain playable.
 5. Your team reaches 3 tens → the round ends immediately.
-6. The dealer chip rotates (or stays on a 2–2 tie).
+6. The dealer chip rotates on every win, including a 2–2 decided on cards.
 
 ---
 

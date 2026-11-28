@@ -20,10 +20,12 @@ are spectators with public events only.
   is optional, and trump may be led at any time). Highest trump wins, else
   highest card of the led suit.
 - **Win:** a team that captures **3 tens (10-cards)** wins immediately — the
-  round can end before all 13 tricks. All 4 tens is a sweep. A 2–2 tie after 13
-  tricks means the same dealer deals again.
-- **Dealer rotation:** by default 3-tens win → clockwise; 4-tens sweep →
-  anti-clockwise; tie → unchanged. Other modes are selectable in Settings.
+  round can end before all 13 tricks. All 4 tens is a sweep. A 2–2 split after 13
+  tricks is decided by captured cards: the team with more cards (e.g. 40 vs 12)
+  wins. Only an exact card-count tie means the same dealer deals again.
+- **Dealer rotation:** by default 3-tens and card-count wins → clockwise;
+  4-tens sweep → anti-clockwise; tie → unchanged. Other modes are selectable in
+  Settings.
 - **Face-card rule (on by default):** after all 13 cards are dealt, every seat
   — AI included — needs at least one **J/Q/K/A**; otherwise the same dealer
   redeals the round. Toggle it in Settings.
@@ -330,7 +332,8 @@ All "10" decisions are in `core/game_core.cpp`, in three seams:
 - `pickTrump()` / `cardPlayable()` — trump selection, follow suit, void → any
 - `resolveTrick()` — highest trump, else highest of the led suit; tens to the
   trick winner's **team**
-- `finishRound()` — 3/4 tens win, tie handling, dealer rotation, match wins
+- `decideRound()` / `finishRound()` — 3/4 tens win, 2–2 card-count tiebreak,
+  tie handling, dealer rotation, match wins
 
 Configurable values (not hardcoded decisions) live in `core/rules.hpp` and are
 applied to `GameSession` before `newGame()`; the first-to-N match state
