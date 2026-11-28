@@ -280,7 +280,11 @@ static void dashedLineH(Canvas& c, float x0, float x1, float y, P col, float das
 std::string g_assetDir = "assets";
 static Texture2D* emojiTex(const std::string& n) {
     static std::map<std::string, Texture2D> m; auto it = m.find(n); if (it != m.end()) return &it->second;
-    Texture2D t = LoadTexture((g_assetDir + "/emoji_" + n + ".png").c_str()); if (t.id == 0) return nullptr; SetTextureFilter(t, TEXTURE_FILTER_BILINEAR); return &m.emplace(n, t).first->second; }
+    // Android's asset paths are root-relative (g_assetDir is empty there), so
+    // do not prepend a slash in that case.
+    const std::string path = (g_assetDir.empty() ? std::string() : g_assetDir + "/")
+                           + "emoji_" + n + ".png";
+    Texture2D t = LoadTexture(path.c_str()); if (t.id == 0) return nullptr; SetTextureFilter(t, TEXTURE_FILTER_BILINEAR); return &m.emplace(n, t).first->second; }
 // 1px dashed border (3 on / 2 off) at a fractional y: coverage is split between two pixel rows like the browser does
 static void drawDashRow(float x, float y, float w, P col) {
     float fy = std::floor(y), f = y - fy; int fq = (int)std::lround(f * 8);

@@ -6,3 +6,4 @@
 -I10Mahra/client_rl
 -I10Mahra/sim
 -I10Mahra/third_party/raylib/src
+-I10Mahra/third_party/raylib/src/external

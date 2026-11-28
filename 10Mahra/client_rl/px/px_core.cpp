@@ -3,7 +3,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
-#include <fstream>
+#include <map>
 #include <utility>
 
 #define STBTT_STATIC
@@ -249,8 +249,19 @@ std::map<std::string, TextTex> g_text;
 std::map<std::string, Texture2D> g_tex;
 
 bool loadFace(Face& f, const std::string& path) {
-    std::ifstream in(path, std::ios::binary); if (!in) { std::fprintf(stderr, "px: missing font %s\n", path.c_str()); return false; }
-    f.data.assign(std::istreambuf_iterator<char>(in), {});
+    // fopen(), not std::ifstream: raylib's Android build wraps fopen to read
+    // APK assets, while ifstream's open() bypasses the wrapper and leaves every
+    // face uninitialised (shape() then dereferences a null font). Desktop reads
+    // the same files from disk.
+    FILE* in = std::fopen(path.c_str(), "rb");
+    if (!in) { std::fprintf(stderr, "px: missing font %s\n", path.c_str()); return false; }
+    f.data.clear();
+    unsigned char buf[8192];
+    std::size_t n;
+    while ((n = std::fread(buf, 1, sizeof buf, in)) > 0)
+        f.data.insert(f.data.end(), buf, buf + n);
+    std::fclose(in);
+    if (f.data.empty()) return false;
     if (!stbtt_InitFont(&f.info, f.data.data(), stbtt_GetFontOffsetForIndex(f.data.data(), 0))) return false;
     stbtt_GetFontVMetrics(&f.info, &f.asc, &f.desc, &f.gap);
     f.upm = 1.f / stbtt_ScaleForMappingEmToPixels(&f.info, 1.f); f.ok = true; return true;

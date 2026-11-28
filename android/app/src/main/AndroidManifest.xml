@@ -1,8 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Wi-Fi / hotspot play (#32 will add the rest of the discovery permissions). -->
+    <!-- Wi-Fi / hotspot play (#32). All are normal permissions: granted at
+         install time, no runtime request dialog needed. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Needed to acquire a WifiManager.MulticastLock for UDP discovery (#33). -->
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <!-- #11: short vibration on your turn / a captured ten. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
 
     <application
         android:allowBackup="true"

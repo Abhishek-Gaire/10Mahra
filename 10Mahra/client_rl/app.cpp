@@ -124,8 +124,10 @@ int App::run() {
 
     // The px renderer rasterises its own fonts/cards; these are its only deps.
 #ifdef PLATFORM_ANDROID
-    px::initFonts("assets/fonts");
-    px::setAssetDir("assets");
+    // raylib's Android fopen() wrapper resolves paths relative to the APK's
+    // assets/ root — no "assets/" prefix (unlike the desktop paths below).
+    px::initFonts("fonts");
+    px::setAssetDir("");
 #else
     for (const char* dir : {"client_rl/assets/fonts", "../client_rl/assets/fonts",
                             "assets/fonts", "fonts"}) {
@@ -154,6 +156,14 @@ int App::run() {
     // #12: the LAN address is local information; the browser URL points at the
     // host binary (or, once #31 lands, the in-app Android host).
     hostIp_ = nepali::preferredHostAddress();
+#ifdef PLATFORM_ANDROID
+    // #32: getifaddrs() may list a cellular/virtual interface first; the
+    // WifiManager address is the one friends on Wi-Fi/hotspot can actually use.
+    std::string wifiIp;
+    if (nepali::rl::android::wifiAddress(wifiIp)) hostIp_ = wifiIp;
+    __android_log_print(ANDROID_LOG_INFO, "10Mahra", "join address: %s",
+                        hostIp_.empty() ? "(none)" : hostIp_.c_str());
+#endif
     hasHost_ = !hostIp_.empty();
     hostUrl_ = hasHost_ ? "http://" + hostIp_ + ":" +
                            std::to_string(options_.httpPort) + "/"
@@ -169,6 +179,7 @@ int App::run() {
     link_->stop();
 #ifdef PLATFORM_ANDROID
     nepali::rl::android::setKeepScreenOn(false);  // #26: never leak a wake flag
+    nepali::rl::android::setMulticastLock(false); // #32: never leak the lock
 #endif
     soundBank().unload();
     if (IsAudioDeviceReady()) CloseAudioDevice();
@@ -274,6 +285,12 @@ void App::applyQueued(float dt) {
     const float sfx = static_cast<float>(state_.settings().sfx);
     if (type == "card_played") {
         soundBank().play(SoundKind::CardPlay, sfx * 0.6f);
+#ifdef PLATFORM_ANDROID
+        // #11: short buzz when the turn comes back to this seat.
+        if (state_.scene() == Scene::Gameplay &&
+            ev.value("turn", -1) == state_.mySeat())
+            nepali::rl::android::vibrate(12);
+#endif
     } else if (type == "trick_complete") {
         const int winner = ev.value("winner", -1);
         const bool ours = winner >= 0 && winner % 2 == state_.mySeat() % 2;
@@ -281,9 +298,18 @@ void App::applyQueued(float dt) {
         const bool ten = tens[0] != tensBefore[0] || tens[1] != tensBefore[1];
         if (ten) soundBank().play(SoundKind::TenCaptured, sfx * 0.85f);
         else if (ours) soundBank().play(SoundKind::TrickWin, sfx * 0.7f);
+#ifdef PLATFORM_ANDROID
+        // #11: a captured ten gets a longer pulse (stronger for our team);
+        // ordinary tricks stay silent so a round does not buzz 13 times.
+        if (ten && state_.scene() == Scene::Gameplay)
+            nepali::rl::android::vibrate(ours ? 45 : 25);
+#endif
     } else if (type == "round_over" &&
                ev.value("winnerTeam", -1) == state_.mySeat() % 2) {
         soundBank().play(SoundKind::RoundWin, sfx);
+#ifdef PLATFORM_ANDROID
+        nepali::rl::android::vibrate(70);
+#endif
     }
 
     wait_ = delayFor(ev);
@@ -331,6 +357,14 @@ void App::update(float dt) {
     if (keepAwake != wakeHeld_) {
         wakeHeld_ = keepAwake;
         nepali::rl::android::setKeepScreenOn(keepAwake);
+    }
+    // #32: UDP discovery (#33) needs a MulticastLock; hold it only while a
+    // networked scene is on screen so an idle Home does not keep Wi-Fi awake.
+    const bool needMulticast = state_.scene() == Scene::Lobby ||
+                               state_.scene() == Scene::Gameplay;
+    if (needMulticast != multicastHeld_) {
+        multicastHeld_ = needMulticast;
+        nepali::rl::android::setMulticastLock(multicastHeld_);
     }
 #endif
 }

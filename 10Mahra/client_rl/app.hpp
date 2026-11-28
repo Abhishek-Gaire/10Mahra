@@ -86,6 +86,7 @@ private:
 #ifdef PLATFORM_ANDROID
     bool wasFocused_ = true;  // #26: pause/resume transition tracking
     bool wakeHeld_ = false;   // #26: FLAG_KEEP_SCREEN_ON state
+    bool multicastHeld_ = false;  // #32: MulticastLock for UDP discovery
 #endif
 
     Vector2 pointerScale_{1, 1};
