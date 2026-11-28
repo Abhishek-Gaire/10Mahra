@@ -50,7 +50,10 @@ const Dict EN = {
     {"lobby","LOBBY"},{"lobbyBody","Empty seats are played by AI. Friends can join from another device."},
     {"startGame","START GAME"},{"open","OPEN · TAP TO JOIN"},{"joined","JOINED"},
     {"ai","AI"},{"waiting","Waiting for players…"},{"hostLocal","HOSTING ON THIS DEVICE"},
-    {"players","PLAYERS"}};
+    {"players","PLAYERS"},
+    {"log","LOG"},{"gameLog","GAME LOG"},{"logEmpty","No plays yet"},{"close","CLOSE"},
+    {"played","played"},{"wonWith","won with"},{"namedTrump","named trump"},
+    {"won","won"},{"trick","Trick"}};
 const Dict NE = {
     {"play","खेल सुरु"},{"settings","सेटिङ"},{"stats","तथ्याङ्क"},{"back","← फर्कनुहोस्"},{"leave","खेल छोड्नुहोस्"},{"leaveTitle","खेल छोड्नुहोस्?"},
     {"leaveBody","के तपाईं मुख्य मेनुमा फर्कन चाहनुहुन्छ?"},{"yes","हो"},{"no","होइन"},{"reset","पूर्वनिर्धारितमा फर्काउनुहोस्"},
@@ -71,7 +74,10 @@ const Dict NE = {
     {"lobby","लबी"},{"lobbyBody","खाली सिट कम्प्युटरले खेल्छ। साथीहरू अर्को यन्त्रबाट जोडिन सक्छन्।"},
     {"startGame","खेल सुरु गर्नुहोस्"},{"open","खाली — जोड्न ट्याप गर्नुहोस्"},{"joined","जोडियो"},
     {"ai","कम्प्युटर"},{"waiting","खेलाडीहरूको प्रतीक्षामा…"},{"hostLocal","यस यन्त्रमा होस्ट गर्दै"},
-    {"players","खेलाडी"}};
+    {"players","खेलाडी"},
+    {"log","विवरण"},{"gameLog","खेल विवरण"},{"logEmpty","अहिलेसम्म केही खेलिएको छैन"},{"close","बन्द"},
+    {"played","खेले"},{"wonWith","सँग जित्यो"},{"namedTrump","ट्रम्प छाने"},
+    {"won","जित्यो"},{"trick","ट्रिक"}};
 bool g_ne = false;
 static Palette g_pal;
 static std::function<std::string(const std::string&)> g_translator;
@@ -810,14 +816,18 @@ void Ui::gameplay() {
       drawTextAt(trumpWord, l, lx, lbase + 1, C(0, .6f)); drawTextAt(trumpWord, l, lx, lbase, C(0xE8C98A));
       float sbase = std::round(cy + std::floor((fs * 1.7f - (lineAsc("A", sf) + lineDesc("A", sf))) / 2.f) + lineAsc("A", sf)); Color sc = !S->trump ? C(0xE8C98A) : isRed(S->trump) ? C(0xE74C3C) : C(0xECF0F1);
       drawTextAt(sg, sf, lx + lw + 12, sbase + 1, C(0, .6f)); drawTextAt(sg, sf, lx + lw + 12, sbase, sc); }
-    // leave / hint buttons
+    // leave / game-log / hint buttons
     TextStyle bs2 = TS(clampf(W * .0105f, 9.92f, 13.12f), false, clampf(W * .0105f, 9.92f, 13.12f) * .06f);
-    for (int k = 0; k < 2; ++k) {
-        std::string lab = k == 0 ? t("leave") : t("hint"); float w = textWidth(lab, bs2) + 30, h = lh(lab, bs2) + 14;
-        float x = k == 0 ? ix + iw * .03f : ix + iw - iw * .03f - w, y = iy + ih * .10f; bool en = k == 0 || (S->phase == "playing" && S->turn == 0 && !S->busy && S->connected);
+    const char* ids[3] = { "btn-leave", "btn-log", "btn-hint" };
+    for (int k = 0; k < 3; ++k) {
+        std::string lab = k == 0 ? t("leave") : k == 1 ? t("log") : t("hint");
+        float w = textWidth(lab, bs2) + 30, h = lh(lab, bs2) + 14;
+        float x = k == 0 ? ix + iw * .03f : k == 1 ? ix + iw / 2.f - w / 2 : ix + iw - iw * .03f - w;
+        float y = iy + ih * .10f;
+        bool en = k != 2 || (S->phase == "playing" && S->turn == 0 && !S->busy && S->connected);
         Rectangle r{ (float)snap(x), (float)snap(y), (float)(snap(x + w) - snap(x)), (float)(snap(y + h) - snap(y)) }; bool hov = en && CheckCollisionPointRec(M, r);
         DrawTexture(boxTex(std::string("lh") + (hov ? "h" : "n") + std::to_string((int)r.width), r.width, r.height, 8, rgb(0, hov ? .58f : .34f), hov ? rgb(g_pal.gold) : rgb(g_pal.gold, .45f), 1), (int)r.x, (int)r.y, en ? WHITE : C(0xFFFFFF, .35f));
-        textTop(lab, bs2, x + 15, y + 7, en ? C(g_pal.cream) : C(g_pal.cream, .35f)); hits.push_back({ k == 0 ? "btn-leave" : "btn-hint", r, -1, en });
+        textTop(lab, bs2, x + 15, y + 7, en ? C(g_pal.cream) : C(g_pal.cream, .35f)); hits.push_back({ ids[k], r, -1, en });
     }
 }
 
@@ -904,6 +914,64 @@ void Ui::modalMatch() {
     woodButton("btn-newmatch", hits, cx - row / 2, y, wa, bh, a, bs, 10, M, Down); woodButton("btn-match-home", hits, cx - row / 2 + wa + 14, y, wb, bh, b, bs, 10, M, Down);
 }
 
+// #19: scrollable in-game log, built from public host events only.
+void Ui::modalLog() {
+    DrawRectangle(0, 0, W, H, C(0, .58f));
+    TextStyle h3 = TS(20, true, 2.f), ls = TS(clampf(W * .0125f, 11.f, 14.f)), bs = TS(16, false, 1.28f);
+    const std::string title = t("gameLog");
+    const float lineH = lh("Ag", ls) + 10, listH = clampf(H * .5f, 180, 360);
+    const int n = static_cast<int>(S->log.size());
+    const std::string closeLab = t("close");
+    const float contentH = lh(title, h3) + 14 + listH + 16 + 2 + 20 + lh(closeLab, bs);
+    Rectangle r = modalBox(W, H, std::min(720.f, W * .88f), contentH, std::min(460.f, W * .9f));
+    drawModalBox(r);
+    float cx = r.x + r.width / 2.f, y = r.y + 26;
+    textCenter(title, h3, cx, y, C(0xE8C98A)); y += lh(title, h3) + 14;
+    const float lx = r.x + 36, lw = r.width - 72;
+    const float maxScroll = std::max(0.f, n * lineH - listH);
+    const float scroll = std::clamp(S->logScroll, 0.f, maxScroll);
+    auto seatLabel = [&](int s) {
+        if (s < 0 || s > 3) return std::string("–");
+        return S->names[s].empty()
+                   ? std::string(s == 0 ? t("you") : s == 1 ? t("p1") : s == 2 ? t("p2") : t("p3"))
+                   : std::string(S->names[s]);
+    };
+    auto cardLabel = [&](const std::string& id) {
+        if (id.size() < 2) return id;
+        return suitGlyph(id[0]) + rankLabel(std::atoi(id.c_str() + 1));
+    };
+    BeginScissorMode(snap(lx), snap(y), snap(lw), snap(listH));
+    if (n == 0) textCenter(t("logEmpty"), ls, cx, y + 10, C(g_pal.cream, .6f));
+    for (int i = n - 1; i >= 0; --i) {  // newest first
+        const float ly = y + (n - 1 - i) * lineH - scroll;
+        if (ly + lineH < y || ly > y + listH) continue;
+        const LogRow& e = S->log[static_cast<std::size_t>(i)];
+        std::string text;
+        Color col = C(g_pal.cream, .9f);
+        if (e.kind == 0) {
+            text = seatLabel(e.seat) + " " + t("namedTrump") + " " + e.card;
+            col = C(0xE8C98A);
+        } else if (e.kind == 1) {
+            text = seatLabel(e.seat) + " " + t("played") + " " + cardLabel(e.card);
+            col = e.seat % 2 == 0 ? C(g_pal.cyan) : C(0xE8C98A);
+        } else if (e.kind == 2) {
+            text = t("trick") + " " + std::to_string(e.trick) + ": " + seatLabel(e.seat) +
+                   " " + t("wonWith") + " " + cardLabel(e.card);
+        } else {
+            text = t("round") + " " + std::to_string(e.round) + ": " +
+                   (e.winnerTeam == 0 ? t("yourTeam") : e.winnerTeam == 1 ? t("opponents") : t("tie")) +
+                   " " + t("won") + " " + std::to_string(e.tens[0]) + " : " + std::to_string(e.tens[1]);
+        }
+        textTop(text, ls, lx + 4, ly + 4, col);
+        drawDashRow(lx, ly + lineH - 4, lw, rgb(g_pal.border, .3f));
+    }
+    EndScissorMode();
+    y += listH + 16;
+    float bw = textWidth(closeLab, bs) + 56 + 4;
+    woodButton("btn-log-close", hits, cx - bw / 2.f, y, bw, 2 + 20 + lh(closeLab, bs),
+               closeLab, bs, 10, M, Down);
+}
+
 void setAssetDir(const std::string& d) { g_assetDir = d; }
 void Ui::scene() {
     if (S->scene == "home") home(); else if (S->scene == "lobby") lobby();
@@ -913,6 +981,7 @@ void Ui::scene() {
 void Ui::overlays() {
     if (S->scene == "gameplay") {
         if (S->trumpModal) modalTrump(); if (S->leaveModal) modalConfirm(); if (S->roundOverModal) modalRound(); if (S->matchOverModal) modalMatch();
+        if (S->logOpen) modalLog();
     }
     if (S->fade > 0) DrawRectangle(0, 0, W, H, C(0, S->fade));
     toastLayer(); statusDot();

@@ -32,6 +32,19 @@ struct RoundRow {
     std::string reason = "tie";
 };
 
+// #19: one public event = one log line. The renderer formats the text from
+// these fields so it stays bilingual; no private hand data is ever stored.
+struct GameLogEntry {
+    enum class Kind { Trump, Play, Trick, Round };
+    Kind kind = Kind::Play;
+    int seat = -1;                       // actor for Trump/Play, winner for Trick
+    std::string card;                    // card id ("S14") or trump symbol ("♠")
+    int round = 0;
+    int trick = 0;
+    int winnerTeam = -1;
+    std::array<int, 2> tens{0, 0};
+};
+
 struct ClientSettings {
     double music = 0.8;
     double sfx = 1.0;
@@ -82,6 +95,7 @@ public:
     const ClientSettings& settings() const { return settings_; }
     const ClientStats& stats() const { return stats_; }
     const std::vector<RoundRow>& history() const { return history_; }
+    const std::vector<GameLogEntry>& log() const { return log_; }
     const std::vector<Card>& hand() const { return hand_; }
     const std::array<int, 4>& counts() const { return counts_; }
     std::array<std::optional<Card>, 4> trick() const { return trick_; }
@@ -123,9 +137,13 @@ public:
     static nlohmann::json pickTrump(Suit suit) {
         return {{"type", "pick_trump"}, {"suit", std::string(1, suitLetter(suit))}};
     }
+    static nlohmann::json takeSeat(int seat) {
+        return {{"type", "join"}, {"seat", seat}};
+    }
 
 private:
     void resetTable();
+    void pushLog(GameLogEntry entry);
     void applyMatch(const nlohmann::json& ev);
     void recordHistory(const nlohmann::json& ev);
 
@@ -143,6 +161,7 @@ private:
     ClientSettings settings_;
     ClientStats stats_;
     std::vector<RoundRow> history_;
+    std::vector<GameLogEntry> log_;
 
     std::vector<Card> hand_;
     std::array<int, 4> counts_{0, 0, 0, 0};

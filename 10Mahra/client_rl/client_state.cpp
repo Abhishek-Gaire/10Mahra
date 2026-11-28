@@ -2,6 +2,7 @@
 #include "client_state.hpp"
 
 #include <algorithm>
+#include <utility>
 
 namespace nepali {
 namespace rl {
@@ -172,6 +173,11 @@ void ClientState::recordHistory(const nlohmann::json& ev) {
     if (history_.size() > 20) history_.erase(history_.begin());
 }
 
+void ClientState::pushLog(GameLogEntry entry) {
+    log_.push_back(std::move(entry));
+    if (log_.size() > 200) log_.erase(log_.begin());  // bounded across matches
+}
+
 // -------------------------------------------------------------------- apply
 
 bool ClientState::apply(const nlohmann::json& ev) {
@@ -187,10 +193,12 @@ bool ClientState::apply(const nlohmann::json& ev) {
         const nlohmann::json* st = field(ev, "stats");
         if (st) stats_.merge(*st);
         phase_ = Phase::Idle;
+        log_.clear();  // a new session starts a new log (#19)
         return true;
     }
     if (type == "scene") {
         scene_ = sceneFrom(str(ev, "name", "home"));
+        if (scene_ == Scene::Home) log_.clear();
         roundOverVisible_ = false;
         matchOverVisible_ = false;
         return true;
@@ -284,6 +292,11 @@ bool ClientState::apply(const nlohmann::json& ev) {
     if (type == "trump_picked") {
         if (const nlohmann::json* s = field(ev, "suit")) trump_ = suitFrom(*s);
         toast_ = "Trump is " + str(ev, "symbol");
+        GameLogEntry entry;
+        entry.kind = GameLogEntry::Kind::Trump;
+        entry.seat = num(ev, "picker");
+        entry.card = str(ev, "symbol");
+        pushLog(std::move(entry));
         return true;
     }
     if (type == "play_start") {
@@ -315,6 +328,13 @@ bool ClientState::apply(const nlohmann::json& ev) {
                                             });
             if (first && card.valid()) ledSuit_ = card.suit;
             if (card.valid()) trick_[seat] = card;
+            if (card.valid()) {
+                GameLogEntry entry;
+                entry.kind = GameLogEntry::Kind::Play;
+                entry.seat = seat;
+                entry.card = card.id();
+                pushLog(std::move(entry));
+            }
         }
         if (ev.contains("turn") && ev["turn"].is_number_integer())
             turn_ = ev["turn"].get<int>();
@@ -329,6 +349,13 @@ bool ClientState::apply(const nlohmann::json& ev) {
         // Snapshot before trick_clear wipes the slots (#3).
         lastTrick_ = trick_;
         lastTrickWinner_ = trickWinner_;
+        GameLogEntry entry;
+        entry.kind = GameLogEntry::Kind::Trick;
+        entry.seat = trickWinner_;
+        entry.trick = trickNumber_;
+        if (trickWinner_ >= 0 && trickWinner_ < 4 && trick_[trickWinner_])
+            entry.card = trick_[trickWinner_]->id();
+        pushLog(std::move(entry));
         return true;
     }
     if (type == "trick_clear") {
@@ -346,6 +373,12 @@ bool ClientState::apply(const nlohmann::json& ev) {
         reason_ = str(ev, "reason", "tie");
         recordHistory(ev);
         applyMatch(ev);
+        GameLogEntry entry;
+        entry.kind = GameLogEntry::Kind::Round;
+        entry.round = num(ev, "round", round_);
+        entry.winnerTeam = winnerTeam_;
+        entry.tens = tens_;
+        pushLog(std::move(entry));
         if (!matchOver_) {
             roundOverVisible_ = true;
             matchOverVisible_ = false;

@@ -29,6 +29,8 @@ struct PxUiOverrides {
     bool leaving = false;        // suppress modals while transitioning out
     bool confirmLeave = false;   // the leave-confirmation modal
     bool local = false;          // #23: in-process host; lobby seats stay AI
+    bool logOpen = false;        // #19: local game-log overlay
+    float logScroll = 0.0f;
 };
 
 px::UiState toPxState(const ClientState& state, const PxUiOverrides& o = {});

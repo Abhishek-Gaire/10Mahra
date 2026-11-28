@@ -269,3 +269,39 @@ TEST_CASE("client state: a real host's events replay into the client") {
     CHECK(state.hand().size() <= 13);
     CHECK(state.counts()[0] <= 13);
 }
+
+TEST_CASE("client state: #19 game log records public plays, tricks and rounds") {
+    ClientState state;
+    state.setMySeat(0);
+    REQUIRE(state.apply(deal(0, {"S14", "H10"}, "playing")));
+    REQUIRE(state.apply({{"type", "trump_picked"}, {"picker", 0},
+                         {"suit", "S"}, {"symbol", "♠"}}));
+    REQUIRE(state.apply({{"type", "card_played"}, {"seat", 0},
+                         {"card", {{"id", "S14"}}}, {"turn", 1}}));
+    REQUIRE(state.apply({{"type", "card_played"}, {"seat", 1},
+                         {"card", {{"id", "H10"}}}, {"turn", 2}}));
+    REQUIRE(state.apply({{"type", "trick_complete"}, {"winner", 0},
+                         {"trickNumber", 1}, {"tens", {1, 0}},
+                         {"teamCards", {2, 0}}}));
+    REQUIRE(state.apply({{"type", "round_over"}, {"round", 1},
+                         {"winnerTeam", 0}, {"tens", {3, 1}},
+                         {"reason", "three_tens"}}));
+
+    const auto& log = state.log();
+    REQUIRE(log.size() == 5);
+    CHECK(log[0].kind == GameLogEntry::Kind::Trump);
+    CHECK(log[0].seat == 0);
+    CHECK(log[0].card == "♠");
+    CHECK(log[1].kind == GameLogEntry::Kind::Play);
+    CHECK(log[1].seat == 0);
+    CHECK(log[1].card == "S14");
+    CHECK(log[2].seat == 1);
+    CHECK(log[3].kind == GameLogEntry::Kind::Trick);
+    CHECK(log[3].trick == 1);
+    CHECK(log[3].card == "S14");  // winner's card is still in the trick slots
+    CHECK(log[4].kind == GameLogEntry::Kind::Round);
+    CHECK(log[4].tens[0] == 3);
+
+    REQUIRE(state.apply({{"type", "scene"}, {"name", "home"}}));
+    CHECK(state.log().empty());
+}

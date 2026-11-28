@@ -74,6 +74,10 @@ const Table kEnglish = {
     {"startGame", "START GAME"}, {"open", "OPEN · TAP TO JOIN"}, {"joined", "JOINED"},
     {"ai", "AI"}, {"waiting", "Waiting for players…"},
     {"hostLocal", "HOSTING ON THIS DEVICE"}, {"players", "PLAYERS"},
+    // #19: scrollable game log.
+    {"log", "LOG"}, {"gameLog", "GAME LOG"}, {"logEmpty", "No plays yet"},
+    {"close", "CLOSE"}, {"played", "played"}, {"wonWith", "won with"},
+    {"namedTrump", "named trump"}, {"won", "won"}, {"trick", "Trick"},
 };
 
 const Table kNepali = {
@@ -141,6 +145,11 @@ const Table kNepali = {
     {"joined", "जोडियो"}, {"ai", "कम्प्युटर"},
     {"waiting", "खेलाडीहरूको प्रतीक्षामा…"}, {"hostLocal", "यस यन्त्रमा होस्ट गर्दै"},
     {"players", "खेलाडी"},
+    // #19: scrollable game log.
+    {"log", "विवरण"}, {"gameLog", "खेल विवरण"},
+    {"logEmpty", "अहिलेसम्म केही खेलिएको छैन"}, {"close", "बन्द"},
+    {"played", "खेले"}, {"wonWith", "सँग जित्यो"}, {"namedTrump", "ट्रम्प छाने"},
+    {"won", "जित्यो"}, {"trick", "ट्रिक"},
 };
 
 const std::string kEmpty;

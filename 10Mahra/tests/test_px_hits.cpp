@@ -15,6 +15,7 @@ struct Fixture {
     Pointer pointer;
     bool leaving = false;
     bool confirmLeave = false;
+    bool logOpen = false;
     int focusName = -1;
     float scroll = 0.0f;
     std::optional<float> music, sfx;
@@ -32,7 +33,7 @@ struct Fixture {
         pointer.pressed = true;
     }
     PxHitContext ctx() {
-        return {state, pointer, leaving, confirmLeave, focusName, scroll,
+        return {state, pointer, leaving, confirmLeave, logOpen, focusName, scroll,
                 music, sfx, names, canAct,
                 [this](const std::string& s) { lastToast = s; }};
     }
@@ -81,6 +82,18 @@ TEST_CASE("px hits: lobby seat cards, start and back send host commands (#23)") 
     CHECK(f.sent[1] == nlohmann::json({{"type", "start_game"}}));
     CHECK(f.sent[2] == nlohmann::json({{"type", "join"}, {"seat", 0}}));
     CHECK(f.sent[3] == nlohmann::json({{"type", "join"}, {"seat", 3}}));
+}
+
+TEST_CASE("px hits: the game log is a local overlay, not a host command (#19)") {
+    Fixture f;
+    f.dispatch(f.hit("btn-log"));
+    CHECK(f.logOpen);
+    f.canAct = true;
+    f.dispatch(f.hit("btn-hint"));   // other hits still route normally
+    f.dispatch(f.hit("btn-log-close"));
+    CHECK_FALSE(f.logOpen);
+    REQUIRE(f.sent.size() == 1);
+    CHECK(f.sent[0] == nlohmann::json({{"type", "hint"}}));
 }
 
 TEST_CASE("px hits: settings cycles the same rule values as the legacy UI") {

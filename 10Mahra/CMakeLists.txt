@@ -106,6 +106,18 @@ if(NEPALI_BUILD_RAYLIB)
         ${CMAKE_CURRENT_SOURCE_DIR}/third_party/raylib/src)
     target_link_libraries(nepali_px_lobby_demo PRIVATE nepali_px)
 
+    # #19: headless render of the bilingual game-log overlay.
+    add_executable(nepali_px_log_demo
+        client_rl/px/log_demo.cpp
+        client_rl/i18n.cpp
+        client_rl/text_atlas.cpp
+        client_rl/px_text_bridge.cpp)
+    target_include_directories(nepali_px_log_demo PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/client_rl
+        ${CMAKE_CURRENT_SOURCE_DIR}/client_rl/px
+        ${CMAKE_CURRENT_SOURCE_DIR}/third_party/raylib/src)
+    target_link_libraries(nepali_px_log_demo PRIVATE nepali_px)
+
     # #38: headless check that px UI text uses the shaped atlas for Nepali.
     add_executable(nepali_px_i18n_demo
         client_rl/px/i18n_demo.cpp

@@ -57,7 +57,7 @@ bool dispatchPxHit(const px::HitRect& hit, PxHitContext& ctx, const PxSend& send
     } else if (id.rfind("seat-", 0) == 0) {
         // #23: taking an empty seat is a host command; it never picks cards.
         if (hit.index >= 0 && hit.index < 4)
-            send({{"type", "join"}, {"seat", hit.index}});
+            send(ClientState::takeSeat(hit.index));
     } else if (id == "btn-settings" || id == "btn-stats" || id == "btn-howto") {
         const char* scene = id == "btn-settings" ? "settings"
                           : id == "btn-stats"   ? "stats"
@@ -117,6 +117,11 @@ bool dispatchPxHit(const px::HitRect& hit, PxHitContext& ctx, const PxSend& send
         }
     } else if (id == "btn-leave") {
         ctx.confirmLeave = true;
+    } else if (id == "btn-log") {
+        // #19: the log is a local view; the host never hears about it.
+        ctx.logOpen = !ctx.logOpen;
+    } else if (id == "btn-log-close") {
+        ctx.logOpen = false;
     } else if (id == "trump-btn") {
         static const char suits[] = {'S', 'H', 'D', 'C'};
         Suit suit;

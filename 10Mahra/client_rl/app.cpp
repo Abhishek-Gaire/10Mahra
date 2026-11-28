@@ -239,7 +239,11 @@ void App::applyQueued(float dt) {
     queue_.pop_front();
 
     const std::string type = ev.value("type", std::string());
-    if (type == "welcome" || type == "state" || type == "scene") timeline_.clear();
+    if (type == "welcome" || type == "state" || type == "scene") {
+        timeline_.clear();
+        logOpen_ = false;  // #19: never leave the log open across scenes
+        logScroll_ = 0.0f;
+    }
     // Capture the settled table *before* this event so tweens can interpolate
     // from the old card positions to the ones in the newly applied state.
     const std::vector<Pose> before = tablePoses(state_);
@@ -293,7 +297,7 @@ void App::update(float dt) {
             lastServerToast_.clear();
         }
     }
-    if (actions_.cancel) confirmLeave_ = false;  // #6: Esc or gamepad B
+    if (actions_.cancel) { confirmLeave_ = false; logOpen_ = false; }  // #6/#19
 
 #ifdef PLATFORM_ANDROID
     // #26: raylib blocks its event loop while the Activity is paused and
@@ -359,6 +363,8 @@ void App::drawPxScene(const Pointer& p) {
     pxOverrides_.leaving = leaving_;
     pxOverrides_.confirmLeave = confirmLeave_;
     pxOverrides_.local = options_.local;
+    pxOverrides_.logOpen = logOpen_;
+    pxOverrides_.logScroll = logScroll_;
     pxOverrides_.settingsScroll = pxScroll_;
     pxOverrides_.focusName = pxFocusName_;
     pxOverrides_.music = pxMusic_;
@@ -400,10 +406,30 @@ void App::handlePxInput(const Pointer& p) {
     const bool myTurn = gameplay && state_.phase() == Phase::Playing &&
                         state_.turn() == state_.mySeat();
     const bool canAct = myTurn && !state_.uiBusy() && state_.connected();
-    PxHitContext ctx{state_, p, leaving_, confirmLeave_, pxFocusName_, pxScroll_,
-                     pxMusic_, pxSfx_, pxNames_, canAct,
+    PxHitContext ctx{state_, p, leaving_, confirmLeave_, logOpen_, pxFocusName_,
+                     pxScroll_, pxMusic_, pxSfx_, pxNames_, canAct,
                      [this](const std::string& s) { showToast(s); }};
     const auto emit = [this](const nlohmann::json& msg) { this->send(msg); };
+
+    // #19: while the log is open it owns input — card/fan hits underneath must
+    // not play a card, and the wheel or a touch drag scrolls the list.
+    if (logOpen_) {
+        for (const auto& hit : pxUi_.hits)
+            if (hit.id == "btn-log-close" && p.pressed &&
+                CheckCollisionPointRec(p.pos, hit.r)) {
+                handlePxHit(hit, ctx, emit);
+                break;
+            }
+        if (p.pressed) logDragY_ = p.pos.y;
+        if (p.down && std::abs(p.pos.y - logDragY_) > 0.01f) {
+            logScroll_ -= p.pos.y - logDragY_;
+            logDragY_ = p.pos.y;
+        }
+        logScroll_ -= GetMouseWheelMove() * 42.0f;
+        logScroll_ = std::clamp(logScroll_, 0.0f,
+                                std::max(0.0f, static_cast<float>(state_.log().size()) * 26.0f - 260.0f));
+        return;
+    }
 
     bool nameHit = false;
     for (const auto& hit : pxUi_.hits) {

@@ -22,6 +22,7 @@ struct PxHitContext {
     const Pointer& pointer;
     bool& leaving;
     bool& confirmLeave;
+    bool& logOpen;                       // #19: local overlay, not a host command
     int& focusName;
     float& settingsScroll;
     std::optional<float>& music;

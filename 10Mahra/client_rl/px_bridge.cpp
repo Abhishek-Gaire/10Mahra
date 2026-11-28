@@ -140,9 +140,15 @@ px::UiState toPxState(const ClientState& state, const PxUiOverrides& o) {
         u.history.push_back({row.round, row.winnerTeam, row.tens[0], row.tens[1],
                              row.reason == "four_tens"});
 
+    for (const GameLogEntry& e : state.log())
+        u.log.push_back({static_cast<int>(e.kind), e.seat, e.card, e.round, e.trick,
+                         e.winnerTeam, {e.tens[0], e.tens[1]}});
+
     u.toast = o.toast.empty() ? state.toast() : o.toast;
     u.toastShow = o.toastShow;
     u.fade = o.fade;
+    u.logOpen = o.logOpen;
+    u.logScroll = o.logScroll;
     u.poses = o.poses;
     return u;
 }

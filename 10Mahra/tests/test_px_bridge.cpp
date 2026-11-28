@@ -63,6 +63,29 @@ TEST_CASE("px bridge: the #23 lobby sees real seat occupancy, not invented seats
     CHECK(u.local);
 }
 
+TEST_CASE("px bridge: the #19 game log reaches the overlay in event order") {
+    ClientState state;
+    state.setMySeat(0);
+    REQUIRE(state.apply(deal(0, "playing")));
+    REQUIRE(state.apply({{"type", "card_played"}, {"seat", 3},
+                         {"card", {{"id", "D10"}}}, {"turn", 0}}));
+    REQUIRE(state.apply({{"type", "trick_complete"}, {"winner", 0},
+                         {"trickNumber", 4}, {"tens", {1, 0}}}));
+
+    PxUiOverrides o;
+    o.logOpen = true;
+    o.logScroll = 26.0f;
+    const px::UiState u = toPxState(state, o);
+    CHECK(u.logOpen);
+    CHECK(u.logScroll == doctest::Approx(26.0f));
+    REQUIRE(u.log.size() == 2);
+    CHECK(u.log[0].kind == 1);
+    CHECK(u.log[0].seat == 3);
+    CHECK(u.log[0].card == "D10");
+    CHECK(u.log[1].kind == 2);
+    CHECK(u.log[1].trick == 4);
+}
+
 TEST_CASE("px bridge: settings and stats carry over exactly") {
     ClientState state;
     REQUIRE(state.apply({{"type", "welcome"}, {"scene", "settings"}, {"seat", 2},

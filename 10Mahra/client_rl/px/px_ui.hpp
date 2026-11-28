@@ -14,6 +14,17 @@ struct HitRect { std::string id; Rectangle r; int index = -1; bool enabled = tru
 
 struct RoundOverInfo { bool tie = false; bool mine = true; int tens[2] = {3, 1}; bool sweep = false; };
 
+// #19: draw-only copy of one ClientState log line. Kind matches
+// GameLogEntry::Kind; the renderer formats the bilingual text.
+struct LogRow {
+    int kind = 1;                 // 0 trump, 1 play, 2 trick, 3 round
+    int seat = -1;
+    std::string card;
+    int round = 0, trick = 0;
+    int winnerTeam = -1;
+    int tens[2] = {0, 0};
+};
+
 // Animation seam (#18): when `poses` is non-empty the gameplay scene draws
 // every card from these transforms instead of its own settled fan/slots. The
 // client fills it from Timeline so tweens keep running under the px UI.
@@ -53,6 +64,9 @@ struct UiState {
     // overlays
     std::string toast; float toastShow = 0;                      // 0..1
     float fade = 0;                                              // black overlay alpha
+    // #19: game log (opened locally, never sent to the host)
+    bool logOpen = false; float logScroll = 0;
+    std::vector<LogRow> log;
     std::vector<CardPose> poses;                                 // #18 animation seam
 };
 
@@ -89,7 +103,7 @@ private:
     int W, H;
     const UiState* S = nullptr; Vector2 M{}; bool Down = false;
     void home(); void lobby(); void settings(); void stats(); void howTo(); void gameplay();
-    void modalTrump(); void modalConfirm(); void modalRound(); void modalMatch();
+    void modalTrump(); void modalConfirm(); void modalRound(); void modalMatch(); void modalLog();
     void statusDot(); void toastLayer();
     void scene(); void overlays();
     RenderTexture2D rtA{}, rtB{}; Shader blur{}; int dirLoc = -1; bool ready = false;

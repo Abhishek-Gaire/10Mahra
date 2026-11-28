@@ -74,6 +74,9 @@ private:
     std::string lastServerToast_;
     bool confirmLeave_ = false;
     bool leaving_ = false;
+    bool logOpen_ = false;       // #19: local game-log overlay
+    float logScroll_ = 0.0f;
+    float logDragY_ = 0.0f;
 
 #ifdef PLATFORM_ANDROID
     bool wasFocused_ = true;  // #26: pause/resume transition tracking
