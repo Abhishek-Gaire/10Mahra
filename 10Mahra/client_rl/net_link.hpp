@@ -9,7 +9,6 @@
 #include <atomic>
 #include <chrono>
 #include <memory>
-#include <mutex>
 #include <string>
 #include <thread>
 #include <utility>
@@ -17,15 +16,19 @@
 
 #include <nlohmann/json.hpp>
 
-#include "bluetooth_relay_transport.hpp"
 #include "client_transport.hpp"
 #include "game_room.hpp"
 #include "loopback_transport.hpp"
 #include "transport.hpp"
 
 #ifdef PLATFORM_ANDROID
+// #35: these types are only used by the Bluetooth links below; keeping them
+// inside the guard avoids unused-include diagnostics in desktop tooling.
+#include <mutex>
+
 #include "android_jni.hpp"
 #include "bluetooth_bridge.hpp"
+#include "bluetooth_relay_transport.hpp"
 #endif
 
 namespace nepali {
