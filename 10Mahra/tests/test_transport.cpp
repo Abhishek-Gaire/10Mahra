@@ -4,15 +4,18 @@
 #include <doctest.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <fstream>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
 #include "bluetooth_relay_transport.hpp"
 #include "game_room.hpp"
 #include "loopback_transport.hpp"
+#include "net_link.hpp"
 #include "net_util.hpp"
 #include "settings_store.hpp"
 #include "stats_store.hpp"
@@ -618,4 +621,38 @@ TEST_CASE("a saved snapshot resumes the round after the host restarts") {
         CHECK((*st)["phase"] == "playing");
         CHECK((*st)["you"].size() == 13);
     }
+}
+
+// #31: the Android host link pumps GameRoom on its own thread. The caller
+// must still see `welcome` and be able to drive the session through send().
+TEST_CASE("threaded local link hosts the session off the render thread") {
+    TempFile snap("nepali_threaded_snapshot.json");
+    TempFile stats("nepali_threaded_stats.json");
+    nepali::rl::ThreadedLocalLink link(snap.path, stats.path);
+    REQUIRE(link.start());
+    CHECK(link.connected());
+
+    auto waitFor = [&](const std::string& type) {
+        for (int attempt = 0; attempt < 200; ++attempt) {
+            for (const auto& ev : link.drain()) {
+                const nlohmann::json msg = nlohmann::json::parse(ev.text);
+                if (msg.value("type", "") == type) return msg;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        return nlohmann::json{};
+    };
+
+    const nlohmann::json welcome = waitFor("welcome");
+    REQUIRE(welcome.is_object());
+    CHECK(welcome.value("seat", -1) >= 0);
+
+    // Commands enqueued from another thread are pumped by the host thread.
+    REQUIRE(link.send(nlohmann::json{{"type", "start_game"}}));
+    const nlohmann::json deal = waitFor("deal_part");
+    REQUIRE(deal.is_object());
+    CHECK(deal.value("type", "") == "deal_part");
+
+    link.stop();
+    CHECK_FALSE(link.connected());
 }

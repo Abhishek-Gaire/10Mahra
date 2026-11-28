@@ -114,4 +114,14 @@ std::string preferredHostAddress() {
     return list.empty() ? std::string() : list.front().address;
 }
 
+bool hotspotActive(std::string* ip) {
+    for (const HostAddress& a : hostAddresses()) {
+        if (a.privateLan && a.iface.compare(0, 2, "ap") == 0) {
+            if (ip) *ip = a.address;
+            return true;
+        }
+    }
+    return false;
+}
+
 }  // namespace nepali

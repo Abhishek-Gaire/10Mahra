@@ -60,6 +60,95 @@ inline jobject systemService(JNIEnv* env, jobject activity, const char* name) {
     return service;
 }
 
+// NativeActivity is a framework class, so our own Java helpers must be loaded
+// through the activity's classloader rather than FindClass() from an attached
+// (system-classloader) thread. Callers own the returned local ref.
+inline bool findAppClass(JNIEnv* env, jobject activity, const char* name, jclass& out) {
+    jclass actCls = env->GetObjectClass(activity);
+    jmethodID getLoader = env->GetMethodID(actCls, "getClassLoader",
+                                           "()Ljava/lang/ClassLoader;");
+    jobject loader = getLoader ? env->CallObjectMethod(activity, getLoader) : nullptr;
+    env->DeleteLocalRef(actCls);
+    if (!loader) {
+        if (env->ExceptionCheck()) env->ExceptionClear();
+        return false;
+    }
+    jclass loaderCls = env->FindClass("java/lang/ClassLoader");
+    jmethodID load = env->GetMethodID(loaderCls, "loadClass",
+                                      "(Ljava/lang/String;)Ljava/lang/Class;");
+    jstring jname = env->NewStringUTF(name);
+    jobject cls = load ? env->CallObjectMethod(loader, load, jname) : nullptr;
+    env->DeleteLocalRef(jname);
+    if (loaderCls) env->DeleteLocalRef(loaderCls);
+    env->DeleteLocalRef(loader);
+    if (!cls) {
+        if (env->ExceptionCheck()) env->ExceptionClear();
+        return false;
+    }
+    out = static_cast<jclass>(cls);
+    return true;
+}
+
+// #31: foreground service lifecycle. The service class only owns the
+// notification; the in-process host itself runs on a C++ worker thread.
+inline bool startHostService() {
+    return withJni([](JNIEnv* env, jobject activity) {
+        jclass cls;
+        if (!findAppClass(env, activity, "com/nepalimahra/game/HostService", cls))
+            return false;
+        jmethodID start = env->GetStaticMethodID(cls, "start",
+                                                 "(Landroid/content/Context;)V");
+        if (start) env->CallStaticVoidMethod(cls, start, activity);
+        env->DeleteLocalRef(cls);
+        if (env->ExceptionCheck()) { env->ExceptionClear(); return false; }
+        return start != nullptr;
+    });
+}
+
+inline void stopHostService() {
+    withJni([](JNIEnv* env, jobject activity) {
+        jclass cls;
+        if (!findAppClass(env, activity, "com/nepalimahra/game/HostService", cls))
+            return true;
+        jmethodID stop = env->GetStaticMethodID(cls, "stop",
+                                                "(Landroid/content/Context;)V");
+        if (stop) env->CallStaticVoidMethod(cls, stop, activity);
+        env->DeleteLocalRef(cls);
+        if (env->ExceptionCheck()) env->ExceptionClear();
+        return true;
+    });
+}
+
+// POST_NOTIFICATIONS is dangerous (API 33+); ask once at startup so the host
+// notification can appear. Older levels grant it at install time.
+inline void requestNotificationPermission() {
+    withJni([](JNIEnv* env, jobject activity) {
+        jclass version = env->FindClass("android/os/Build$VERSION");
+        jfieldID sdkField = env->GetStaticFieldID(version, "SDK_INT", "I");
+        const int sdk = sdkField ? env->GetStaticIntField(version, sdkField) : 0;
+        if (version) env->DeleteLocalRef(version);
+        if (sdk < 33) return true;
+        jclass act = env->GetObjectClass(activity);
+        jstring perm = env->NewStringUTF("android.permission.POST_NOTIFICATIONS");
+        jmethodID check = env->GetMethodID(act, "checkSelfPermission",
+                                           "(Ljava/lang/String;)I");
+        const int granted = check ? env->CallIntMethod(activity, check, perm) : 0;
+        if (granted != 0) {  // PackageManager.PERMISSION_GRANTED == 0
+            jmethodID request = env->GetMethodID(act, "requestPermissions",
+                                                 "([Ljava/lang/String;I)V");
+            jclass stringCls = env->FindClass("java/lang/String");
+            jobjectArray arr = env->NewObjectArray(1, stringCls, perm);
+            if (request) env->CallVoidMethod(activity, request, arr, 31);
+            if (stringCls) env->DeleteLocalRef(stringCls);
+            if (arr) env->DeleteLocalRef(arr);
+        }
+        env->DeleteLocalRef(perm);
+        env->DeleteLocalRef(act);
+        if (env->ExceptionCheck()) env->ExceptionClear();
+        return true;
+    });
+}
+
 // #32: getifaddrs() can list a cellular or virtual interface first on Android.
 // WifiManager reports the actual Wi-Fi/hotspot address friends can reach, so
 // prefer it for the Home QR when it is a private LAN address.

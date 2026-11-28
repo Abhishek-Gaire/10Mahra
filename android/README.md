@@ -71,8 +71,13 @@ yet.
 ## Runtime behaviour
 
 The app starts in the in-process host (`--local` on desktop): one human seat
-and three AI seats over the same framed JSON used for remote play. Settings,
-save snapshot and lifetime stats are stored in the app's internal data dir via
-`chdir(GetApplicationDirectory())` in `client_rl/app.cpp`. Wi-Fi/hotspot
-joining, foreground service, Bluetooth and haptics are separate roadmap items
-(#12, #23, #31, #32, #34, #11).
+and three AI seats over the same framed JSON used for remote play. On Android
+(#31) `ThreadedLocalLink` pumps `GameRoom` on a worker thread, so the host keeps
+running while the Activity is backgrounded; `HostService` (a `specialUse`
+foreground service) shows an ongoing "Hosting a game on this device"
+notification. It is started from JNI at launch and stopped on shutdown, so a
+host-less notification cannot linger. `POST_NOTIFICATIONS` is requested once at
+startup (API 33+); the service itself runs even if the prompt is declined.
+Settings, save snapshot and lifetime stats are stored in the app's internal
+data dir via `chdir()` in `client_rl/app.cpp`. Wi-Fi/hotspot joining (#12/#32),
+Bluetooth (#35) and the hotspot helper (#34) remain separate roadmap items.

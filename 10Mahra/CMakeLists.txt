@@ -211,6 +211,7 @@ add_test(NAME simulate_smoke COMMAND nepali_sim 200)
 # #36: transport/host tests link net (room + transports), not just core.
 add_executable(nepali_net_tests
     tests/test_transport.cpp)
+target_include_directories(nepali_net_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/client_rl)
 target_link_libraries(nepali_net_tests PRIVATE nepali_net)
 add_test(NAME transport_tests COMMAND nepali_net_tests)
 

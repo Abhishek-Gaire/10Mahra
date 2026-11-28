@@ -17,4 +17,9 @@ struct HostAddress {
 std::vector<HostAddress> hostAddresses();
 std::string preferredHostAddress();
 
+// #34: true when this device is acting as a Wi-Fi hotspot — an "ap*" interface
+// with a private address. On Android that is the personal hotspot; on desktop
+// it is normally false. When true, `ip` (if given) receives that address.
+bool hotspotActive(std::string* ip = nullptr);
+
 }  // namespace nepali

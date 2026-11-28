@@ -78,9 +78,15 @@ void applyPxTheme(int index) {
 }  // namespace
 
 App::App(Options options) : options_(std::move(options)) {
-    if (options_.local)
+    if (options_.local) {
+#ifdef PLATFORM_ANDROID
+        // #31: on the phone the in-process host runs on a worker thread so it
+        // keeps progressing behind the foreground service when backgrounded.
+        link_ = std::make_unique<ThreadedLocalLink>();
+#else
         link_ = std::make_unique<LocalLink>();
-    else
+#endif
+    } else
         link_ = std::make_unique<TcpLink>(options_.host, options_.port);
 }
 
@@ -151,10 +157,16 @@ int App::run() {
                      "(Nepali text will not be shaped)\n");
     installPxTextAtlas();  // #38: shaped Devanagari inside px::Ui
     target_ = LoadRenderTexture(canvasWidth(), kVirtualHeight);
+#ifdef PLATFORM_ANDROID
+    // #31: foreground service keeps the worker-thread host alive when the
+    // Activity is backgrounded; ask for the notification permission first.
+    nepali::rl::android::requestNotificationPermission();
+    nepali::rl::android::startHostService();
+#endif
     link_->start();
 
-    // #12: the LAN address is local information; the browser URL points at the
-    // host binary (or, once #31 lands, the in-app Android host).
+    // #12: the LAN address is local information; browser join still targets a
+    // desktop host. The in-process host (#31) has no HTTP server yet.
     hostIp_ = nepali::preferredHostAddress();
 #ifdef PLATFORM_ANDROID
     // #32: getifaddrs() may list a cellular/virtual interface first; the
@@ -169,6 +181,8 @@ int App::run() {
                            std::to_string(options_.httpPort) + "/"
                         : std::string();
     hostTcpPort_ = options_.port;
+    // #34: an AP interface with a private IP means this device is the hotspot.
+    hotspotActive_ = nepali::hotspotActive(&hotspotIp_);
 
     while (!WindowShouldClose()) {
         const float dt = std::min(GetFrameTime(), 0.1f);
@@ -178,6 +192,7 @@ int App::run() {
 
     link_->stop();
 #ifdef PLATFORM_ANDROID
+    nepali::rl::android::stopHostService();      // #31: no host, no service
     nepali::rl::android::setKeepScreenOn(false);  // #26: never leak a wake flag
     nepali::rl::android::setMulticastLock(false); // #32: never leak the lock
 #endif
@@ -321,6 +336,12 @@ void App::applyQueued(float dt) {
 
 void App::update(float dt) {
     actions_ = actionTracker_.sample();
+    // #34: hotspot can be turned on/off from Settings while the app is open.
+    hotspotTimer_ -= dt;
+    if (hotspotTimer_ <= 0.0f) {
+        hotspotTimer_ = 1.0f;
+        hotspotActive_ = nepali::hotspotActive(&hotspotIp_);
+    }
     pumpNetwork(dt);
     applyQueued(dt);
     timeline_.update(dt);
@@ -413,6 +434,8 @@ void App::drawPxScene(const Pointer& p) {
     pxOverrides_.hostIp = hostIp_;
     pxOverrides_.hostUrl = hostUrl_;
     pxOverrides_.hostTcpPort = hostTcpPort_;
+    pxOverrides_.hotspotActive = hotspotActive_;
+    pxOverrides_.hotspotIp = hotspotIp_;
     pxOverrides_.settingsScroll = pxScroll_;
     pxOverrides_.focusName = pxFocusName_;
     pxOverrides_.music = pxMusic_;

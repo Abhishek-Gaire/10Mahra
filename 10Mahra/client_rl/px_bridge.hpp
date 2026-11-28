@@ -35,6 +35,9 @@ struct PxUiOverrides {
     bool hasHost = false;
     std::string hostIp, hostUrl;
     int hostTcpPort = 8081;
+    // #34: hotspot detection, refreshed locally while Home is shown.
+    bool hotspotActive = false;
+    std::string hotspotIp;
 };
 
 px::UiState toPxState(const ClientState& state, const PxUiOverrides& o = {});

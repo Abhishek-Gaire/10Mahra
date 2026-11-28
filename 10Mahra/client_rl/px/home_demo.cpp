@@ -19,10 +19,14 @@ int main(int argc, char** argv) {
 
     RenderTexture2D rt = LoadRenderTexture(1280, 720);
     Ui ui;
-    struct Case { const char* name; bool nepali; bool host; };
+    struct Case { const char* name; bool nepali; bool host; bool hotspot; };
     const Case cases[] = {
-        {"home_host_en.png", false, true}, {"home_host_ne.png", true, true},
-        {"home_nolan_en.png", false, false},
+        {"home_host_en.png", false, true, false},
+        {"home_host_ne.png", true, true, false},
+        {"home_nolan_en.png", false, false, false},
+        // #34: AP interface detected vs. the "turn on hotspot" steps.
+        {"home_hotspot_on_en.png", false, true, true},
+        {"home_hotspot_off_ne.png", true, true, false},
     };
     for (const Case& c : cases) {
         UiState s;
@@ -33,6 +37,8 @@ int main(int argc, char** argv) {
         s.hostIp = c.host ? "192.168.43.1" : "";
         s.hostUrl = c.host ? "http://192.168.43.1:8080/" : "";
         s.hostTcpPort = 8081;
+        s.hotspotActive = c.hotspot;
+        s.hotspotIp = c.hotspot ? "192.168.43.1" : "";
         setTranslator([&c](const std::string& key) {
             return nepali::rl::tr(c.nepali ? "Nepali" : "English", key);
         });

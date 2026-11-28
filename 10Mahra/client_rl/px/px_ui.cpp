@@ -537,7 +537,25 @@ void Ui::hostPanel() {
         scale = std::max(2, static_cast<int>((pw - 36) / (qr.size + 2 * quiet)));
         texSize = (qr.size + 2 * quiet) * scale;
     }
-    const float ph = 44 + (ok ? static_cast<float>(texSize) : 30.f) + 92.f;
+    // #34: hotspot status and setup steps share the card with the QR. App
+    // rechecks the AP interface every second, so a live toggle is reflected.
+    std::vector<std::string> hot;
+    if (S->hotspotActive) {
+        hot.push_back(t("hotspotOn"));
+        const std::string ip = S->hotspotIp.empty() ? S->hostIp : S->hotspotIp;
+        if (!ip.empty()) hot.push_back(t("hotspotIp") + " " + ip);
+    } else {
+        hot.push_back(t("hotspotOff"));
+        hot.push_back(t("hotspotStep1"));
+        hot.push_back(t("hotspotStep2"));
+        hot.push_back(t("hotspotStep3"));
+    }
+    hot.push_back(t("hotspotWarn"));
+    std::vector<std::string> hotLines;
+    for (const auto& s : hot)
+        for (const auto& line : wrapLines(s, small, pw - 20)) hotLines.push_back(line);
+    const float ph = 44 + (ok ? static_cast<float>(texSize) : 30.f) + 92.f
+                   + (hotLines.empty() ? 0.f : 12.f + hotLines.size() * lh("A", small));
     const float x = W - pw - 26, y = H * .26f;
     Rectangle pr{ (float)snap(x), (float)snap(y), (float)snap(pw), (float)snap(ph) };
     Texture2D& panel = cached("hostpanel" + std::to_string((int)pr.width) + "x" + std::to_string((int)pr.height), [&] {
@@ -548,27 +566,40 @@ void Ui::hostPanel() {
     DrawTexture(panel, snap(x) - 20, snap(y) - 20, WHITE);
     float cx = x + pw / 2.f, yy = y + 12;
     textCenter(t("host"), hs, cx, yy, C(g_pal.gold)); yy += lh(t("host"), hs) + 8;
-    if (!ok) { textCenter(t("noLan"), ips, cx, yy, C(g_pal.cream, .7f)); return; }
-    textCenter(S->hostIp, ips, cx, yy, C(g_pal.cyan)); yy += lh(S->hostIp, ips) + 2;
-    for (const std::string& line : wrapLines(S->hostUrl, small, pw - 24)) {
-        textCenter(line, small, cx, yy, C(g_pal.cream, .8f)); yy += lh(line, small);
+    if (!ok) {
+        textCenter(t("noLan"), ips, cx, yy, C(g_pal.cream, .7f));
+        yy += lh(t("noLan"), ips) + 8;
+    } else {
+        textCenter(S->hostIp, ips, cx, yy, C(g_pal.cyan)); yy += lh(S->hostIp, ips) + 2;
+        for (const std::string& line : wrapLines(S->hostUrl, small, pw - 24)) {
+            textCenter(line, small, cx, yy, C(g_pal.cream, .8f)); yy += lh(line, small);
+        }
+        yy += 8;
+        Texture2D& qrt = cached("qr" + S->hostUrl + "_" + std::to_string(scale), [&] {
+            Canvas c(texSize, texSize);
+            fillRR(c, 0, 0, (float)texSize, (float)texSize, 0, solid(rgb(0xFFFFFF)));
+            for (int my = 0; my < qr.size; ++my)
+                for (int mx = 0; mx < qr.size; ++mx)
+                    if (qr.dark(mx, my))
+                        fillRR(c, (float)((mx + quiet) * scale), (float)((my + quiet) * scale),
+                               (float)scale, (float)scale, 0, solid(rgb(0x000000)));
+            return c; });
+        DrawTexture(qrt, snap(cx - texSize / 2.f), snap(yy), WHITE);
+        yy += texSize + 8;
+        textCenter(t("scanToJoin"), small, cx, yy, C(g_pal.cream, .7f));
+        yy += lh(t("scanToJoin"), small) + 4;
+        const std::string tcp = upper(t("nativeTcp")) + " " + S->hostIp + ":" + std::to_string(S->hostTcpPort);
+        textCenter(tcp, small, cx, yy, C(g_pal.cream, .55f));
     }
     yy += 8;
-    Texture2D& qrt = cached("qr" + S->hostUrl + "_" + std::to_string(scale), [&] {
-        Canvas c(texSize, texSize);
-        fillRR(c, 0, 0, (float)texSize, (float)texSize, 0, solid(rgb(0xFFFFFF)));
-        for (int my = 0; my < qr.size; ++my)
-            for (int mx = 0; mx < qr.size; ++mx)
-                if (qr.dark(mx, my))
-                    fillRR(c, (float)((mx + quiet) * scale), (float)((my + quiet) * scale),
-                           (float)scale, (float)scale, 0, solid(rgb(0x000000)));
-        return c; });
-    DrawTexture(qrt, snap(cx - texSize / 2.f), snap(yy), WHITE);
-    yy += texSize + 8;
-    textCenter(t("scanToJoin"), small, cx, yy, C(g_pal.cream, .7f));
-    yy += lh(t("scanToJoin"), small) + 4;
-    const std::string tcp = upper(t("nativeTcp")) + " " + S->hostIp + ":" + std::to_string(S->hostTcpPort);
-    textCenter(tcp, small, cx, yy, C(g_pal.cream, .55f));
+    drawDashRow(x + 12, yy, pw - 24, rgb(g_pal.border, .4f));
+    yy += 8;
+    for (std::size_t i = 0; i < hotLines.size(); ++i) {
+        const bool warn = i + 1 == hotLines.size();
+        const uint32_t col = warn ? 0xE8A05A : (S->hotspotActive ? g_pal.cyan : g_pal.cream);
+        textCenter(hotLines[i], small, cx, yy, C(col, warn ? .95f : .8f));
+        yy += lh(hotLines[i], small);
+    }
 }
 
 // ───────────────────────────── LOBBY (#23) ─────────────────────────────

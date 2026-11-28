@@ -82,6 +82,10 @@ private:
     bool hasHost_ = false;
     std::string hostIp_, hostUrl_;
     int hostTcpPort_ = 8081;
+    // #34: hotspot may be toggled while the app is open, so recheck locally.
+    bool hotspotActive_ = false;
+    std::string hotspotIp_;
+    float hotspotTimer_ = 0.0f;
 
 #ifdef PLATFORM_ANDROID
     bool wasFocused_ = true;  // #26: pause/resume transition tracking

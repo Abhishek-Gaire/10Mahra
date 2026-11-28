@@ -71,6 +71,9 @@ struct UiState {
     bool hasHost = false;
     std::string hostIp, hostUrl;
     int hostTcpPort = 8081;
+    // #34: personal-hotspot status shown in the same card.
+    bool hotspotActive = false;
+    std::string hotspotIp;
     std::vector<CardPose> poses;                                 // #18 animation seam
 };
 

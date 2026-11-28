@@ -81,6 +81,14 @@ const Table kEnglish = {
     // #12: host address + join QR on Home.
     {"host", "HOST"}, {"scanToJoin", "Scan to join (browser)"},
     {"noLan", "No LAN address"}, {"nativeTcp", "Native TCP"},
+    // #34: hotspot helper on Home.
+    {"hotspotOn", "HOTSPOT ON — friends join this Wi-Fi"},
+    {"hotspotOff", "No hotspot detected. To share with friends:"},
+    {"hotspotIp", "IP"},
+    {"hotspotStep1", "1. Open Settings → Hotspot"},
+    {"hotspotStep2", "2. Turn on Personal Hotspot"},
+    {"hotspotStep3", "3. Friends join this network"},
+    {"hotspotWarn", "If joining fails, the network may block device-to-device traffic."},
 };
 
 const Table kNepali = {
@@ -156,6 +164,14 @@ const Table kNepali = {
     // #12: host address + join QR on Home.
     {"host", "होस्ट"}, {"scanToJoin", "जोड्न स्क्यान गर्नुहोस् (ब्राउजर)"},
     {"noLan", "LAN ठेगाना छैन"}, {"nativeTcp", "नेटिभ TCP"},
+    // #34: hotspot helper on Home.
+    {"hotspotOn", "हटस्पट चलिरहेछ — साथीहरू यही Wi-Fi मा जोडिनुहोस्"},
+    {"hotspotOff", "हटस्पट भेटिएन। साथीहरूसँग खेल्न:"},
+    {"hotspotIp", "आईपी"},
+    {"hotspotStep1", "१. सेटिङ्ग्स → हटस्पट खोल्नुहोस्"},
+    {"hotspotStep2", "२. पर्सनल हटस्पट अन गर्नुहोस्"},
+    {"hotspotStep3", "३. साथीहरू यही नेटवर्कमा जोडिनुहोस्"},
+    {"hotspotWarn", "जोडिन नसके नेटवर्कले यन्त्र-बीच ट्राफिक रोकिरहेको हुन सक्छ।"},
 };
 
 const std::string kEmpty;

@@ -153,6 +153,8 @@ px::UiState toPxState(const ClientState& state, const PxUiOverrides& o) {
     u.hostIp = o.hostIp;
     u.hostUrl = o.hostUrl;
     u.hostTcpPort = o.hostTcpPort;
+    u.hotspotActive = o.hotspotActive;
+    u.hotspotIp = o.hotspotIp;
     u.poses = o.poses;
     return u;
 }
