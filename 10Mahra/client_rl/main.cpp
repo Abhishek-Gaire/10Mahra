@@ -41,10 +41,10 @@ void usage() {
 int main(int argc, char** argv) {
     nepali::rl::App::Options options;
 #ifdef PLATFORM_ANDROID
-    // #30: the APK has no command line. Until host IP / join-by-IP (#12/#24)
-    // and the Android service (#32) land, the phone runs the in-process host:
-    // a full solo game with three AI seats, speaking the same framed JSON as
-    // remote play. The #23 lobby still shows its seat cards on the phone.
+    // #30: the APK has no command line, so the phone starts in the in-process
+    // host (a solo game with three AI seats) speaking the same framed JSON as
+    // remote play. The #23 lobby shows its seat cards; host IP/QR (#12),
+    // join-by-IP/code (#24) and the host service (#31/#32) are wired in-app.
     options.local = true;
     int displayW = 0, displayH = 0;
     if (nepali::rl::android::displaySize(displayW, displayH)) {

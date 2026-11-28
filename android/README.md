@@ -16,8 +16,9 @@ client loads `assets/icons/raylib/window_icon_256.png` after `InitWindow`.
 - `app/src/main/cpp/CMakeLists.txt` — builds `libnepali_game.so` from `core/`,
   `net/` and `client_rl/` plus the vendored raylib (`PLATFORM=Android`). Raylib's
   patched `fopen()` wrapper reads APK assets and writes to internal storage.
-- `app/src/main/assets` — sourced from `10Mahra/client_rl/assets` (the #38
-  Nepali atlas and the four #8 sounds).
+- `app/src/main/assets` — sourced from `10Mahra/client_rl/assets` (the #38 Nepali
+  atlas, fonts and fallback assets); the full 21-effect #8 bank is baked into
+  `libnepali_game.so` from `10Mahra/ui/sounds/`.
 - `app/src/main/AndroidManifest.xml` — `NativeActivity`, landscape, INTERNET.
 
 ## Prerequisites
@@ -43,7 +44,7 @@ roadmap #42, not part of this build.
 
 Verified on a real phone (Xiaomi 23090RA98G, arm64-v8a): raylib 6.2 initialises
 on OpenGL ES 3, the home screen and trump-pick/gameplay scenes render, the
-#38 atlas and all four #8 sounds load from the APK, and `snapshot.json` is
+#38 atlas and the #8 sound bank load from the APK, and `snapshot.json` is
 written under `/data/user/0/<pkg>/files`. On MIUI, `adb shell input tap` can be
 blocked by "USB debugging (Security settings)"; just tap the screen by hand.
 

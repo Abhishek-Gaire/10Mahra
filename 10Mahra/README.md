@@ -84,9 +84,11 @@ default CMake build do not touch raylib, so CI and the simulator remain
 dependency-light.
 
 The client renders into a fixed 1280×720 virtual canvas that is scaled and
-letterboxed to the window (#22, with safe areas/landscape lock deferred to the
-Android client); mouse and touch go through one `pointer()` seam so gestures can
-be added later (#21). It draws cards procedurally — no image assets — and
+letterboxed to the window (#22; Android widens it to the display aspect and
+centres it, with gesture-bar safe areas still not inset); mouse and touch share
+one inverse-transformed pointer mapping with tap/drag-to-play gestures (#21),
+and landscape is locked in the Android manifest. It draws cards procedurally —
+no image assets — and
 mirrors the HTML client's fan, rotated trick area, trump badge, scoreboard and
 modal scenes. Host events drive a small tween system (#18): deals, card plays
 and trick sweeps fly between poses with easing, all capped to the event's pacing

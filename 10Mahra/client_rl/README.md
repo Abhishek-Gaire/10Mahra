@@ -54,9 +54,9 @@ ctest --test-dir build-rl                  # px bridge + hits tests included
 ```
 
 Known limits: the modal backdrop is dimmed but not blurred (`px::Ui::draw()`
-is used instead of the shader-based `render()`), a few wood-button colours are
-themeable but the wood grain itself is fixed, and the Android build is wired but
-not compiled without the NDK.
+is used instead of the shader-based `render()`), and a few wood-button colours
+are themeable but the wood grain itself is fixed. Android build steps live in
+`../../android/README.md`.
 
 ## Layering
 
@@ -121,7 +121,9 @@ Known follow-ups:
 - **#38 dynamic Nepali input:** user-typed Nepali names are not in the fixed
   vocabulary. A shaped-syllable atlas or runtime shaper would be needed for
   arbitrary text entry; numbers and Latin names work today.
-- **#22 layout:** the 1280×720 virtual canvas is letterboxed to the window;
-  safe areas and a landscape lock are deferred until the Android client (#30).
-- **#30:** the Android/NDK build is a separate milestone. Cards are shapes and
-  sounds are four small generated WAVs, so there are no art assets to pack.
+- **#22 layout:** the 1280×720 virtual canvas is letterboxed to the window (on
+  Android it is widened to the display aspect and centred); gesture-bar safe
+  areas are still not inset. Landscape is locked in the Android manifest.
+- **#30:** the Android/NDK build lives in `../../android/` and produces a debug
+  APK for `arm64-v8a` and `x86_64`; the atlas, fonts and embedded sound bank are
+  packed into it.

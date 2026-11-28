@@ -14,10 +14,11 @@ HTTP + a hand-rolled WebSocket and runs the game authoritatively on the server.
 
 ## Layout and layering
 
-`10Mahra/` is split into three CMake targets with a one-way dependency:
+`10Mahra/` keeps the dependency one-way; CMake also builds the opt-in raylib
+client, tests, the simulator and demo targets:
 
 ```
-client → net → core
+client / client_rl → net → core
 ```
 
 - `core/` — pure rules and AI (`card.hpp`, `deck.hpp`, `game_core.*`). No
@@ -28,8 +29,8 @@ client → net → core
   HTTP/WebSocket bridge. Depends on `core`. Transport callbacks only enqueue;
   `GameRoom::pump()` processes them serially. `net/` also holds the small
   stores for settings, #15 snapshots and #20 lifetime stats.
-- `client/` — thin bootstrap (`main.cpp`); raylib scenes are planned but not
-  implemented.
+- `client/` — HTTP/WS + TCP host bootstrap (`main.cpp`, `tcp_client_main.cpp`);
+  the native raylib client and its scenes live in `client_rl/` (px renderer).
 - `sim/` — header-only AI-vs-AI driver + CLI; links `core` only.
 - `tests/` — `test_game_core.cpp` links `core` only; `test_transport.cpp` links
   `net` and covers framing, loopback and privacy routing.
