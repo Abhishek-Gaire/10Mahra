@@ -62,6 +62,7 @@ px::UiState toPxState(const ClientState& state, const PxUiOverrides& o) {
     u.turn = state.turn();
     u.busy = state.uiBusy();
     u.turnSeconds = o.turnSeconds;
+    u.time = o.time;
 
     for (const Card& card : state.hand()) u.hand.push_back(toUiCard(card));
     const auto& counts = state.counts();

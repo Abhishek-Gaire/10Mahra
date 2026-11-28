@@ -238,3 +238,11 @@ TEST_CASE("px bridge: modals, toast, fade and history use the right source") {
     CHECK(u.matchOverMine);
     CHECK(u.matchWins[0] == 3);
 }
+
+TEST_CASE("px bridge: frame time reaches the #1 pulsing turn cues") {
+    ClientState state;
+    PxUiOverrides o;
+    o.time = 12.5f;
+    CHECK(toPxState(state, o).time == doctest::Approx(12.5f));
+    CHECK(toPxState(state).time == doctest::Approx(0.0f));
+}

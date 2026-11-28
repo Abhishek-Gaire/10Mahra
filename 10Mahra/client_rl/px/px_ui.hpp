@@ -57,6 +57,7 @@ struct UiState {
     std::string phase = "idle";                                  // idle | trump | playing | roundover
     int turn = -1; bool busy = false;
     int turnSeconds = 0;  // #41: informational countdown on your turn
+    float time = 0;       // #1: seconds, drives the pulsing turn indicators
     std::vector<UiCard> hand; int counts[4] = {13, 13, 13, 13};
     bool trickHas[4] = {false, false, false, false}; UiCard trick[4]; int winnerSeat = -1;   // seats: 0 S, 1 W, 2 N, 3 E
     char trump = 0; int round = 1, tens[2] = {0, 0}, matchWins[2] = {0, 0}, matchTarget = 0, dealer = 3;

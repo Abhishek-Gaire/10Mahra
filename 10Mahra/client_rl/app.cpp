@@ -588,6 +588,7 @@ void App::render() {
 
 void App::drawPxScene(const Pointer& p) {
     pxOverrides_ = PxUiOverrides{};
+    pxOverrides_.time = static_cast<float>(GetTime());  // #1: pulse the turn cues
     pxOverrides_.leaving = leaving_;
     pxOverrides_.confirmLeave = confirmLeave_;
     pxOverrides_.local = options_.local;

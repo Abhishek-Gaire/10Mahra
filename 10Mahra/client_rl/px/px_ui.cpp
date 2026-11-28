@@ -871,7 +871,23 @@ void Ui::drawDragCard(char suit, int rank, Vector2 center, float w, float h,
     drawCardTex(tx, w, h, center.x, center.y, rotation);
 }
 
+// #1: soft radial glow behind the active fan. Rasterised once; the frame loop
+// only varies the tint alpha, so the pulse costs one textured quad per frame.
+static Texture2D& turnGlowTex(int w, int h) {
+    return cached(std::string("turnglow") + std::to_string(w) + "x" + std::to_string(h), [=] {
+        Canvas c(w, h);
+        fillRR(c, 0, 0, (float)w, (float)h, 0,
+               radialGradient(w * .5f, h * .5f, w * .5f, h * .5f,
+                              { { rgb(g_pal.cyan, .30f), 0 },
+                                { rgb(g_pal.cyan, .10f), .55f },
+                                { P{}, 1 } }));
+        return c;
+    });
+}
+
 void Ui::gameplay() {
+    const float pulse = 0.5f + 0.5f * std::sin(S->time * 3.2f);  // #1 breathing
+    const float breath = 0.6f + 0.4f * pulse;
     DrawTexture(cached("gpbg" + std::to_string(W), [&] {
         Canvas c(W, H); float cx = W * .5f, cy = H * .3f, rad = std::hypot(std::max(cx, W - cx), std::max(cy, H - cy));
         fillRR(c, 0, 0, (float)W, (float)H, 0, radialGradient(cx, cy, rad, rad, { { rgb(g_pal.feltDark), 0 }, { rgb(g_pal.feltMid), .7f }, { rgb(g_pal.feltDeep), 1 } })); return c; }), 0, 0, WHITE);
@@ -913,9 +929,16 @@ void Ui::gameplay() {
     static const char* DIR[] = { "South", "West", "North", "East" };
     TextStyle zl = TS(clampf(W * .0115f, 9.28f, 12.48f), false, clampf(W * .0115f, 9.28f, 12.48f) * .1f);
     auto zoneLabel = [&](int s) { return upper(seatLabel(s) + " (" + DIR[s] + ")"); };
-    auto zcol = [&](int s) { bool act = S->turn == s && S->phase == "playing"; return (s == 0 || act) ? C(g_pal.cyan) : C(g_pal.cream, .66f); };
-    auto glow = [&](int s, float x, float baseline, bool vert) { (void)s; (void)x; (void)baseline; (void)vert; };
-    (void)glow;
+    auto zcol = [&](int s) {
+        const bool act = S->turn == s && S->phase == "playing";
+        return (s == 0 || act) ? C(g_pal.cyan, act ? breath : 1.f)
+                              : C(g_pal.cream, .66f);
+    };
+    auto glow = [&](int s, float cx, float cy, float w, float h) {
+        if (!(S->phase == "playing" && S->turn == s && !S->busy && S->connected)) return;
+        drawTex(turnGlowTex(snap(w), snap(h)), cx - w / 2.f, cy - h / 2.f,
+                C(0xFFFFFF, .55f + .45f * pulse));
+    };
     // north
     if (S->poses.empty()) { int n = S->counts[2]; float lt = iy + ih * .045f, lw = textWidth(zoneLabel(2), zl), lhh = (float)lh("A", zl), pw_ = n * 13.4375f + std::max(0, n - 1) * 3.f;
       textTop(zoneLabel(2), zl, W / 2.f - lw / 2, lt, zcol(2));
@@ -941,7 +964,8 @@ void Ui::gameplay() {
     // south zone + fan
     {
         std::string lab = zoneLabel(0); float lw = textWidth(lab, zl), lhh = (float)lh("A", zl), fanH = hch + 46, fanW = std::min(iw * .72f, 800.f);
-        float zb = iy + ih - ih * .02f, fanBottom = zb, fanTop = zb - fanH, lt = fanTop - 7 - lhh; (void)fanW;
+        float zb = iy + ih - ih * .02f, fanBottom = zb, fanTop = zb - fanH, lt = fanTop - 7 - lhh;
+        glow(0, W / 2.f, fanBottom - fanH * .26f, fanW, fanH * .82f);  // #1: under your fan
         textTop(lab, zl, W / 2.f - lw / 2, lt, C(g_pal.cyan));
         int n = (int)S->hand.size();
         if (S->poses.empty()) {
@@ -1009,7 +1033,9 @@ void Ui::gameplay() {
         Texture2D& tx_ = cached("banner" + std::to_string(snap(w)) + "x" + std::to_string(snap(h)), [&] { Canvas c((int)std::ceil(w) + 80, (int)std::ceil(h) + 80);
             shadowRR(c, 40, 40, w, h, 999, 0, 0, 18, 0, rgb(g_pal.cyan, .18f), false, 40, 40, w, h, 999); fillRR(c, 40, 40, w, h, 999, solid(rgb(0x041612, .55f)));
             ringRR(c, 40, 40, w, h, 999, 1, rgb(g_pal.cyan, .45f)); return c; });
-        DrawTexture(tx_, snap(bx) - 40, snap(by) - 40, WHITE); textTop(txt, bs, bx + 17, by + 5, C(g_pal.cyan));
+        const Color bTint = C(0xFFFFFF, breath);  // #1: breathing banner
+        DrawTexture(tx_, snap(bx) - 40, snap(by) - 40, bTint);
+        textTop(txt, bs, bx + 17, by + 5, C(g_pal.cyan, breath));
     }
     // chips
     TextStyle cs = TS(clampf(W * .0105f, 9.6f, 11.84f), false, clampf(W * .0105f, 9.6f, 11.84f) * .04f);
