@@ -29,11 +29,8 @@ void usage() {
         "  --port N        native TCP port (default 8081)\n"
         "  --local         run an in-process host (single player)\n"
         "  --verbose       trace sent commands and applied events on stderr\n"
-        "  --px-ui         use the pixel-faithful UI port (P2+; opt-in)\n"
         "  --atlas PATH    pre-rendered Devanagari text atlas PNG (#38)\n"
         "                  (default: client_rl/assets/text_atlas.png)\n"
-        "  --font PATH     TTF to use instead of raylib's default font\n"
-        "                  (Devanagari needs a font that covers U+0900..U+097F)\n"
         "  --width N --height N   initial window size (default 1280x720)\n"
         "  --help          show this text\n");
 }
@@ -47,7 +44,6 @@ int main(int argc, char** argv) {
     // #23, #32) land, the phone runs the in-process host: a full solo game
     // with three AI seats, speaking the same framed JSON as remote play.
     options.local = true;
-    options.pxUi = true;   // P4: the phone ships the pixel-faithful UI
     int displayW = 0, displayH = 0;
     if (nepali::rl::android::displaySize(displayW, displayH)) {
         // Keep the design height; only widen the canvas to the panel's aspect.
@@ -65,8 +61,6 @@ int main(int argc, char** argv) {
         else if (arg == "--port") options.port = std::atoi(next().c_str());
         else if (arg == "--local") options.local = true;
         else if (arg == "--verbose") options.verbose = true;
-        else if (arg == "--px-ui") options.pxUi = true;
-        else if (arg == "--font") options.fontPath = next();
         else if (arg == "--atlas") textAtlas().setPath(next());
         else if (arg == "--width") options.windowWidth = std::atoi(next().c_str());
         else if (arg == "--height") options.windowHeight = std::atoi(next().c_str());

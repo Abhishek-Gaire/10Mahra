@@ -48,10 +48,12 @@ bool dispatchPxHit(const px::HitRect& hit, PxHitContext& ctx, const PxSend& send
 
     if (id == "btn-play") {
         send({{"type", "start_game"}});
-    } else if (id == "btn-settings" || id == "btn-stats") {
-        send({{"type", "goto_scene"},
-              {"scene", id == "btn-settings" ? "settings" : "stats"}});
-    } else if (id == "btn-back" || id == "btn-stats-back") {
+    } else if (id == "btn-settings" || id == "btn-stats" || id == "btn-howto") {
+        const char* scene = id == "btn-settings" ? "settings"
+                          : id == "btn-stats"   ? "stats"
+                                                : "howto";
+        send({{"type", "goto_scene"}, {"scene", scene}});
+    } else if (id == "btn-back" || id == "btn-stats-back" || id == "btn-howto-back") {
         send({{"type", "goto_scene"}, {"scene", "home"}});
     } else if (id.rfind("match-", 0) == 0) {
         Rules rules = ctx.state.settings().rules;

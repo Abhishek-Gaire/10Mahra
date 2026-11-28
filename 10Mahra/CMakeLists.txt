@@ -65,11 +65,9 @@ if(NEPALI_BUILD_RAYLIB)
     add_executable(nepali_rl_client
         client_rl/main.cpp
         client_rl/app.cpp
-        client_rl/card_atlas.cpp
         client_rl/client_state.cpp
         client_rl/i18n.cpp
         client_rl/text_atlas.cpp
-        client_rl/ui.cpp
         client_rl/card_view.cpp
         client_rl/sound.cpp
         client_rl/px_bridge.cpp
@@ -107,6 +105,18 @@ if(NEPALI_BUILD_RAYLIB)
         ${CMAKE_CURRENT_SOURCE_DIR}/client_rl/px
         ${CMAKE_CURRENT_SOURCE_DIR}/third_party/raylib/src)
     target_link_libraries(nepali_px_i18n_demo PRIVATE nepali_px)
+
+    # #9: headless render of the bilingual how-to scene to PNG.
+    add_executable(nepali_px_howto_demo
+        client_rl/px/howto_demo.cpp
+        client_rl/i18n.cpp
+        client_rl/text_atlas.cpp
+        client_rl/px_text_bridge.cpp)
+    target_include_directories(nepali_px_howto_demo PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/client_rl
+        ${CMAKE_CURRENT_SOURCE_DIR}/client_rl/px
+        ${CMAKE_CURRENT_SOURCE_DIR}/third_party/raylib/src)
+    target_link_libraries(nepali_px_howto_demo PRIVATE nepali_px)
 
     # P1: the bridge is testable against real replayed GameRoom events. It
     # needs raylib only because px_ui.hpp includes the rasteriser headers.
@@ -188,16 +198,6 @@ target_include_directories(nepali_anim_tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/client_rl)
 target_link_libraries(nepali_anim_tests PRIVATE nlohmann_json)
 add_test(NAME anim_tests COMMAND nepali_anim_tests)
-
-# Card art mapping is GL-free: verify the suit/rank -> filename lookup used by
-# the texture atlas (tests/test_card_atlas.cpp).
-add_executable(nepali_card_atlas_tests tests/test_card_atlas.cpp)
-target_include_directories(nepali_card_atlas_tests PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}/client_rl
-    ${CMAKE_CURRENT_SOURCE_DIR}/core
-    ${CMAKE_CURRENT_SOURCE_DIR}/third_party/raylib/src)
-target_link_libraries(nepali_card_atlas_tests PRIVATE nepali_core)
-add_test(NAME card_atlas_tests COMMAND nepali_card_atlas_tests)
 
 # #39: AI memory is pure core state, testable without AI turns or a window.
 add_executable(nepali_ai_memory_tests tests/test_ai_memory.cpp)

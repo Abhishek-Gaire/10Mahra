@@ -18,11 +18,13 @@ std::size_t utf8Len(const std::string& s, std::size_t i) {
     return 1;
 }
 
-// Codepoint boundaries starting at `i`, capped so a long UI line stays cheap.
+// Codepoint boundaries starting at `i`. The cap must cover the longest baked
+// string (rules paragraphs are ~200 codepoints) or greedy matching can never
+// see the whole sprite and falls back to unshaped glyphs (#9).
 std::vector<std::size_t> boundaries(const std::string& s, std::size_t i) {
     std::vector<std::size_t> out{i};
     std::size_t p = i;
-    for (int count = 0; count < 64 && p < s.size(); ++count) {
+    for (int count = 0; count < 512 && p < s.size(); ++count) {
         p += utf8Len(s, p);
         out.push_back(p);
     }

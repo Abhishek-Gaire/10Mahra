@@ -155,8 +155,9 @@ Split into three CMake targets (roadmap #27), with a one-way dependency:
 │   ├── net_link.hpp              ClientTransport / in-process loopback seam
 │   ├── app.hpp/.cpp              window, virtual canvas, event queue, scenes
 │   ├── anim.hpp                  #18 GL-free tween/timeline + easing
-│   ├── card_view.hpp/.cpp        cards, fan, trick area, animation planning
-│   ├── ui.hpp/.cpp               button / label / panel / checkbox / slider
+│   ├── card_view.hpp/.cpp        fan geometry, hit tests, animation planning
+│   ├── px/px_ui.*                the one UI: all scenes, widgets, modals, cards
+│   ├── px/px_core.* / px_cards.* CPU rasteriser behind px::Ui
 │   ├── i18n.hpp/.cpp             English + Nepali string table
 │   ├── input.hpp                 mouse/touch pointer seam (#21)
 │   ├── theme.hpp                 palette + virtual resolution

@@ -53,6 +53,21 @@ const Table kEnglish = {
     {"eastName", "East (AI)"}, {"roundLabel", "ROUND"},
     {"trickArea", "TRICK AREA"},
     {"teamVs", "Your Team vs Opponents · dealer:"},
+    // #9: How to play screen. Short, self-contained lines so the atlas can bake
+    // each one and the px renderer can wrap them in the same panel everywhere.
+    {"howTo", "HOW TO PLAY"}, {"howToGoal", "Goal"},
+    {"howToGoalBody", "Take 3 of the 4 tens with your partner. All 4 is a sweep."},
+    {"howToTeams", "Teams"},
+    {"howToTeamsBody", "South + North vs West + East. Your partner is North."},
+    {"howToDeal", "Deal & trump"},
+    {"howToDealBody", "5 cards each; the player right of the dealer names any suit as trump. 8 more each (13 total) — that picker leads trick 1."},
+    {"howToPlay", "Playing a trick"},
+    {"howToPlayBody", "Follow suit if you can. If void, play any card; trumping is optional and trump may be led anytime. Highest trump wins, else highest of the led suit."},
+    {"howToWin", "Winning a round"},
+    {"howToWinBody", "3 tens wins the round. A 2–2 tie after 13 tricks redeals with the same dealer."},
+    {"howToMatch", "Matches (optional)"},
+    {"howToMatchBody", "First to N rounds: every win counts as one, even a sweep."},
+    {"howToTip", "No bidding, no points — just tricks and tens."},
 };
 
 const Table kNepali = {
@@ -100,6 +115,19 @@ const Table kNepali = {
     {"eastName", "पूर्व (कम्प्युटर)"}, {"roundLabel", "राउन्ड"},
     {"trickArea", "ट्रिक क्षेत्र"},
     {"teamVs", "तपाईंको टोली बनाम प्रतिद्वन्द्वी · डिलर:"},
+    {"howTo", "कसरी खेल्ने"}, {"howToGoal", "लक्ष्य"},
+    {"howToGoalBody", "आफ्नो साथीसँग चारमध्ये तीन दस जित्नुहोस्। चारै जिते स्वीप हुन्छ।"},
+    {"howToTeams", "टोली"},
+    {"howToTeamsBody", "दक्षिण + उत्तर बनाम पश्चिम + पूर्व। तपाईंको साथी उत्तर हो।"},
+    {"howToDeal", "बाँड्नु र ट्रम्प"},
+    {"howToDealBody", "प्रत्येकलाई ५ कार्ड; डिलरको दायाँले जुनसुकै रंग ट्रम्प छान्छ। फेरि ८ कार्ड (जम्मा १३)। उसले पहिलो ट्रिक सुरु गर्छ।"},
+    {"howToPlay", "ट्रिक खेल्ने तरिका"},
+    {"howToPlayBody", "सकेसम्म सुरु गरिएको रंग फलो गर्नुपर्छ। नभए जुनसुकै कार्ड खेल्न सकिन्छ; ट्रम्प गर्नु अनिवार्य होइन र ट्रम्प जुनसुकै बेला सुरु गर्न सकिन्छ। ठूलो ट्रम्पले जित्छ, नभए सुरु रंगको ठूलो कार्डले।"},
+    {"howToWin", "राउन्ड जित्ने तरिका"},
+    {"howToWinBody", "तीन दस जित्ने टोली विजयी। १३ ट्रिकपछि २–२ भए उही डिलरले फेरि बाँड्छ।"},
+    {"howToMatch", "म्याच (वैकल्पिक)"},
+    {"howToMatchBody", "पहिले N राउन्ड जित्ने म्याच: हरेक जित एक गणना, स्वीप पनि एक।"},
+    {"howToTip", "बोली र अंक छैन — केवल ट्रिक र दस।"},
 };
 
 const std::string kEmpty;

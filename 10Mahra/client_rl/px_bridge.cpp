@@ -20,6 +20,7 @@ const char* sceneName(Scene scene) {
     switch (scene) {
         case Scene::Settings: return "settings";
         case Scene::Stats:    return "stats";
+        case Scene::HowTo:    return "howto";
         case Scene::Gameplay: return "gameplay";
         case Scene::Home:     break;
     }

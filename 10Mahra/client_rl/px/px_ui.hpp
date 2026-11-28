@@ -74,12 +74,16 @@ public:
     void draw(const UiState& s, Vector2 mouse, bool mouseDown);
     // Full-fidelity path: renders into `target` itself, including the 2px backdrop blur behind modals.
     void render(RenderTexture2D target, const UiState& s, Vector2 mouse, bool mouseDown);
+    // #21: draw the card lifted by a tap/drag with the same procedural art as
+    // the table, so the app never needs the old card_view renderer.
+    void drawDragCard(char suit, int rank, Vector2 center, float w, float h,
+                      float rotation);
     ~Ui();
     std::vector<HitRect> hits;                                   // rebuilt every draw()
 private:
     int W, H;
     const UiState* S = nullptr; Vector2 M{}; bool Down = false;
-    void home(); void settings(); void stats(); void gameplay();
+    void home(); void settings(); void stats(); void howTo(); void gameplay();
     void modalTrump(); void modalConfirm(); void modalRound(); void modalMatch();
     void statusDot(); void toastLayer();
     void scene(); void overlays();

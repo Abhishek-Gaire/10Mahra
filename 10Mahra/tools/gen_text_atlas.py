@@ -60,6 +60,16 @@ def collect_strings(names_path):
                 values.append(name)
     # Single ASCII characters cover every remaining dynamic fragment.
     values += [chr(c) for c in range(32, 127)]
+    # #9: a wrapped Devanagari line is a concatenation of whole words, but the
+    # line itself is not a baked UI string. Bake each word too, so the runtime
+    # longest-match can shape word by word instead of falling back to unshaped
+    # single codepoints (conjuncts never cross a space).
+    expanded = []
+    for s in values:
+        expanded.append(s)
+        if any(ord(c) > 127 for c in s):
+            expanded.extend(s.split())
+    values = expanded
     seen, out = set(), []
     for s in values:
         if s and s not in seen:
@@ -87,18 +97,23 @@ def main():
     pad = 3
     placed = []
     x = y = row_h = 0
+    sheet_w = args.width
     for s in strings:
         box = probe.textbbox((0, 0), s, font=font)
         w, h = box[2] - box[0], box[3] - box[1]
         cw, ch = w + 2 * pad, h + 2 * pad
-        if x + cw > args.width:
+        # A long UI string can be wider than the nominal sheet. Grow the sheet
+        # instead of placing an oversized sprite at x=0: the GPU sampler wraps
+        # source coordinates past the texture edge and repeats the line (#9).
+        sheet_w = max(sheet_w, cw)
+        if x + cw > sheet_w:
             x, y = 0, y + row_h
             row_h = 0
         placed.append((s, x, y, cw, ch, -box[0] + pad, -box[1] + pad))
         x += cw
         row_h = max(row_h, ch)
 
-    sheet = Image.new("RGBA", (args.width, max(1, y + row_h)), (0, 0, 0, 0))
+    sheet = Image.new("RGBA", (sheet_w, max(1, y + row_h)), (0, 0, 0, 0))
     draw = ImageDraw.Draw(sheet)
     for s, px, py, cw, ch, ox, oy in placed:
         draw.text((px + ox, py + oy), s, font=font, fill=(255, 255, 255, 255),

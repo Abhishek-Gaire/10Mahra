@@ -20,33 +20,36 @@ Raylib 6.2 is vendored in `../third_party/raylib` and built by the top-level
 CMake only when `NEPALI_BUILD_RAYLIB=ON`. The default `build.sh` build has no GL
 dependency and does not change.
 
-## Pixel-faithful UI port (px, opt-in)
+## UI: the px renderer
 
-`--px-ui` switches every scene to the pixel-faithful renderer ported from
-`ui/game.html`. The game logic, host protocol, privacy routing, sounds,
-animations, keyboard/gamepad input and themes are unchanged — only drawing and
-hit rectangles come from `px/`.
+All scenes are drawn by the pixel-faithful renderer ported from
+`ui/game.html`. It is the only raylib UI — there is no legacy widget UI and no
+`--px-ui` flag. The game logic, host protocol, privacy routing, sounds,
+animations, keyboard/gamepad input and themes are unchanged; drawing and hit
+rectangles come entirely from `px/`.
 
 - `px/px_core.*` — CPU rasteriser (gradients, shadows, SVG paths, `stb_truetype`
   text, texture cache). Needs the pinned TTFs in `assets/fonts/`.
 - `px/px_cards.*` — procedural card faces/backs from the same SVG data as the
   browser (dark navy black suits, cream red suits, striped backs).
-- `px/px_ui.*` — all scenes, modals, toast, status dot and the `hits` list.
+- `px/px_ui.*` — all scenes (including #9's bilingual `howto` rules scene),
+  modals, toast, status dot and the `hits` list.
 - `px_bridge.*` — maps `ClientState` + app-owned fields onto `px::UiState`,
   including the `#18` card-pose seam so tweens keep running.
-- `px_hits.*` — maps px hit IDs to the same host commands as the legacy widgets.
+- `px_hits.*` — maps px hit IDs to host commands; no game rules live here.
 - `px_text_bridge.*` — routes Devanagari through the `#38` RAQM text atlas so
   Nepali stays correctly shaped; Latin keeps stb's pixel-exact metrics.
 
 Assets: `assets/fonts/` (8 TTFs, 4.1 MB) and `assets/emoji_*.png`. Gradle packs
-the whole `client_rl/assets/` tree into the APK; the phone always uses the px UI.
-Desktop keeps the legacy UI by default and requires `--px-ui` to opt in.
+the whole `client_rl/assets/` tree into the APK; desktop and phone both use the
+same px UI.
 
 Verification utilities (both built with `-DNEPALI_BUILD_RAYLIB=ON`):
 
 ```bash
 ./build-rl/nepali_pixel_demo out client_rl/assets/fonts client_rl/assets
 ./build-rl/nepali_px_i18n_demo out.png client_rl/assets/fonts [midnight]
+./build-rl/nepali_px_howto_demo out client_rl/assets/fonts   # #9: howto_en.png + howto_ne.png
 ctest --test-dir build-rl                  # px bridge + hits tests included
 ```
 
@@ -65,22 +68,20 @@ not compiled without the NDK.
   in-process `GameRoom` over `LoopbackTransport`. Both expose
   `start/stop/connected/send/drain`, so scenes never know where the host lives.
 - `app.hpp/.cpp` — window, fixed 1280×720 `RenderTexture`, pointer mapping,
-  timed event queue (`delayFor()` mirrors the HTML delays), fade transitions,
-  scene switcher and modals. It captures table poses before each event and
+  timed event queue (`delayFor()` mirrors the HTML delays) and one px scene
+  draw/input call per frame. It captures table poses before each event and
   hands them to the tween planner. Only the network thread touches a socket.
 - `anim.hpp` — #18: GL-free tween/timeline (easing, shortest-path rotation,
   face-up/down flip). Headless maths tests live in `tests/test_anim.cpp`.
-- `card_view.hpp/.cpp` — procedural card faces/backs, overlap fan, and the
-  rotated four-seat trick area. Also owns `tablePoses()`, `planAnimations()`
-  (deal, card play, trick sweep) and `drawAnimated()`. No image assets to pack
-  for Android.
-- `ui.hpp/.cpp` — one small widget layer with #6 keyboard/gamepad focus rings;
-  `input.hpp` is the single input seam (`PointerTracker` for mouse/touch press
+- `card_view.hpp/.cpp` — draw-free geometry: overlap fan, rotated trick slots,
+  `tablePoses()` and `planAnimations()` (deal, card play, trick sweep), plus
+  rotation-aware padded hit-testing (#21) and the keyboard card focus outline
+  (#6). The px renderer draws those poses and cards.
+- `input.hpp` — the single input seam (`PointerTracker` for mouse/touch press
   and drag, `ActionTracker` for arrows/WASD/D-pad/stick + Enter/A/Esc/B).
-  `card_view` adds rotation-aware, padded card hit-testing (#21) and the card
-  focus outline (#6). `theme.hpp` holds the #7 palettes (Emerald / Midnight /
-  Crimson) applied to the shared `color::` values; Settings cycles them locally.
-  `i18n.hpp/.cpp` holds the string table.
+  `theme.hpp` holds the #7 palettes (Emerald / Midnight / Crimson) applied to
+  the px renderer; Settings cycles them locally. `i18n.hpp/.cpp` holds the
+  bilingual string table.
 - `sound.hpp/.cpp` — #8: four generated WAVs (`assets/sounds/`) loaded by
   raylib `LoadSound`, played on card play / trick win / ten / round win and
   scaled by the SFX volume. `tools/gen_sounds.py` regenerates them.

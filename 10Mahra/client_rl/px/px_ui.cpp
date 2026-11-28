@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <map>
+#include <sstream>
 #include <utility>
 
 namespace px {
@@ -211,12 +212,12 @@ void Ui::home() {
     TextStyle tg = TS(clampf(W * .0135f, 9.6f, 13.6f), false, clampf(W * .0135f, 9.6f, 13.6f) * .34f);
     const std::string tag = upper("Nepali Card Game · 2v2 · Three Tens Win");
     float tgTop = titleBottom + 10; textCenter(tag, tg, W / 2.f, tgTop, C(g_pal.cream, .62f));
-    float menuTop = tgTop + lh(tag, tg) + clampf(H * .07f, 36, 76), gap = clampf(H * .026f, 14, 26);
-    // wood buttons
+    float menuTop = tgTop + lh(tag, tg) + clampf(H * .07f, 36, 76), gap = clampf(H * .020f, 10, 18);
+    // wood buttons (four entries now: play / settings / stats / how-to)
     TextStyle bs = TS(clampf(W * .022f, 15.2f, 24.f), false, clampf(W * .022f, 15.2f, 24.f) * .08f);
-    float bw = std::max(clampf(W * .30f, 210, 330), 0.f), bh = 4 + 28 + lh("PLAY", bs), by0 = menuTop;
-    const char* ids[3] = { "btn-play", "btn-settings", "btn-stats" }; const char* keys[3] = { "play", "settings", "stats" };
-    for (int i = 0; i < 3; ++i) {
+    float bw = std::max(clampf(W * .30f, 210, 330), 0.f), bh = 4 + 22 + lh("PLAY", bs), by0 = menuTop;
+    const char* ids[4] = { "btn-play", "btn-settings", "btn-stats", "btn-howto" }; const char* keys[4] = { "play", "settings", "stats", "howTo" };
+    for (int i = 0; i < 4; ++i) {
         float w = std::max(bw, textWidth(t(keys[i]), bs) + 4 + 88);
         woodButton(ids[i], hits, (W - w) / 2, by0, w, bh, t(keys[i]), bs, 14, M, Down); by0 += bh + gap; }
     // match length picker
@@ -429,6 +430,73 @@ void Ui::stats() {
     float bw = textWidth(t("resetStats"), bs) + 44 + 4; woodButton("btn-reset-stats", hits, (W - bw) / 2.f, y, bw, btnH, t("resetStats"), bs, 8, M, Down);
 }
 
+// ───────────────────────────── HOW TO PLAY (#9) ─────────────────────────────
+namespace {
+// Greedy word wrap. Splitting on ASCII spaces keeps every UTF-8 sequence (and
+// therefore every shaped Devanagari cluster from the #38 atlas) intact.
+std::vector<std::string> wrapLines(const std::string& text, const TextStyle& s,
+                                   float maxWidth) {
+    std::vector<std::string> lines;
+    std::istringstream words(text);
+    std::string word, line;
+    while (words >> word) {
+        const std::string candidate = line.empty() ? word : line + " " + word;
+        if (!line.empty() && textWidth(candidate, s) > maxWidth) {
+            lines.push_back(line);
+            line = word;
+        } else {
+            line = candidate;
+        }
+    }
+    if (!line.empty()) lines.push_back(line);
+    return lines;
+}
+} // namespace
+
+void Ui::howTo() {
+    DrawTexture(homeBg(W, H, false, true), 0, 0, WHITE);
+    { // back button (top-left), same widget idiom as settings and stats
+        TextStyle bs = TS(16.8f); std::string lab = t("back"); float w = textWidth(lab, bs) + 34, h = lh(lab, bs) + 18;
+        Rectangle r{ 18, 18, (float)snap(18 + w) - 18, (float)snap(18 + h) - 18 }; bool hov = CheckCollisionPointRec(M, r);
+        DrawTexture(boxTex(std::string("back") + (hov ? "h" : "n") + std::to_string((int)r.width) + "x" + std::to_string((int)r.height), r.width, r.height, 8,
+                           rgb(0, hov ? .5f : .25f), rgb(g_pal.gold, .4f), 1), 18, 18, WHITE);
+        textTop(lab, bs, 35, 27, C(g_pal.cream)); hits.push_back({ "btn-howto-back", r, -1, true }); }
+    const float pad = clampf(W * .03f, 16, 30), pw = std::min(960.f, W * .92f), maxH = H * .88f, inner = pw - 4 - 2 * pad;
+    TextStyle h2 = TS(clampf(W * .022f, 19.2f, 26.f), true, 2.6f), h3 = TS(clampf(W * .015f, 14.f, 17.f), true, 1.7f),
+               ps = TS(clampf(W * .0135f, 12.f, 15.2f));
+    struct Item { const char* title; const char* body; };
+    const Item items[] = {
+        { "howToGoal", "howToGoalBody" }, { "howToTeams", "howToTeamsBody" },
+        { "howToDeal", "howToDealBody" }, { "howToPlay", "howToPlayBody" },
+        { "howToWin", "howToWinBody" }, { "howToMatch", "howToMatchBody" } };
+    std::vector<std::vector<std::string>> wrapped;
+    float content = lh(t("howTo"), h2) + 14, lineH = lh("Ag", ps);
+    for (const Item& it : items) {
+        std::vector<std::string> lines = wrapLines(t(it.body), ps, inner - 20);
+        wrapped.push_back(lines);
+        content += lh(t(it.title), h3) + 5 + static_cast<float>(lines.size()) * lineH + 10;
+    }
+    content += lh(t("howToTip"), ps) + 12;
+    float ph = std::min(maxH, content + 4 + 2 * pad), px_ = (W - pw) / 2.f, py = (H - ph) / 2.f;
+    Rectangle pr{ (float)snap(px_), (float)snap(py), (float)(snap(px_ + pw) - snap(px_)), (float)(snap(py + ph) - snap(py)) };
+    Texture2D& panel = cached("htpanel" + std::to_string((int)pr.width) + "x" + std::to_string((int)pr.height), [&] {
+        Canvas c((int)pr.width + 160, (int)pr.height + 200); float x = 80, y = 60;
+        shadowRR(c, x, y, pr.width, pr.height, 14, 0, 24, 60, 0, rgb(0, .55f), false, x, y, pr.width, pr.height, 14);
+        fillRR(c, x, y, pr.width, pr.height, 14, solid(rgb(g_pal.panel, .96f)));
+        shadowRR(c, x, y, pr.width, pr.height, 14, 0, 1, 0, 0, rgb(g_pal.highlight, .1f), true, x + 2, y + 2, pr.width - 4, pr.height - 4, 12);
+        ringRR(c, x, y, pr.width, pr.height, 14, 2, rgb(g_pal.border)); return c; });
+    DrawTexture(panel, (int)pr.x - 80, (int)pr.y - 60, WHITE);
+    float x0 = px_ + 2 + pad, y = py + 2 + pad;
+    textCenter(t("howTo"), h2, W / 2.f, y, C(0xE8C98A)); y += lh(t("howTo"), h2) + 14;
+    for (size_t i = 0; i < 6; ++i) {
+        const std::string title = t(items[i].title);
+        textTop(title, h3, x0, y, C(g_pal.gold)); y += lh(title, h3) + 5;
+        for (const std::string& line : wrapped[i]) { textTop(line, ps, x0 + 16, y, C(g_pal.cream, .95f)); y += lineH; }
+        drawDashRow(x0, y + 4, inner, rgb(g_pal.border, .35f)); y += 10;
+    }
+    textCenter(t("howToTip"), ps, W / 2.f, y, C(0xC4A882));
+}
+
 // ───────────────────────────── GAMEPLAY ─────────────────────────────
 namespace {
 CardLook look(const UiCard& c, float w, float h, int variant /*0 normal 1 hover 2 hint 3 won 4 trumpdlg*/) {
@@ -478,6 +546,12 @@ Texture2D& miniTex(bool vertical, float w, float h) {
         ringRR(c, x, y, w, h, 3, 1, rgb(0xE8D7A8)); return c; });
 }
 } // namespace
+
+void Ui::drawDragCard(char suit, int rank, Vector2 center, float w, float h,
+                      float rotation) {
+    Texture2D& tx = cardTex(UiCard{suit, rank}, w, h, 1);
+    drawCardTex(tx, w, h, center.x, center.y, rotation);
+}
 
 void Ui::gameplay() {
     DrawTexture(cached("gpbg" + std::to_string(W), [&] {
@@ -744,7 +818,8 @@ void Ui::modalMatch() {
 
 void setAssetDir(const std::string& d) { g_assetDir = d; }
 void Ui::scene() {
-    if (S->scene == "home") home(); else if (S->scene == "settings") settings(); else if (S->scene == "stats") stats(); else gameplay();
+    if (S->scene == "home") home(); else if (S->scene == "settings") settings(); else if (S->scene == "stats") stats();
+    else if (S->scene == "howto") howTo(); else gameplay();
 }
 void Ui::overlays() {
     if (S->scene == "gameplay") {

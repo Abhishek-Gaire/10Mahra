@@ -56,13 +56,17 @@ TEST_CASE("px hits: home buttons and match picker send host commands") {
     f.dispatch(f.hit("btn-play"));
     f.dispatch(f.hit("btn-settings"));
     f.dispatch(f.hit("btn-stats"));
+    f.dispatch(f.hit("btn-howto"));           // #9
+    f.dispatch(f.hit("btn-howto-back"));
     f.dispatch(f.hit("match-3", 3));
-    REQUIRE(f.sent.size() == 4);
+    REQUIRE(f.sent.size() == 6);
     CHECK(f.sent[0] == nlohmann::json({{"type", "start_game"}}));
     CHECK(f.sent[1] == nlohmann::json({{"type", "goto_scene"}, {"scene", "settings"}}));
     CHECK(f.sent[2] == nlohmann::json({{"type", "goto_scene"}, {"scene", "stats"}}));
-    CHECK(f.sent[3]["type"] == "set_rules");
-    CHECK(f.sent[3]["rules"]["matchTarget"] == 3);
+    CHECK(f.sent[3] == nlohmann::json({{"type", "goto_scene"}, {"scene", "howto"}}));
+    CHECK(f.sent[4] == nlohmann::json({{"type", "goto_scene"}, {"scene", "home"}}));
+    CHECK(f.sent[5]["type"] == "set_rules");
+    CHECK(f.sent[5]["rules"]["matchTarget"] == 3);
 }
 
 TEST_CASE("px hits: settings cycles the same rule values as the legacy UI") {

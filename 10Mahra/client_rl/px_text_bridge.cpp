@@ -85,7 +85,9 @@ bool shapedText(const std::string& text, float size, bool /*bold*/, px::TextTex&
     while (i < text.size()) {
         std::vector<std::size_t> bounds{i};
         std::size_t p = i;
-        for (int count = 0; count < 64 && p < text.size(); ++count) {
+        // Must reach the whole baked string (#9's long rules paragraphs are
+        // ~200 codepoints), otherwise longest-match never sees the sprite.
+        for (int count = 0; count < 512 && p < text.size(); ++count) {
             p += utf8Len(text, p);
             bounds.push_back(p);
         }

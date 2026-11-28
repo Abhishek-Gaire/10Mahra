@@ -38,6 +38,13 @@ TEST_CASE("px bridge: defaults mirror a fresh client state") {
     CHECK(u.requireFace);
 }
 
+TEST_CASE("px bridge: the #9 how-to scene reaches the px renderer") {
+    ClientState state;
+    REQUIRE(state.apply({{"type", "scene"}, {"name", "howto"}}));
+    CHECK(state.scene() == Scene::HowTo);
+    CHECK(toPxState(state).scene == "howto");
+}
+
 TEST_CASE("px bridge: settings and stats carry over exactly") {
     ClientState state;
     REQUIRE(state.apply({{"type", "welcome"}, {"scene", "settings"}, {"seat", 2},

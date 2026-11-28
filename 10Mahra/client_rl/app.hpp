@@ -1,5 +1,6 @@
-// client_rl/app.hpp — #28: window, fixed-canvas renderer, scene switcher and
+// client_rl/app.hpp — window, fixed-canvas renderer, scene switcher and
 // the animated event queue that makes the host's batches play out on screen.
+// The pixel-faithful px renderer is the only UI (#28).
 #pragma once
 
 #include <array>
@@ -16,7 +17,6 @@
 #include "input.hpp"
 #include "net_link.hpp"
 #include "px_bridge.hpp"
-#include "ui.hpp"
 
 namespace nepali {
 namespace rl {
@@ -27,9 +27,7 @@ public:
         std::string host = "127.0.0.1";
         int port = 8081;
         bool local = false;
-        std::string fontPath;
         bool verbose = false;
-        bool pxUi = false;                  // opt-in pixel-faithful UI port
         int windowWidth = 1280;
         int windowHeight = 720;
     };
@@ -44,35 +42,25 @@ private:
     void applyQueued(float dt);
     void update(float dt);
     void render();
-
-    void drawHome();
-    void drawSettings();
-    void drawStats();
-    void drawGameplay();
-    void drawPxScene(const Pointer& p);   // P2: static scenes from px::Ui
+    void drawPxScene(const Pointer& p);
     void handlePxInput(const Pointer& p);
-    void drawFade();
 
     void enqueue(const nlohmann::json& ev);
     float speedFactor() const;
     double delayFor(const nlohmann::json& ev) const;
     void send(const nlohmann::json& msg);
     void showToast(const std::string& text);
-    void modalButton(Rectangle rec, const std::string& label,
-                     const nlohmann::json& action);
 
     Options options_;
     std::unique_ptr<NetLink> link_;
     ClientState state_;
-    Font font_{};
-    std::unique_ptr<Ui> ui_;
-    std::unique_ptr<px::Ui> pxUi_;         // P2+: pixel-faithful scene renderer
+    px::Ui pxUi_{};                    // #28: the one UI, driven by ClientState
     PxUiOverrides pxOverrides_{};
     std::array<std::string, 4> pxNames_{};
     std::optional<float> pxMusic_, pxSfx_;
     int pxFocusName_ = -1;
     float pxScroll_ = 0.0f;
-    std::string pxFocusKey_;             // #6: keyboard/gamepad focused px widget
+    std::string pxFocusKey_;           // #6: keyboard/gamepad focused px widget
     RenderTexture target_{};
 
     std::deque<nlohmann::json> queue_;
@@ -98,7 +86,7 @@ private:
     ActionTracker actionTracker_;
     Actions actions_;
     std::string draggingCard_;  // #21: card picked up by a tap/drag
-    int handCursor_ = -1;        // #6: keyboard/gamepad card selection
+    int handCursor_ = -1;       // #6: keyboard/gamepad card selection
 };
 
 }  // namespace rl
