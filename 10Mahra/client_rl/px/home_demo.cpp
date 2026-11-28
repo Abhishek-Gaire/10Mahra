@@ -19,14 +19,16 @@ int main(int argc, char** argv) {
 
     RenderTexture2D rt = LoadRenderTexture(1280, 720);
     Ui ui;
-    struct Case { const char* name; bool nepali; bool host; bool hotspot; };
+    struct Case { const char* name; bool nepali; bool host; bool hotspot; bool join; };
     const Case cases[] = {
-        {"home_host_en.png", false, true, false},
-        {"home_host_ne.png", true, true, false},
-        {"home_nolan_en.png", false, false, false},
+        {"home_host_en.png", false, true, false, false},
+        {"home_host_ne.png", true, true, false, false},
+        {"home_nolan_en.png", false, false, false, false},
         // #34: AP interface detected vs. the "turn on hotspot" steps.
-        {"home_hotspot_on_en.png", false, true, true},
-        {"home_hotspot_off_ne.png", true, true, false},
+        {"home_hotspot_on_en.png", false, true, true, false},
+        {"home_hotspot_off_ne.png", true, true, false, false},
+        // #24: typed join screen (local override, never a host scene).
+        {"home_join_en.png", false, true, false, true},
     };
     for (const Case& c : cases) {
         UiState s;
@@ -39,6 +41,11 @@ int main(int argc, char** argv) {
         s.hostTcpPort = 8081;
         s.hotspotActive = c.hotspot;
         s.hotspotIp = c.hotspot ? "192.168.43.1" : "";
+        if (c.join) {
+            s.scene = "join";  // app maps sceneOverride here via toPxState()
+            s.joinText = "192.168.1.4";
+            s.joinFocus = true;
+        }
         setTranslator([&c](const std::string& key) {
             return nepali::rl::tr(c.nepali ? "Nepali" : "English", key);
         });

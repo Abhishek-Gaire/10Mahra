@@ -51,6 +51,7 @@ private:
     double delayFor(const nlohmann::json& ev) const;
     void send(const nlohmann::json& msg);
     void showToast(const std::string& text);
+    void connectToHost();      // #24: switch link_ to a typed TCP target
 
     Options options_;
     std::unique_ptr<NetLink> link_;
@@ -77,6 +78,11 @@ private:
     bool leaving_ = false;
     bool logOpen_ = false;       // #19: local game-log overlay
     float logScroll_ = 0.0f;
+    // #24: local-only Join screen; not a host scene.
+    bool joinOpen_ = false;
+    bool joinFocus_ = false;
+    bool pendingLobby_ = false;  // send goto_scene lobby after `welcome`
+    std::string joinText_;
     float logDragY_ = 0.0f;
     // #12: address + QR shown on Home for friends on the same Wi-Fi/hotspot.
     bool hasHost_ = false;

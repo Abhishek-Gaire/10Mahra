@@ -22,6 +22,7 @@
 #include "host_address.hpp"
 #include "i18n.hpp"
 #include "input.hpp"
+#include "join_target.hpp"
 #include "layout.hpp"
 #include "px_hits.hpp"
 #include "px_text_bridge.hpp"
@@ -215,6 +216,30 @@ void App::showToast(const std::string& text) {
     toastTimer_ = 2.2f;
 }
 
+void App::connectToHost() {
+    // #24: the typed code is short for an address on our own LAN/hotspot.
+    JoinTarget target;
+    const std::string local = hostIp_.empty() ? "192.168.1.1" : hostIp_;
+    if (!parseJoinTarget(joinText_, options_.port, local, target)) {
+        showToast(tr(state_.settings().language, "joinBad"));
+        return;
+    }
+    link_->stop();
+#ifdef PLATFORM_ANDROID
+    // #31: once we are a remote client there is no host on this device.
+    nepali::rl::android::stopHostService();
+#endif
+    options_.local = false;
+    options_.host = target.ip;
+    options_.port = target.port;
+    link_ = std::make_unique<TcpLink>(options_.host, options_.port);
+    link_->start();
+    pendingLobby_ = true;  // host sends `welcome` first; go to seats after it
+    joinOpen_ = false;
+    joinFocus_ = false;
+    showToast(tr(state_.settings().language, "joinConnecting") + " " + target.ip);
+}
+
 float App::speedFactor() const {
     const std::string speed = state_.settings().speed;
     return (speed == "Slow") ? 1.6f : (speed == "Fast") ? 0.55f : 1.0f;
@@ -275,6 +300,11 @@ void App::applyQueued(float dt) {
     queue_.pop_front();
 
     const std::string type = ev.value("type", std::string());
+    if (type == "welcome" && pendingLobby_) {
+        // #24: the new connection is settled; show the seat lobby on the host.
+        pendingLobby_ = false;
+        send({{"type", "goto_scene"}, {"scene", "lobby"}});
+    }
     if (type == "welcome" || type == "state" || type == "scene") {
         timeline_.clear();
         logOpen_ = false;  // #19: never leave the log open across scenes
@@ -436,6 +466,11 @@ void App::drawPxScene(const Pointer& p) {
     pxOverrides_.hostTcpPort = hostTcpPort_;
     pxOverrides_.hotspotActive = hotspotActive_;
     pxOverrides_.hotspotIp = hotspotIp_;
+    if (joinOpen_) {  // #24: local screen, never sent to the host
+        pxOverrides_.sceneOverride = "join";
+        pxOverrides_.joinText = joinText_;
+        pxOverrides_.joinFocus = joinFocus_;
+    }
     pxOverrides_.settingsScroll = pxScroll_;
     pxOverrides_.focusName = pxFocusName_;
     pxOverrides_.music = pxMusic_;
@@ -473,6 +508,25 @@ void App::drawPxScene(const Pointer& p) {
 }
 
 void App::handlePxInput(const Pointer& p) {
+    // #24: the Join screen is local UI. It owns input completely while open.
+    if (joinOpen_) {
+        for (const auto& hit : pxUi_.hits) {
+            if (!hit.enabled || !p.pressed || !CheckCollisionPointRec(p.pos, hit.r)) continue;
+            if (hit.id == "join-field") joinFocus_ = true;
+            else if (hit.id == "btn-join-back") { joinOpen_ = false; joinFocus_ = false; }
+            else if (hit.id == "btn-join-connect") connectToHost();
+            break;
+        }
+        if (IsKeyPressed(KEY_BACKSPACE) && !joinText_.empty()) joinText_.pop_back();
+        int cp = 0;
+        while ((cp = GetCharPressed()) != 0) {
+            if (cp == '\n' || cp == '\r') { connectToHost(); break; }
+            if (cp >= 32 && cp < 127 && joinText_.size() < 40)
+                joinText_.push_back(static_cast<char>(cp));
+        }
+        return;
+    }
+
     const bool gameplay = state_.scene() == Scene::Gameplay;
     const bool myTurn = gameplay && state_.phase() == Phase::Playing &&
                         state_.turn() == state_.mySeat();
@@ -500,6 +554,19 @@ void App::handlePxInput(const Pointer& p) {
         logScroll_ = std::clamp(logScroll_, 0.0f,
                                 std::max(0.0f, static_cast<float>(state_.log().size()) * 26.0f - 260.0f));
         return;
+    }
+
+    // #24: open the local Join screen from Home. No host scene command is sent.
+    if (p.pressed && state_.scene() == Scene::Home) {
+        for (const auto& hit : pxUi_.hits) {
+            if (hit.enabled && hit.id == "btn-join" &&
+                CheckCollisionPointRec(p.pos, hit.r)) {
+                joinOpen_ = true;
+                joinFocus_ = true;
+                joinText_.clear();
+                return;
+            }
+        }
     }
 
     bool nameHit = false;

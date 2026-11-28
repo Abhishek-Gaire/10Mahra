@@ -89,6 +89,11 @@ const Table kEnglish = {
     {"hotspotStep2", "2. Turn on Personal Hotspot"},
     {"hotspotStep3", "3. Friends join this network"},
     {"hotspotWarn", "If joining fails, the network may block device-to-device traffic."},
+    // #24: join by IP / short code on Home.
+    {"join", "JOIN"}, {"joinTitle", "JOIN A GAME"},
+    {"joinHint", "Enter the host's IP or a short code, then connect:"},
+    {"joinAddress", "IP / CODE"}, {"joinConnect", "CONNECT"},
+    {"joinBad", "Invalid address or code"}, {"joinConnecting", "Connecting…"},
 };
 
 const Table kNepali = {
@@ -172,6 +177,11 @@ const Table kNepali = {
     {"hotspotStep2", "२. पर्सनल हटस्पट अन गर्नुहोस्"},
     {"hotspotStep3", "३. साथीहरू यही नेटवर्कमा जोडिनुहोस्"},
     {"hotspotWarn", "जोडिन नसके नेटवर्कले यन्त्र-बीच ट्राफिक रोकिरहेको हुन सक्छ।"},
+    // #24: join by IP / short code on Home.
+    {"join", "जोड्नुहोस्"}, {"joinTitle", "खेलमा जोडिनुहोस्"},
+    {"joinHint", "होस्टको IP वा छोटो कोड लेख्नुहोस्, त्यसपछि जडान गर्नुहोस्:"},
+    {"joinAddress", "IP / कोड"}, {"joinConnect", "जडान गर्नुहोस्"},
+    {"joinBad", "ठेगाना वा कोड मान्य छैन"}, {"joinConnecting", "जडान हुँदैछ…"},
 };
 
 const std::string kEmpty;

@@ -38,6 +38,9 @@ struct PxUiOverrides {
     // #34: hotspot detection, refreshed locally while Home is shown.
     bool hotspotActive = false;
     std::string hotspotIp;
+    // #24: Join screen is local UI; the app fills these when it is open.
+    std::string sceneOverride, joinText;
+    bool joinFocus = false;
 };
 
 px::UiState toPxState(const ClientState& state, const PxUiOverrides& o = {});

@@ -6,6 +6,7 @@
 
 #include "client_state.hpp"
 #include "game_room.hpp"
+#include "join_target.hpp"
 #include "loopback_transport.hpp"
 
 using namespace nepali::rl;
@@ -304,4 +305,46 @@ TEST_CASE("client state: #19 game log records public plays, tricks and rounds") 
 
     REQUIRE(state.apply({{"type", "scene"}, {"name", "home"}}));
     CHECK(state.log().empty());
+}
+
+// #24: typed IP / short code -> TCP target. The prefix comes from our own LAN
+// address, so both players on one Wi-Fi/hotspot can share a two-number code.
+TEST_CASE("join target accepts full IPs and short codes") {
+    JoinTarget t;
+    REQUIRE(parseJoinTarget("192.168.1.4", 8081, "192.168.1.9", t));
+    CHECK(t.ip == "192.168.1.4");
+    CHECK(t.port == 8081);
+
+    REQUIRE(parseJoinTarget(" 192.168.43.5:9000 ", 8081, "192.168.43.2", t));
+    CHECK(t.ip == "192.168.43.5");
+    CHECK(t.port == 9000);
+
+    REQUIRE(parseJoinTarget("43.5", 8081, "192.168.43.2", t));
+    CHECK(t.ip == "192.168.43.5");
+    REQUIRE(parseJoinTarget("5", 8081, "192.168.43.2", t));
+    CHECK(t.ip == "192.168.43.5");
+
+    CHECK_FALSE(parseJoinTarget("", 8081, "192.168.1.9", t));
+    CHECK_FALSE(parseJoinTarget("192.168.1.999", 8081, "192.168.1.9", t));
+    CHECK_FALSE(parseJoinTarget("host.local", 8081, "192.168.1.9", t));
+    CHECK_FALSE(parseJoinTarget("1.4:70000", 8081, "192.168.1.9", t));
+    CHECK_FALSE(parseJoinTarget("4", 8081, "", t));  // no local prefix
+}
+
+TEST_CASE("a remote join command claims an empty seat") {
+    LoopbackTransport net;
+    GameRoom room(net, "", "");
+    PeerId peer = net.connect();
+    room.pump();
+    net.clearSent();
+
+    REQUIRE(ClientState::takeSeat(2).value("type", "") == "join");
+    room.enqueueMessage(peer, ClientState::takeSeat(2));
+    room.pump();
+    const auto sent = net.sent();
+    bool joined = false;
+    for (const auto& s : sent)
+        if (s.msg.value("type", "") == "joined" && s.msg.value("seat", -1) == 2)
+            joined = true;
+    CHECK(joined);
 }

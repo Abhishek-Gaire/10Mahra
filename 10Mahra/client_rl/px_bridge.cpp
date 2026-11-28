@@ -49,7 +49,7 @@ int speedIndex(const std::string& speed) {
 px::UiState toPxState(const ClientState& state, const PxUiOverrides& o) {
     px::UiState u;
 
-    u.scene = sceneName(state.scene());
+    u.scene = o.sceneOverride.empty() ? sceneName(state.scene()) : o.sceneOverride;
     u.nepali = state.settings().language == "Nepali";
     u.connected = state.connected();
 
@@ -155,6 +155,9 @@ px::UiState toPxState(const ClientState& state, const PxUiOverrides& o) {
     u.hostTcpPort = o.hostTcpPort;
     u.hotspotActive = o.hotspotActive;
     u.hotspotIp = o.hotspotIp;
+    u.sceneOverride = o.sceneOverride;
+    u.joinText = o.joinText;
+    u.joinFocus = o.joinFocus;
     u.poses = o.poses;
     return u;
 }

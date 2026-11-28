@@ -234,11 +234,12 @@ void Ui::home() {
     const std::string tag = upper("Nepali Card Game · 2v2 · Three Tens Win");
     float tgTop = titleBottom + 10; textCenter(tag, tg, W / 2.f, tgTop, C(g_pal.cream, .62f));
     float menuTop = tgTop + lh(tag, tg) + clampf(H * .07f, 36, 76), gap = clampf(H * .020f, 10, 18);
-    // wood buttons (four entries now: play / settings / stats / how-to)
+    // wood buttons: play / join (#24) / settings / stats / how-to
     TextStyle bs = TS(clampf(W * .022f, 15.2f, 24.f), false, clampf(W * .022f, 15.2f, 24.f) * .08f);
     float bw = std::max(clampf(W * .30f, 210, 330), 0.f), bh = 4 + 22 + lh("PLAY", bs), by0 = menuTop;
-    const char* ids[4] = { "btn-play", "btn-settings", "btn-stats", "btn-howto" }; const char* keys[4] = { "play", "settings", "stats", "howTo" };
-    for (int i = 0; i < 4; ++i) {
+    const char* ids[5] = { "btn-play", "btn-join", "btn-settings", "btn-stats", "btn-howto" };
+    const char* keys[5] = { "play", "join", "settings", "stats", "howTo" };
+    for (int i = 0; i < 5; ++i) {
         float w = std::max(bw, textWidth(t(keys[i]), bs) + 4 + 88);
         woodButton(ids[i], hits, (W - w) / 2, by0, w, bh, t(keys[i]), bs, 14, M, Down); by0 += bh + gap; }
     // match length picker
@@ -600,6 +601,63 @@ void Ui::hostPanel() {
         textCenter(hotLines[i], small, cx, yy, C(col, warn ? .95f : .8f));
         yy += lh(hotLines[i], small);
     }
+}
+
+// ───────────────────────── JOIN BY IP / CODE (#24) ─────────────────────
+// Local-only screen: it never sends a scene command to the host. The app owns
+// the typed text and switches its NetLink to TcpLink on CONNECT.
+void Ui::join() {
+    TextStyle bg = TS(clampf(W * .012f, 10.f, 14.f));
+    Texture2D& bgTex = cached("joinbg" + std::to_string(W), [&] {
+        Canvas c(W, H);
+        fillRR(c, 0, 0, (float)W, (float)H, 0,
+               radialGradient(W * .5f, H * .42f, W * .7f, H * .8f,
+                              {{rgb(g_pal.feltDark), 0}, {rgb(g_pal.feltDeep), 1}}));
+        return c; });
+    DrawTexture(bgTex, 0, 0, WHITE);
+
+    const float pw = clampf(W * .46f, 360, 620), ph = clampf(H * .50f, 320, 400);
+    const float x = (W - pw) / 2.f, y = (H - ph) / 2.f;
+    Texture2D& panel = cached("joinpanel" + std::to_string((int)pw) + "x" + std::to_string((int)ph), [&] {
+        Canvas c((int)pw + 40, (int)ph + 40); float ox = 20, oy = 20;
+        shadowRR(c, ox, oy, pw, ph, 14, 0, 18, 48, 0, rgb(0, .55f), false, ox, oy, pw, ph, 14);
+        fillRR(c, ox, oy, pw, ph, 14, solid(rgb(g_pal.panel, .97f)));
+        ringRR(c, ox, oy, pw, ph, 14, 2, rgb(g_pal.border)); return c; });
+    DrawTexture(panel, snap(x) - 20, snap(y) - 20, WHITE);
+
+    TextStyle hs = TS(clampf(W * .026f, 20.f, 31.f), true, 1.5f),
+               hint = TS(clampf(W * .0135f, 11.f, 16.f)),
+               lab = TS(clampf(W * .016f, 13.f, 19.f), true),
+               field = TS(clampf(W * .021f, 16.f, 25.f));
+    const float cx = W / 2.f;
+    float yy = y + 22;
+    textCenter(t("joinTitle"), hs, cx, yy, C(g_pal.gold)); yy += lh(t("joinTitle"), hs) + 12;
+    for (const auto& line : wrapLines(t("joinHint"), hint, pw - 48)) {
+        textCenter(line, hint, cx, yy, C(g_pal.cream, .78f)); yy += lh(line, hint);
+    }
+    yy += 14;
+    textTop(t("joinAddress"), lab, x + 28, yy, C(0xE8C98A)); yy += lh(t("joinAddress"), lab) + 6;
+
+    const float fw = pw - 56, fh = 4 + 18 + lh("A", field);
+    Rectangle fr{ (float)snap(x + 28), (float)snap(yy), (float)snap(fw), (float)snap(fh) };
+    Texture2D& box = boxTex("joinfield" + std::to_string((int)fr.width) + "x" + std::to_string((int)fr.height),
+                            fr.width, fr.height, 8, rgb(0x140A04, .95f),
+                            rgb(S->joinFocus ? g_pal.cyan : g_pal.border), S->joinFocus ? 2.5f : 1.5f);
+    DrawTexture(box, (int)fr.x, (int)fr.y, WHITE);
+    hits.push_back({ "join-field", fr, 0, true });
+    const std::string shown = S->joinText.empty() ? std::string("192.168.1.4") : S->joinText;
+    const uint32_t col = S->joinText.empty() ? 0x8B7459 : g_pal.cream;
+    std::string view = shown;
+    if (S->joinFocus) view += "|";
+    textTop(view, field, fr.x + 12, fr.y + 5, C(col));
+    yy += fh + 18;
+
+    const float bh = 4 + 18 + lh("CONNECT", hint);
+    const std::string connect = t("joinConnect"), back = t("back");
+    const float bw = std::max(150.f, textWidth(connect, hint) + 48);
+    woodButton("btn-join-connect", hits, cx - bw - 10, yy, bw, bh, connect, hint, 12, M, Down);
+    const float bw2 = std::max(150.f, textWidth(back, hint) + 48);
+    woodButton("btn-join-back", hits, cx + 10, yy, bw2, bh, back, hint, 12, M, Down);
 }
 
 // ───────────────────────────── LOBBY (#23) ─────────────────────────────
@@ -1065,7 +1123,8 @@ void Ui::modalLog() {
 
 void setAssetDir(const std::string& d) { g_assetDir = d; }
 void Ui::scene() {
-    if (S->scene == "home") home(); else if (S->scene == "lobby") lobby();
+    if (S->scene == "join") join();
+    else if (S->scene == "home") home(); else if (S->scene == "lobby") lobby();
     else if (S->scene == "settings") settings(); else if (S->scene == "stats") stats();
     else if (S->scene == "howto") howTo(); else gameplay();
 }

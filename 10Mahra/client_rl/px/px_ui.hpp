@@ -74,6 +74,9 @@ struct UiState {
     // #34: personal-hotspot status shown in the same card.
     bool hotspotActive = false;
     std::string hotspotIp;
+    // #24: local-only Join screen (never a host scene).
+    std::string sceneOverride, joinText;
+    bool joinFocus = false;
     std::vector<CardPose> poses;                                 // #18 animation seam
 };
 
@@ -109,7 +112,7 @@ public:
 private:
     int W, H;
     const UiState* S = nullptr; Vector2 M{}; bool Down = false;
-    void home(); void hostPanel(); void lobby(); void settings(); void stats(); void howTo(); void gameplay();
+    void home(); void hostPanel(); void join(); void lobby(); void settings(); void stats(); void howTo(); void gameplay();
     void modalTrump(); void modalConfirm(); void modalRound(); void modalMatch(); void modalLog();
     void statusDot(); void toastLayer();
     void scene(); void overlays();
