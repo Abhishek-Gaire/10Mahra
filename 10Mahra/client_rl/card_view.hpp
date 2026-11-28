@@ -2,7 +2,6 @@
 // Drawing lives in px/px_ui.cpp; this header has no renderer dependency.
 #pragma once
 
-#include <string>
 #include <vector>
 
 #include <nlohmann/json.hpp>

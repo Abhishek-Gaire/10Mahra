@@ -4,6 +4,7 @@
 #include <string>
 
 #include "i18n.hpp"
+#include "px/px_core.hpp"
 #include "px/px_ui.hpp"
 #include "px_text_bridge.hpp"
 

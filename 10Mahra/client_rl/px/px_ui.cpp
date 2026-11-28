@@ -1,5 +1,7 @@
 #include "px_ui.hpp"
 
+#include "px_cards.hpp"
+#include "px_core.hpp"
 #include "qr_code.hpp"
 
 #include <algorithm>

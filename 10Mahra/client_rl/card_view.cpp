@@ -6,7 +6,7 @@
 #include <cmath>
 #include <string>
 
-#include "layout.hpp"
+#include "theme.hpp"
 
 namespace nepali {
 namespace rl {

@@ -2,7 +2,6 @@
 #include "px_text_bridge.hpp"
 
 #include <cmath>
-#include <cstdint>
 #include <string>
 #include <vector>
 

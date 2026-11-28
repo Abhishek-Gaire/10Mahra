@@ -2,10 +2,12 @@
 // Call Ui::draw() inside BeginTextureMode(virtualRT). It only draws and records hit rects;
 // input handling / networking stay in your existing client code.
 #pragma once
-#include "px_cards.hpp"
+#include <cstdint>
 #include <functional>
 #include <string>
 #include <vector>
+
+#include <raylib.h>
 
 namespace px {
 

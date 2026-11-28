@@ -24,6 +24,7 @@
 #include "input.hpp"
 #include "join_target.hpp"
 #include "layout.hpp"
+#include "px/px_core.hpp"
 #include "px_hits.hpp"
 #include "px_text_bridge.hpp"
 #include "sound.hpp"

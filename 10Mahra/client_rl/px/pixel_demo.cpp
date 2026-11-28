@@ -1,7 +1,7 @@
 // Renders the fixed reference states to PNG so they can be diffed against the browser render.
+#include "px_core.hpp"
 #include "px_ui.hpp"
 #include <cstdio>
-#include <cstring>
 using namespace px;
 
 static UiCard C_(char s, int r) { return { s, r }; }

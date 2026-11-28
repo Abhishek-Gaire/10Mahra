@@ -2,7 +2,6 @@
 #include "px_hits.hpp"
 
 #include <algorithm>
-#include <cmath>
 
 #include "i18n.hpp"
 

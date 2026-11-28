@@ -2,7 +2,6 @@
 #include "sound.hpp"
 
 #include <algorithm>
-#include <cstddef>
 #include <cstdio>
 
 #include <raylib.h>
