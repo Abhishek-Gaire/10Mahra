@@ -28,8 +28,6 @@
 #include <unistd.h>
 #endif
 
-#include "transport.hpp"
-
 namespace nepali {
 
 constexpr int kDiscoveryPort = 8787;
