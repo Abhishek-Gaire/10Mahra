@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <limits>
 #include <utility>  // std::move
 
 #ifdef PLATFORM_ANDROID
@@ -21,6 +22,8 @@
 #include "i18n.hpp"
 #include "input.hpp"
 #include "layout.hpp"
+#include "px_hits.hpp"
+#include "px_text_bridge.hpp"
 #include "sound.hpp"
 #include "text_atlas.hpp"
 #include "theme.hpp"
@@ -36,6 +39,49 @@ const std::string& txt(const ClientState& s, const char* key) {
 
 Rectangle centered(float width, float height, float y) {
     return {kVirtualWidth / 2.0f - width / 2.0f, y, width, height};
+}
+
+std::string pxHitKey(const px::HitRect& h) {
+    return h.id + "#" + std::to_string(h.index);
+}
+
+// #7: Emerald keeps the browser-reference palette exactly; the other themes
+// colourise the px renderer from the client's existing Palette table.
+uint32_t pxHex(Color c) {
+    return (static_cast<uint32_t>(c.r) << 16) |
+           (static_cast<uint32_t>(c.g) << 8) | static_cast<uint32_t>(c.b);
+}
+uint32_t pxShade(Color c, float factor) {
+    return pxHex({static_cast<unsigned char>(std::clamp(c.r * factor, 0.0f, 255.0f)),
+                  static_cast<unsigned char>(std::clamp(c.g * factor, 0.0f, 255.0f)),
+                  static_cast<unsigned char>(std::clamp(c.b * factor, 0.0f, 255.0f)), 255});
+}
+void applyPxTheme(int index) {
+    static int lastIndex = -1;
+    if (index == lastIndex) return;  // avoid flushing px's texture cache on every event
+    lastIndex = index;
+    px::Palette pal;  // defaults are the exact reference colours
+    if (index > 0) {
+        const Palette& p = kPalettes[index];
+        pal.gold = pxHex(p.gold);
+        pal.border = pxShade(p.gold, 0.62f);
+        pal.panel = pxHex({static_cast<unsigned char>(p.panel.r),
+                           static_cast<unsigned char>(p.panel.g),
+                           static_cast<unsigned char>(p.panel.b), 255});
+        pal.cream = pxHex(p.paper);
+        pal.cyan = pxHex(p.cyan);
+        pal.woodLight = pxShade(p.gold, 0.55f);
+        pal.woodDark = pxShade(p.panel, 0.9f);
+        pal.highlight = pxHex(p.gold);
+        pal.buttonText = pxHex(p.paper);
+        pal.felt = pxHex(p.felt);
+        pal.feltInner = pxShade(p.felt, 0.72f);
+        pal.feltInnerDark = pxShade(p.felt, 0.48f);
+        pal.feltDark = pxHex(p.feltDark);
+        pal.feltMid = pxShade(p.feltDark, 0.65f);
+        pal.feltDeep = pxShade(p.feltDark, 0.40f);
+    }
+    px::setPalette(pal);
 }
 
 void heading(Font font, const char* text, float y) {
@@ -103,11 +149,38 @@ int App::run() {
                           options_.fontPath.c_str());
     }
     ui_ = std::make_unique<Ui>(font_);
+    if (options_.pxUi) {
+#ifdef PLATFORM_ANDROID
+        // APK assets are readable through raylib's wrapped fopen(), but
+        // DirectoryExists() cannot see them — use the packed asset paths.
+        px::initFonts("assets/fonts");
+        px::setAssetDir("assets");
+#else
+        for (const char* dir : {"client_rl/assets/fonts", "../client_rl/assets/fonts",
+                                "assets/fonts", "fonts"}) {
+            if (!DirectoryExists(dir)) continue;
+            px::initFonts(dir);
+            break;
+        }
+        for (const char* dir : {"client_rl/assets", "../client_rl/assets", "assets"}) {
+            if (!DirectoryExists(dir)) continue;
+            px::setAssetDir(dir);
+            break;
+        }
+#endif
+        pxUi_ = std::make_unique<px::Ui>(kVirtualWidth, kVirtualHeight);
+        px::setTranslator([this](const std::string& key) {
+            return tr(state_.settings().language, key);
+        });
+        pxNames_ = state_.settings().playerNames;
+    }
     applyTheme(themeIndex(state_.settings().theme.c_str()));
+    applyPxTheme(themeIndex(state_.settings().theme.c_str()));
     if (!textAtlas().load())
         std::fprintf(stderr,
                      "text atlas not found — falling back to raylib's font "
                      "(Nepali text will not be shaped)\n");
+    if (pxUi_) installPxTextAtlas();  // #38: shaped Devanagari inside px::Ui
     target_ = LoadRenderTexture(canvasWidth(), kVirtualHeight);
     link_->start();
 
@@ -210,8 +283,10 @@ void App::applyQueued(float dt) {
     state_.apply(ev);
 
     if (options_.verbose) std::fprintf(stderr, "EV %s\n", type.c_str());
-    if (type == "welcome" || type == "settings")
+    if (type == "welcome" || type == "settings") {
         applyTheme(themeIndex(state_.settings().theme.c_str()));
+        applyPxTheme(themeIndex(state_.settings().theme.c_str()));
+    }
     if (type == "welcome" || type == "deal_part") leaving_ = false;
     if (type == "transition")
         fadeTarget_ = (ev.value("phase", std::string()) == "out") ? 1.0f : 0.0f;
@@ -308,17 +383,23 @@ void App::render() {
     if (playingTurn) uiActions.confirm = false;  // Enter plays the selected card
     ui_->begin(p, uiActions);
 
+    const bool pxScene = pxUi_ != nullptr;
     BeginTextureMode(target_);
     rlPushMatrix();
     rlTranslatef(canvasOffsetX(), 0, 0);
-    switch (state_.scene()) {
-        case Scene::Home:     drawHome(); break;
-        case Scene::Settings: drawSettings(); break;
-        case Scene::Stats:    drawStats(); break;
-        case Scene::Gameplay: drawGameplay(); break;
+    if (pxScene) {
+        drawPxScene(p);
+    } else {
+        switch (state_.scene()) {
+            case Scene::Home:     drawHome(); break;
+            case Scene::Settings: drawSettings(); break;
+            case Scene::Stats:    drawStats(); break;
+            case Scene::Gameplay: drawGameplay(); break;
+        }
+        ui_->endFrame();
     }
-    ui_->endFrame();
-    drawFade();
+    // P3: px::Ui draws fade/toast/status dot itself; legacy scenes need this.
+    if (!pxScene) drawFade();
     rlPopMatrix();
     EndTextureMode();
 
@@ -329,6 +410,193 @@ void App::render() {
                    {(GetScreenWidth() - w) / 2.0f, (GetScreenHeight() - h) / 2.0f,
                     w, h}, {0, 0}, 0.0f, WHITE);
     EndDrawing();
+}
+
+void App::drawPxScene(const Pointer& p) {
+    pxOverrides_ = PxUiOverrides{};
+    pxOverrides_.leaving = leaving_;
+    pxOverrides_.confirmLeave = confirmLeave_;
+    pxOverrides_.settingsScroll = pxScroll_;
+    pxOverrides_.focusName = pxFocusName_;
+    pxOverrides_.music = pxMusic_;
+    pxOverrides_.sfx = pxSfx_;
+    pxOverrides_.fade = fade_;
+    const std::string& toast = !localToast_.empty() ? localToast_ : state_.toast();
+    pxOverrides_.toast = toast;
+    pxOverrides_.toastShow = toastTimer_ > 0.0f
+                                ? std::clamp(toastTimer_ / 0.4f, 0.0f, 1.0f)
+                                : 0.0f;
+
+    if (state_.scene() == Scene::Gameplay) {
+        // Settled table + live tweens = the full card pose list (#18). Cards
+        // currently tweening replace their settled pose; newly dealt cards
+        // that have already left the hand are appended.
+        std::vector<Pose> poses = tablePoses(state_);
+        for (Pose& pose : poses)
+            if (const auto tween = timeline_.pose(pose.id)) pose = *tween;
+        for (const Pose& tween : timeline_.poses()) {
+            bool found = false;
+            for (const Pose& pose : poses)
+                if (pose.id == tween.id) { found = true; break; }
+            if (!found) poses.push_back(tween);
+        }
+        for (const Pose& pose : poses)
+            pxOverrides_.poses.push_back({pose.id, pose.x, pose.y, pose.width,
+                                          pose.height, pose.rotation, pose.faceDown});
+    } else if (state_.scene() == Scene::Settings) {
+        if (pxFocusName_ < 0) pxNames_ = state_.settings().playerNames;
+        pxOverrides_.names = pxNames_;
+    }
+
+    pxUi_->draw(toPxState(state_, pxOverrides_), {p.pos.x, p.pos.y}, p.down);
+    handlePxInput(p);
+}
+
+void App::handlePxInput(const Pointer& p) {
+    const bool gameplay = state_.scene() == Scene::Gameplay;
+    const bool myTurn = gameplay && state_.phase() == Phase::Playing &&
+                        state_.turn() == state_.mySeat();
+    const bool canAct = myTurn && !state_.uiBusy() && state_.connected();
+    PxHitContext ctx{state_, p, leaving_, confirmLeave_, pxFocusName_, pxScroll_,
+                     pxMusic_, pxSfx_, pxNames_, canAct,
+                     [this](const std::string& s) { showToast(s); }};
+    const auto emit = [this](const nlohmann::json& msg) { this->send(msg); };
+
+    bool nameHit = false;
+    for (const auto& hit : pxUi_->hits) {
+        if (!hit.enabled || hit.id == "card") continue;
+        if (p.pressed && hit.id.rfind("name-", 0) == 0 &&
+            CheckCollisionPointRec(p.pos, hit.r))
+            nameHit = true;
+        if (handlePxHit(hit, ctx, emit) && hit.id != "music" && hit.id != "sfx") break;
+    }
+    if (p.pressed && !nameHit) pxFocusName_ = -1;
+
+    if (state_.scene() == Scene::Settings) {
+        handlePxNameInput(ctx, emit);
+        const float wheel = GetMouseWheelMove();
+        if (wheel != 0.0f)
+            pxScroll_ = std::clamp(pxScroll_ - wheel * 24.0f, 0.0f, 420.0f);
+    }
+
+    // #6: keyboard/gamepad navigation across the px widgets (cards use the
+    // hand cursor below, exactly as in the legacy client).
+    std::vector<const px::HitRect*> nav;
+    for (const auto& hit : pxUi_->hits)
+        if (hit.enabled && hit.id != "card") nav.push_back(&hit);
+    if (!nav.empty()) {
+        std::size_t index = 0;
+        bool found = false;
+        for (std::size_t i = 0; i < nav.size(); ++i)
+            if (pxHitKey(*nav[i]) == pxFocusKey_) { index = i; found = true; break; }
+        if (!found) pxFocusKey_ = pxHitKey(*nav.front());
+        else if (actions_.left || actions_.right || actions_.up || actions_.down) {
+            const px::HitRect& cur = *nav[index];
+            if ((cur.id == "music" || cur.id == "sfx") &&
+                (actions_.left || actions_.right)) {
+                auto& value = cur.id == "music" ? pxMusic_ : pxSfx_;
+                const float base = value ? *value
+                    : static_cast<float>(cur.id == "music" ? state_.settings().music
+                                                           : state_.settings().sfx);
+                value = std::clamp(base + (actions_.right ? 0.05f : -0.05f), 0.0f, 1.0f);
+                emit({{"type", "set_setting"}, {"key", cur.id}, {"value", *value}});
+            } else {
+                const bool horizontal = actions_.left || actions_.right;
+                const bool positive = actions_.right || actions_.down;
+                int best = -1;
+                float bestScore = std::numeric_limits<float>::max();
+                for (std::size_t i = 0; i < nav.size(); ++i) {
+                    if (i == index) continue;
+                    const float dx = nav[i]->r.x + nav[i]->r.width / 2 -
+                                     (cur.r.x + cur.r.width / 2);
+                    const float dy = nav[i]->r.y + nav[i]->r.height / 2 -
+                                     (cur.r.y + cur.r.height / 2);
+                    if (horizontal) {
+                        if ((positive && dx <= 0) || (!positive && dx >= 0)) continue;
+                    } else if ((positive && dy <= 0) || (!positive && dy >= 0)) continue;
+                    const float score = horizontal ? std::abs(dx) + std::abs(dy) * 2.0f
+                                                   : std::abs(dy) + std::abs(dx) * 2.0f;
+                    if (score < bestScore) { bestScore = score; best = static_cast<int>(i); }
+                }
+                if (best < 0) best = static_cast<int>(
+                    (index + (positive ? 1 : nav.size() - 1)) % nav.size());
+                pxFocusKey_ = pxHitKey(*nav[static_cast<std::size_t>(best)]);
+            }
+        }
+        if (actions_.confirm)
+            for (const auto& hit : nav)
+                if (pxHitKey(*hit) == pxFocusKey_) { activatePxHit(*hit, ctx, emit); break; }
+        for (const auto& hit : nav)
+            if (pxHitKey(*hit) == pxFocusKey_) {
+                DrawRectangleRoundedLinesEx(
+                    {hit->r.x - 4, hit->r.y - 4, hit->r.width + 8, hit->r.height + 8},
+                    0.18f, 8, 2, color::cyan);
+                break;
+            }
+    }
+
+    // #21/#3: rotation-aware card hit testing, drag-to-play and hand cursor.
+    const bool interactive = canAct && !state_.roundOverVisible() &&
+                             !state_.matchOverVisible() && !confirmLeave_;
+    if (interactive) {
+        const float pad = p.touch ? 12.0f : 0.0f;
+        if (p.pressed) {
+            const auto hits = handHits(state_);
+            for (auto it = hits.rbegin(); it != hits.rend(); ++it) {
+                if (!cardHitTest(*it, p.pos, pad)) continue;
+                if (it->playable) draggingCard_ = it->card.id();
+                else showToast(tr(state_.settings().language, "mustFollow"));
+                break;
+            }
+        }
+        if (!draggingCard_.empty() && p.released) {
+            const bool liftedToTable = p.pos.y < 520.0f;
+            const bool quickTap = p.dragDistance < 18.0f;
+            if (quickTap || liftedToTable) {
+                const Card card = Card::fromId(draggingCard_);
+                if (card.valid()) send(ClientState::playCard(card));
+            }
+            draggingCard_.clear();
+        }
+        const auto hits = handHits(state_);
+        std::vector<int> legal;
+        for (int i = 0; i < static_cast<int>(hits.size()); ++i)
+            if (hits[i].playable) legal.push_back(i);
+        if (!legal.empty()) {
+            if (handCursor_ < 0) handCursor_ = 0;
+            const int n = static_cast<int>(legal.size());
+            if (actions_.left) handCursor_ = (handCursor_ - 1 + n) % n;
+            if (actions_.right) handCursor_ = (handCursor_ + 1) % n;
+            handCursor_ = std::clamp(handCursor_, 0, n - 1);
+            const CardHit& selected = hits[legal[handCursor_]];
+            drawCardFocus(selected, color::gold);
+            if (actions_.confirm) {
+                send(ClientState::playCard(selected.card));
+                draggingCard_.clear();
+            }
+        }
+    } else {
+        draggingCard_.clear();
+        handCursor_ = -1;
+    }
+
+    if (!draggingCard_.empty() && p.down && p.dragging) {
+        DrawLineEx(p.start, p.pos, 3.0f, Fade(color::gold, 0.35f));
+        const Card card = Card::fromId(draggingCard_);
+        if (card.valid())
+            drawCard(font_, card, {p.pos.x - 43, p.pos.y - 62, 86, 124},
+                     -3.0f, false, true);
+        if (p.pos.y < 520.0f)
+            DrawEllipseLines(640, 350, 190, 120, Fade(color::cyan, 0.5f));
+    }
+
+    SetMouseCursor(MOUSE_CURSOR_ARROW);
+    for (const auto& hit : pxUi_->hits) {
+        if (!hit.enabled || !CheckCollisionPointRec(p.pos, hit.r)) continue;
+        SetMouseCursor(hit.id.rfind("name-", 0) == 0 ? MOUSE_CURSOR_IBEAM
+                                                     : MOUSE_CURSOR_POINTING_HAND);
+        break;
+    }
 }
 
 void App::drawFade() {
@@ -455,6 +723,7 @@ void App::drawSettings() {
         const int nextTheme = (currentTheme + 1) % themeCount();
         state_.setTheme(kPalettes[nextTheme].key);
         applyTheme(nextTheme);
+        applyPxTheme(nextTheme);
     }
 
     // Slider changes are sent on release of the pointer for debouncing.

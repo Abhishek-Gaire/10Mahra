@@ -1,0 +1,156 @@
+// tests/test_px_hits.cpp — P2: px hit rectangles must produce exactly the
+// commands the legacy widgets produced (no rules are reimplemented here).
+#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
+#include <doctest.h>
+
+#include "px_hits.hpp"
+
+using namespace nepali;
+using namespace nepali::rl;
+
+namespace {
+
+struct Fixture {
+    ClientState state;
+    Pointer pointer;
+    bool leaving = false;
+    bool confirmLeave = false;
+    int focusName = -1;
+    float scroll = 0.0f;
+    std::optional<float> music, sfx;
+    std::array<std::string, 4> names{{"A", "B", "C", "D"}};
+    bool canAct = false;
+    std::string lastToast;
+    std::vector<nlohmann::json> sent;
+
+    Fixture() {
+        state.apply({{"type", "welcome"}, {"scene", "settings"}, {"seat", 0},
+                     {"settings", {{"rules", {{"matchTarget", 5},
+                                              {"startingDealer", 1},
+                                              {"aiDifficulty", 1}}}}}});
+        pointer.pos = {150.0f, 120.0f};
+        pointer.pressed = true;
+    }
+    PxHitContext ctx() {
+        return {state, pointer, leaving, confirmLeave, focusName, scroll,
+                music, sfx, names, canAct,
+                [this](const std::string& s) { lastToast = s; }};
+    }
+    PxSend sink() {
+        return [this](const nlohmann::json& m) { sent.push_back(m); };
+    }
+    px::HitRect hit(const std::string& id, int index = -1) {
+        return {id, {100, 100, 200, 40}, index, true};
+    }
+    void dispatch(const px::HitRect& h) {
+        auto c = ctx();
+        CHECK(handlePxHit(h, c, sink()));
+        focusName = c.focusName;  // input routing may change the focused field
+    }
+};
+
+}  // namespace
+
+TEST_CASE("px hits: home buttons and match picker send host commands") {
+    Fixture f;
+    f.dispatch(f.hit("btn-play"));
+    f.dispatch(f.hit("btn-settings"));
+    f.dispatch(f.hit("btn-stats"));
+    f.dispatch(f.hit("match-3", 3));
+    REQUIRE(f.sent.size() == 4);
+    CHECK(f.sent[0] == nlohmann::json({{"type", "start_game"}}));
+    CHECK(f.sent[1] == nlohmann::json({{"type", "goto_scene"}, {"scene", "settings"}}));
+    CHECK(f.sent[2] == nlohmann::json({{"type", "goto_scene"}, {"scene", "stats"}}));
+    CHECK(f.sent[3]["type"] == "set_rules");
+    CHECK(f.sent[3]["rules"]["matchTarget"] == 3);
+}
+
+TEST_CASE("px hits: settings cycles the same rule values as the legacy UI") {
+    Fixture f;
+    f.dispatch(f.hit("speed"));
+    f.dispatch(f.hit("lang-ne"));
+    f.dispatch(f.hit("dealer"));
+    f.dispatch(f.hit("rotation"));
+    f.dispatch(f.hit("tie"));
+    f.dispatch(f.hit("difficulty"));
+    f.dispatch(f.hit("match"));
+    f.dispatch(f.hit("must-hold"));
+    f.dispatch(f.hit("require-face"));
+    f.dispatch(f.hit("btn-reset"));
+    REQUIRE(f.sent.size() == 10);
+    CHECK(f.sent[0]["value"] == "Fast");                 // Normal -> Fast
+    CHECK(f.sent[1]["value"] == "Nepali");
+    CHECK(f.sent[2]["rules"]["startingDealer"] == 2);
+    CHECK(f.sent[3]["rules"]["rotation"] == 1);
+    CHECK(f.sent[4]["rules"]["tie"] == 1);
+    CHECK(f.sent[5]["rules"]["aiDifficulty"] == 2);
+    CHECK(f.sent[6]["rules"]["matchTarget"] == 7);       // 5 -> 7 (not 1)
+    CHECK(f.sent[7]["rules"]["mustHoldTrumpSuit"] == true);
+    CHECK(f.sent[8]["rules"]["requireFaceCard"] == false);
+    CHECK(f.sent[9] == nlohmann::json({{"type", "reset_settings"}}));
+}
+
+TEST_CASE("px hits: stats buttons and name focus") {
+    Fixture f;
+    f.dispatch(f.hit("btn-stats-back"));
+    f.dispatch(f.hit("btn-reset-stats"));
+    f.dispatch(f.hit("name-2", 2));
+    REQUIRE(f.sent.size() == 2);
+    CHECK(f.sent[0]["scene"] == "home");
+    CHECK(f.sent[1] == nlohmann::json({{"type", "reset_stats"}}));
+    CHECK(f.focusName == 2);
+}
+
+TEST_CASE("px hits: sliders follow the pointer and commit on release") {
+    Fixture f;
+    auto h = f.hit("music");
+    auto c = f.ctx();
+    f.pointer.pressed = false;
+    f.pointer.down = true;
+    f.pointer.pos.x = 200.0f;  // halfway through a 200px track
+    CHECK(handlePxHit(h, c, f.sink()));
+    REQUIRE(c.music.has_value());
+    CHECK(*c.music == doctest::Approx(0.5f));
+    CHECK(f.sent.empty());  // not committed while held
+
+    f.pointer.down = false;
+    f.pointer.released = true;
+    CHECK(handlePxHit(h, c, f.sink()));
+    REQUIRE(f.sent.size() == 1);
+    CHECK(f.sent[0]["key"] == "music");
+    CHECK(f.sent[0]["value"] == doctest::Approx(0.5f));
+    CHECK_FALSE(c.music.has_value());
+}
+
+TEST_CASE("px hits: gameplay buttons and modals send the host commands") {
+    Fixture f;
+    f.dispatch(f.hit("btn-leave"));
+    CHECK(f.confirmLeave);
+    f.canAct = false;
+    f.dispatch(f.hit("btn-hint"));
+    CHECK(f.lastToast == "Not your turn");
+    f.canAct = true;
+    f.dispatch(f.hit("btn-hint"));
+    f.dispatch(f.hit("trump-btn", 1));   // S,H,D,C -> H
+    f.dispatch(f.hit("btn-leave-yes"));
+    f.confirmLeave = true;
+    f.dispatch(f.hit("btn-again"));
+    f.dispatch(f.hit("btn-match-home"));
+    REQUIRE(f.sent.size() == 5);
+    CHECK(f.sent[0] == nlohmann::json({{"type", "hint"}}));
+    CHECK(f.sent[1] == nlohmann::json({{"type", "pick_trump"}, {"suit", "H"}}));
+    CHECK(f.sent[2] == nlohmann::json({{"type", "confirm_leave"}}));
+    CHECK(f.sent[3] == nlohmann::json({{"type", "next_round"}}));
+    CHECK(f.sent[4]["scene"] == "home");
+    CHECK(f.leaving);
+    CHECK_FALSE(f.confirmLeave);
+}
+
+TEST_CASE("px hits: disabled hits are inert") {
+    Fixture f;
+    auto h = f.hit("btn-play");
+    h.enabled = false;
+    auto c = f.ctx();
+    CHECK_FALSE(handlePxHit(h, c, f.sink()));
+    CHECK(f.sent.empty());
+}

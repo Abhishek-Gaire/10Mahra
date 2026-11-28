@@ -1,0 +1,188 @@
+// client_rl/px_hits.cpp — see px_hits.hpp.
+#include "px_hits.hpp"
+
+#include <algorithm>
+#include <cmath>
+
+#include "i18n.hpp"
+
+namespace nepali {
+namespace rl {
+namespace {
+
+void appendCodepoint(std::string& s, int cp) {
+    if (cp < 0x80) {
+        s.push_back(static_cast<char>(cp));
+    } else if (cp < 0x800) {
+        s.push_back(static_cast<char>(0xC0 | (cp >> 6)));
+        s.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+    } else if (cp < 0x10000) {
+        s.push_back(static_cast<char>(0xE0 | (cp >> 12)));
+        s.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
+        s.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+    } else {
+        s.push_back(static_cast<char>(0xF0 | (cp >> 18)));
+        s.push_back(static_cast<char>(0x80 | ((cp >> 12) & 0x3F)));
+        s.push_back(static_cast<char>(0x80 | ((cp >> 6) & 0x3F)));
+        s.push_back(static_cast<char>(0x80 | (cp & 0x3F)));
+    }
+}
+
+float clamp01(float v) { return std::clamp(v, 0.0f, 1.0f); }
+
+std::string nextValue(const std::string& current, const char* const* values, int n) {
+    for (int i = 0; i < n; ++i)
+        if (current == values[i]) return values[(i + 1) % n];
+    return values[0];
+}
+
+void sendRules(PxHitContext& ctx, const PxSend& send, Rules rules) {
+    send({{"type", "set_rules"}, {"rules", rules.toJson()}});
+}
+
+}  // namespace
+
+bool dispatchPxHit(const px::HitRect& hit, PxHitContext& ctx, const PxSend& send) {
+    if (!hit.enabled) return false;
+    const std::string& id = hit.id;
+
+    if (id == "btn-play") {
+        send({{"type", "start_game"}});
+    } else if (id == "btn-settings" || id == "btn-stats") {
+        send({{"type", "goto_scene"},
+              {"scene", id == "btn-settings" ? "settings" : "stats"}});
+    } else if (id == "btn-back" || id == "btn-stats-back") {
+        send({{"type", "goto_scene"}, {"scene", "home"}});
+    } else if (id.rfind("match-", 0) == 0) {
+        Rules rules = ctx.state.settings().rules;
+        rules.matchTarget = hit.index;
+        sendRules(ctx, send, rules);
+    } else if (id == "speed") {
+        static const char* const values[] = {"Slow", "Normal", "Fast"};
+        send({{"type", "set_setting"},
+              {"key", "speed"},
+              {"value", nextValue(ctx.state.settings().speed, values, 3)}});
+    } else if (id == "lang-en" || id == "lang-ne") {
+        send({{"type", "set_setting"},
+              {"key", "language"},
+              {"value", id == "lang-en" ? "English" : "Nepali"}});
+    } else if (id.rfind("name-", 0) == 0) {
+        ctx.focusName = hit.index;
+    } else if (id == "dealer" || id == "rotation" || id == "tie" ||
+               id == "difficulty" || id == "match") {
+        Rules rules = ctx.state.settings().rules;
+        if (id == "dealer") rules.startingDealer = (rules.startingDealer + 1) % 4;
+        if (id == "rotation") rules.rotation = static_cast<DealerRotation>(
+            (static_cast<int>(rules.rotation) + 1) % 4);
+        if (id == "tie") rules.tie = static_cast<TieRule>((static_cast<int>(rules.tie) + 1) % 2);
+        if (id == "difficulty") rules.aiDifficulty = static_cast<AiDifficulty>(
+            (static_cast<int>(rules.aiDifficulty) + 1) % 3);
+        if (id == "match") {
+            static const int targets[] = {0, 3, 5, 7};
+            int index = 0;
+            for (int i = 0; i < 4; ++i) if (targets[i] == rules.matchTarget) index = i;
+            rules.matchTarget = targets[(index + 1) % 4];
+        }
+        sendRules(ctx, send, rules);
+    } else if (id == "must-hold") {
+        Rules rules = ctx.state.settings().rules;
+        rules.mustHoldTrumpSuit = !rules.mustHoldTrumpSuit;
+        sendRules(ctx, send, rules);
+    } else if (id == "require-face") {
+        Rules rules = ctx.state.settings().rules;
+        rules.requireFaceCard = !rules.requireFaceCard;
+        sendRules(ctx, send, rules);
+    } else if (id == "btn-reset") {
+        send({{"type", "reset_settings"}});
+    } else if (id == "btn-reset-stats") {
+        send({{"type", "reset_stats"}});
+    } else if (id == "btn-hint") {
+        if (ctx.canAct) {
+            ctx.state.dismissModals();
+            send({{"type", "hint"}});
+        } else if (ctx.toast) {
+            ctx.toast(tr(ctx.state.settings().language, "notTurn"));
+        }
+    } else if (id == "btn-leave") {
+        ctx.confirmLeave = true;
+    } else if (id == "trump-btn") {
+        static const char suits[] = {'S', 'H', 'D', 'C'};
+        Suit suit;
+        if (hit.index >= 0 && hit.index < 4 &&
+            nepali::suitFromChar(suits[hit.index], suit))
+            send(ClientState::pickTrump(suit));
+    } else if (id == "btn-leave-yes") {
+        ctx.confirmLeave = false;
+        ctx.leaving = true;
+        send({{"type", "confirm_leave"}});
+    } else if (id == "btn-leave-no") {
+        ctx.confirmLeave = false;
+    } else if (id == "btn-again") {
+        ctx.state.dismissModals();
+        ctx.confirmLeave = false;
+        send({{"type", "next_round"}});
+    } else if (id == "btn-home" || id == "btn-match-home") {
+        ctx.leaving = true;
+        ctx.state.dismissModals();
+        ctx.confirmLeave = false;
+        send({{"type", "goto_scene"}, {"scene", "home"}});
+    } else if (id == "btn-newmatch") {
+        ctx.leaving = true;
+        ctx.state.dismissModals();
+        ctx.confirmLeave = false;
+        send({{"type", "start_game"}});
+    } else {
+        return false;  // "card" hits are handled with rotation-aware handHits()
+    }
+    return true;
+}
+
+bool handlePxHit(const px::HitRect& hit, PxHitContext& ctx, const PxSend& send) {
+    if (!hit.enabled) return false;
+    const std::string& id = hit.id;
+    const Pointer& p = ctx.pointer;
+    const bool over = CheckCollisionPointRec(p.pos, hit.r);
+
+    // Sliders follow the pointer while held and commit on release (#6 debounce).
+    if (id == "music" || id == "sfx") {
+        std::optional<float>& value = id == "music" ? ctx.music : ctx.sfx;
+        if (p.down && over) value = clamp01((p.pos.x - hit.r.x) / hit.r.width);
+        if (p.released && value) {
+            send({{"type", "set_setting"}, {"key", id}, {"value", *value}});
+            value.reset();
+        }
+        return true;
+    }
+    if (!p.pressed || !over) return false;
+    return dispatchPxHit(hit, ctx, send);
+}
+
+bool activatePxHit(const px::HitRect& hit, PxHitContext& ctx, const PxSend& send) {
+    return hit.enabled && dispatchPxHit(hit, ctx, send);
+}
+
+void handlePxNameInput(PxHitContext& ctx, const PxSend& send) {
+    if (ctx.focusName < 0 || ctx.focusName >= 4) return;
+    std::string& value = ctx.names[static_cast<std::size_t>(ctx.focusName)];
+    bool changed = false;
+    if (IsKeyPressed(KEY_BACKSPACE) && !value.empty()) {
+        value.pop_back();
+        changed = true;
+    }
+    int cp = 0;
+    while ((cp = GetCharPressed()) != 0) {
+        if (cp == '\n' || cp == '\r') {
+            ctx.focusName = -1;
+            break;
+        }
+        if (value.size() < 20) {
+            appendCodepoint(value, cp);
+            changed = true;
+        }
+    }
+    if (changed)
+        send({{"type", "set_player_name"}, {"seat", ctx.focusName}, {"name", value}});
+}
+
+}  // namespace rl
+}  // namespace nepali

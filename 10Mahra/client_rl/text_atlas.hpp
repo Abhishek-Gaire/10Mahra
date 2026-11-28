@@ -30,6 +30,7 @@ public:
     void setPath(std::string path) { path_ = std::move(path); }
     bool load();
     bool loaded() const { return texture_.id != 0; }
+    const std::string& path() const { return path_; }
     void unload();
 
     void draw(Font fallback, const std::string& text, Vector2 pos, float size,

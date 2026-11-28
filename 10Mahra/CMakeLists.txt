@@ -71,10 +71,70 @@ if(NEPALI_BUILD_RAYLIB)
         client_rl/text_atlas.cpp
         client_rl/ui.cpp
         client_rl/card_view.cpp
-        client_rl/sound.cpp)
+        client_rl/sound.cpp
+        client_rl/px_bridge.cpp
+        client_rl/px_hits.cpp
+        client_rl/px_text_bridge.cpp)
     target_include_directories(nepali_rl_client PRIVATE
-        ${CMAKE_CURRENT_SOURCE_DIR}/client_rl)
-    target_link_libraries(nepali_rl_client PRIVATE nepali_net nepali_core raylib)
+        ${CMAKE_CURRENT_SOURCE_DIR}/client_rl
+        ${CMAKE_CURRENT_SOURCE_DIR}/client_rl/px
+        ${CMAKE_CURRENT_SOURCE_DIR}/third_party/raylib/src/external)
+    target_link_libraries(nepali_rl_client PRIVATE nepali_net nepali_core nepali_px raylib)
+
+    # Pixel-faithful UI port (px_port snapshot). Kept as a separate static lib so
+    # the demo and, later, the client share one copy of the rasteriser. Nothing
+    # here changes the client yet — P0 only builds and verifies the reference.
+    add_library(nepali_px STATIC
+        client_rl/px/px_core.cpp
+        client_rl/px/px_cards.cpp
+        client_rl/px/px_ui.cpp)
+    target_include_directories(nepali_px PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}/client_rl/px
+        ${CMAKE_CURRENT_SOURCE_DIR}/third_party/raylib/src/external)
+    target_link_libraries(nepali_px PUBLIC raylib)
+
+    add_executable(nepali_pixel_demo client_rl/px/pixel_demo.cpp)
+    target_link_libraries(nepali_pixel_demo PRIVATE nepali_px)
+
+    # #38: headless check that px UI text uses the shaped atlas for Nepali.
+    add_executable(nepali_px_i18n_demo
+        client_rl/px/i18n_demo.cpp
+        client_rl/i18n.cpp
+        client_rl/text_atlas.cpp
+        client_rl/px_text_bridge.cpp)
+    target_include_directories(nepali_px_i18n_demo PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/client_rl
+        ${CMAKE_CURRENT_SOURCE_DIR}/client_rl/px
+        ${CMAKE_CURRENT_SOURCE_DIR}/third_party/raylib/src)
+    target_link_libraries(nepali_px_i18n_demo PRIVATE nepali_px)
+
+    # P1: the bridge is testable against real replayed GameRoom events. It
+    # needs raylib only because px_ui.hpp includes the rasteriser headers.
+    add_executable(nepali_px_bridge_tests
+        tests/test_px_bridge.cpp
+        client_rl/client_state.cpp
+        client_rl/px_bridge.cpp)
+    target_include_directories(nepali_px_bridge_tests PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/client_rl
+        ${CMAKE_CURRENT_SOURCE_DIR}/client_rl/px
+        ${CMAKE_CURRENT_SOURCE_DIR}/third_party/raylib/src)
+    target_link_libraries(nepali_px_bridge_tests PRIVATE
+        nepali_px nepali_net nepali_core)
+    add_test(NAME px_bridge_tests COMMAND nepali_px_bridge_tests)
+
+    add_executable(nepali_px_hits_tests
+        tests/test_px_hits.cpp
+        client_rl/client_state.cpp
+        client_rl/i18n.cpp
+        client_rl/px_bridge.cpp
+        client_rl/px_hits.cpp)
+    target_include_directories(nepali_px_hits_tests PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/client_rl
+        ${CMAKE_CURRENT_SOURCE_DIR}/client_rl/px
+        ${CMAKE_CURRENT_SOURCE_DIR}/third_party/raylib/src)
+    target_link_libraries(nepali_px_hits_tests PRIVATE
+        nepali_px nepali_net nepali_core)
+    add_test(NAME px_hits_tests COMMAND nepali_px_hits_tests)
 
     if(WIN32)
         # Windows exe icon: app.rc references app.ico in the same directory.

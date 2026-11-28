@@ -1,0 +1,44 @@
+// client_rl/px_hits.hpp — P2: translate px UI hit rectangles into the same
+// host commands the legacy widgets send. Game rules stay on the server; this
+// is only input routing plus local UI state (focus, scroll, slider positions).
+#pragma once
+
+#include <array>
+#include <functional>
+#include <optional>
+#include <string>
+
+#include "client_state.hpp"
+#include "input.hpp"
+#include "px/px_ui.hpp"
+
+namespace nepali {
+namespace rl {
+
+using PxSend = std::function<void(const nlohmann::json&)>;
+
+struct PxHitContext {
+    ClientState& state;
+    const Pointer& pointer;
+    bool& leaving;
+    bool& confirmLeave;
+    int& focusName;
+    float& settingsScroll;
+    std::optional<float>& music;
+    std::optional<float>& sfx;
+    std::array<std::string, 4>& names;
+    bool canAct = false;                       // our turn, idle and connected
+    std::function<void(const std::string&)> toast;
+};
+
+// Handle one hit. Returns true when it consumed the input so the caller can
+// stop walking the (possibly overlapping) hit list.
+bool handlePxHit(const px::HitRect& hit, PxHitContext& ctx, const PxSend& send);
+// #6: keyboard/gamepad activation of the focused widget (no pointer checks).
+bool activatePxHit(const px::HitRect& hit, PxHitContext& ctx, const PxSend& send);
+
+// Name fields need keystrokes, which px::Ui does not read itself (#4/#6).
+void handlePxNameInput(PxHitContext& ctx, const PxSend& send);
+
+}  // namespace rl
+}  // namespace nepali

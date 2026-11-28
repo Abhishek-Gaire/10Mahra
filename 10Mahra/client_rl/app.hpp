@@ -2,8 +2,10 @@
 // the animated event queue that makes the host's batches play out on screen.
 #pragma once
 
+#include <array>
 #include <deque>
 #include <memory>
+#include <optional>
 #include <string>
 
 #include <nlohmann/json.hpp>
@@ -13,6 +15,7 @@
 #include "client_state.hpp"
 #include "input.hpp"
 #include "net_link.hpp"
+#include "px_bridge.hpp"
 #include "ui.hpp"
 
 namespace nepali {
@@ -26,6 +29,7 @@ public:
         bool local = false;
         std::string fontPath;
         bool verbose = false;
+        bool pxUi = false;                  // opt-in pixel-faithful UI port
         int windowWidth = 1280;
         int windowHeight = 720;
     };
@@ -45,6 +49,8 @@ private:
     void drawSettings();
     void drawStats();
     void drawGameplay();
+    void drawPxScene(const Pointer& p);   // P2: static scenes from px::Ui
+    void handlePxInput(const Pointer& p);
     void drawFade();
 
     void enqueue(const nlohmann::json& ev);
@@ -60,6 +66,13 @@ private:
     ClientState state_;
     Font font_{};
     std::unique_ptr<Ui> ui_;
+    std::unique_ptr<px::Ui> pxUi_;         // P2+: pixel-faithful scene renderer
+    PxUiOverrides pxOverrides_{};
+    std::array<std::string, 4> pxNames_{};
+    std::optional<float> pxMusic_, pxSfx_;
+    int pxFocusName_ = -1;
+    float pxScroll_ = 0.0f;
+    std::string pxFocusKey_;             // #6: keyboard/gamepad focused px widget
     RenderTexture target_{};
 
     std::deque<nlohmann::json> queue_;

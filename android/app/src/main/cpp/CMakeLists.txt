@@ -36,13 +36,22 @@ add_library(nepali_game SHARED
     "${NEPALI_SRC}/client_rl/ui.cpp"
     "${NEPALI_SRC}/client_rl/card_view.cpp"
     "${NEPALI_SRC}/client_rl/sound.cpp"
+    "${NEPALI_SRC}/client_rl/px_bridge.cpp"
+    "${NEPALI_SRC}/client_rl/px_hits.cpp"
+    "${NEPALI_SRC}/client_rl/px_text_bridge.cpp"
+    "${NEPALI_SRC}/client_rl/px/px_core.cpp"
+    "${NEPALI_SRC}/client_rl/px/px_cards.cpp"
+    "${NEPALI_SRC}/client_rl/px/px_ui.cpp"
 )
 
 target_include_directories(nepali_game PRIVATE
     "${NEPALI_SRC}/core"
     "${NEPALI_SRC}/net"
     "${NEPALI_SRC}/client_rl"
+    "${NEPALI_SRC}/client_rl/px"
     "${NEPALI_SRC}/third_party"
+    "${NEPALI_SRC}/third_party/raylib/src"
+    "${NEPALI_SRC}/third_party/raylib/src/external"
     "${ANDROID_NDK}/sources/android/native_app_glue"
 )
 

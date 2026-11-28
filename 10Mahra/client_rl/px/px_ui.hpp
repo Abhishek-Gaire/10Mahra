@@ -1,0 +1,88 @@
+// px_ui.hpp — pixel-faithful raylib port of ui/game.html (1280x720 reference layout).
+// Call Ui::draw() inside BeginTextureMode(virtualRT). It only draws and records hit rects;
+// input handling / networking stay in your existing client code.
+#pragma once
+#include "px_cards.hpp"
+#include <functional>
+#include <string>
+#include <vector>
+
+namespace px {
+
+struct UiCard { char suit = 'S'; int rank = 14; };              // suit S/H/D/C, rank 2..14
+struct HitRect { std::string id; Rectangle r; int index = -1; bool enabled = true; };
+
+struct RoundOverInfo { bool tie = false; bool mine = true; int tens[2] = {3, 1}; bool sweep = false; };
+
+// Animation seam (#18): when `poses` is non-empty the gameplay scene draws
+// every card from these transforms instead of its own settled fan/slots. The
+// client fills it from Timeline so tweens keep running under the px UI.
+struct CardPose {
+    std::string id;                 // card id ("S14") or "back:seat:index"
+    float x = 0, y = 0;             // centre in virtual pixels
+    float w = 0, h = 0;
+    float rotation = 0;
+    bool faceDown = false;
+};
+
+struct UiState {
+    std::string scene = "home";                                  // home | settings | stats | gameplay
+    bool nepali = false, connected = true;
+    // gameplay
+    std::string phase = "idle";                                  // idle | trump | playing | roundover
+    int turn = -1; bool busy = false;
+    std::vector<UiCard> hand; int counts[4] = {13, 13, 13, 13};
+    bool trickHas[4] = {false, false, false, false}; UiCard trick[4]; int winnerSeat = -1;   // seats: 0 S, 1 W, 2 N, 3 E
+    char trump = 0; int round = 1, tens[2] = {0, 0}, matchWins[2] = {0, 0}, matchTarget = 0, dealer = 3;
+    std::string names[4] = {"You", "Hari", "Sita", "Ram"};
+    char ledSuit = 0; int hintIndex = -1; int hoverIndex = -1; bool mustHoldTrump = false;
+    bool trumpModal = false, leaveModal = false, roundOverModal = false, matchOverModal = false;
+    RoundOverInfo ro; bool matchOverMine = true;
+    // settings
+    float music = .8f, sfx = 1.f; int speed = 1, startDealer = 3, rotation = 0, tie = 0, difficulty = 1, matchSelect = 0;
+    bool requireFace = true; float settingsScroll = 0; int focusName = -1;
+    // stats
+    int stRounds = 0, stWin0 = 0, stWin1 = 0, stTies = 0, stSweeps = 0, stMatch0 = 0, stMatch1 = 0;
+    struct Hist { int round; int winnerTeam; int tens0, tens1; bool sweep; };
+    std::vector<Hist> history;
+    // overlays
+    std::string toast; float toastShow = 0;                      // 0..1
+    float fade = 0;                                              // black overlay alpha
+    std::vector<CardPose> poses;                                 // #18 animation seam
+};
+
+void setAssetDir(const std::string& dir);   // folder holding emoji_*.png sprites (default "assets")
+// #P4: use the client's live i18n table instead of the snapshot's baked copy.
+void setTranslator(std::function<std::string(const std::string&)> fn);
+
+// #7: colours the px renderer uses, so the client's table themes can still
+// change the palette. Defaults are the exact browser-reference colours.
+struct Palette {
+    uint32_t gold = 0xD4A843, border = 0x8B5E3C, panel = 0x2A1A0E;
+    uint32_t cream = 0xF5DEB3, cyan = 0x7EE8FA;
+    uint32_t woodLight = 0x6B4A2F, woodDark = 0x3E2914;
+    uint32_t highlight = 0xFFEBBE, buttonText = 0xFFF8DC;
+    uint32_t felt = 0x2B7D5F, feltInner = 0x1D5C46, feltInnerDark = 0x123A2C;
+    uint32_t feltDark = 0x173A2D, feltMid = 0x0A1913, feltDeep = 0x060F0B;
+};
+void setPalette(const Palette& p);
+
+class Ui {
+public:
+    Ui(int w = 1280, int h = 720) : W(w), H(h) {}
+    // Draw everything inside your own BeginTextureMode (modal backdrops are dimmed but NOT blurred).
+    void draw(const UiState& s, Vector2 mouse, bool mouseDown);
+    // Full-fidelity path: renders into `target` itself, including the 2px backdrop blur behind modals.
+    void render(RenderTexture2D target, const UiState& s, Vector2 mouse, bool mouseDown);
+    ~Ui();
+    std::vector<HitRect> hits;                                   // rebuilt every draw()
+private:
+    int W, H;
+    const UiState* S = nullptr; Vector2 M{}; bool Down = false;
+    void home(); void settings(); void stats(); void gameplay();
+    void modalTrump(); void modalConfirm(); void modalRound(); void modalMatch();
+    void statusDot(); void toastLayer();
+    void scene(); void overlays();
+    RenderTexture2D rtA{}, rtB{}; Shader blur{}; int dirLoc = -1; bool ready = false;
+};
+}

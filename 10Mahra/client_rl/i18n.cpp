@@ -48,6 +48,11 @@ const Table kEnglish = {
     {"lastTrick", "LAST TRICK"},
     {"theme", "TABLE THEME"}, {"themeEmerald", "Emerald"},
     {"themeMidnight", "Midnight"}, {"themeCrimson", "Crimson"},
+    // Snapshot keys the px UI uses but the earlier client table did not (#P4).
+    {"westName", "West (AI)"}, {"northName", "North (partner)"},
+    {"eastName", "East (AI)"}, {"roundLabel", "ROUND"},
+    {"trickArea", "TRICK AREA"},
+    {"teamVs", "Your Team vs Opponents · dealer:"},
 };
 
 const Table kNepali = {
@@ -91,6 +96,10 @@ const Table kNepali = {
     {"lastTrick", "अघिल्लो ट्रिक"},
     {"theme", "टेबुल रङ"}, {"themeEmerald", "हरियो"},
     {"themeMidnight", "निलो"}, {"themeCrimson", "रातो"},
+    {"westName", "पश्चिम (कम्प्युटर)"}, {"northName", "उत्तर (साथी)"},
+    {"eastName", "पूर्व (कम्प्युटर)"}, {"roundLabel", "राउन्ड"},
+    {"trickArea", "ट्रिक क्षेत्र"},
+    {"teamVs", "तपाईंको टोली बनाम प्रतिद्वन्द्वी · डिलर:"},
 };
 
 const std::string kEmpty;

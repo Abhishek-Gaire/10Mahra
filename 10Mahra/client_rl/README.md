@@ -20,6 +20,41 @@ Raylib 6.2 is vendored in `../third_party/raylib` and built by the top-level
 CMake only when `NEPALI_BUILD_RAYLIB=ON`. The default `build.sh` build has no GL
 dependency and does not change.
 
+## Pixel-faithful UI port (px, opt-in)
+
+`--px-ui` switches every scene to the pixel-faithful renderer ported from
+`ui/game.html`. The game logic, host protocol, privacy routing, sounds,
+animations, keyboard/gamepad input and themes are unchanged — only drawing and
+hit rectangles come from `px/`.
+
+- `px/px_core.*` — CPU rasteriser (gradients, shadows, SVG paths, `stb_truetype`
+  text, texture cache). Needs the pinned TTFs in `assets/fonts/`.
+- `px/px_cards.*` — procedural card faces/backs from the same SVG data as the
+  browser (dark navy black suits, cream red suits, striped backs).
+- `px/px_ui.*` — all scenes, modals, toast, status dot and the `hits` list.
+- `px_bridge.*` — maps `ClientState` + app-owned fields onto `px::UiState`,
+  including the `#18` card-pose seam so tweens keep running.
+- `px_hits.*` — maps px hit IDs to the same host commands as the legacy widgets.
+- `px_text_bridge.*` — routes Devanagari through the `#38` RAQM text atlas so
+  Nepali stays correctly shaped; Latin keeps stb's pixel-exact metrics.
+
+Assets: `assets/fonts/` (8 TTFs, 4.1 MB) and `assets/emoji_*.png`. Gradle packs
+the whole `client_rl/assets/` tree into the APK; the phone always uses the px UI.
+Desktop keeps the legacy UI by default and requires `--px-ui` to opt in.
+
+Verification utilities (both built with `-DNEPALI_BUILD_RAYLIB=ON`):
+
+```bash
+./build-rl/nepali_pixel_demo out client_rl/assets/fonts client_rl/assets
+./build-rl/nepali_px_i18n_demo out.png client_rl/assets/fonts [midnight]
+ctest --test-dir build-rl                  # px bridge + hits tests included
+```
+
+Known limits: the modal backdrop is dimmed but not blurred (`px::Ui::draw()`
+is used instead of the shader-based `render()`), a few wood-button colours are
+themeable but the wood grain itself is fixed, and the Android build is wired but
+not compiled without the NDK.
+
 ## Layering
 
 - `client_state.hpp/.cpp` — pure port of the browser client's `state` +

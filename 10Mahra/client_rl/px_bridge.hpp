@@ -1,0 +1,36 @@
+// client_rl/px_bridge.hpp — P1: map the authoritative ClientState view onto the
+// px UI's draw-only UiState. No game logic lives here: every game field comes
+// from ClientState, and only the purely local UI bits come from PxUiOverrides.
+#pragma once
+
+#include <array>
+#include <optional>
+#include <string>
+
+#include "client_state.hpp"
+#include "px/px_ui.hpp"
+
+namespace nepali {
+namespace rl {
+
+// Fields owned by the app rather than by the host protocol. They were not in
+// the old snapshot's state because the old client did not have them.
+struct PxUiOverrides {
+    int hoverIndex = -1;         // #21: card under the pointer during a decision
+    float settingsScroll = 0.0f; // scroll offset of the settings panel
+    int focusName = -1;          // #6/#4: name field with the caret
+    float toastShow = 0.0f;      // 1 -> fully visible, fades to 0
+    float fade = 0.0f;           // black transition overlay alpha
+    std::string toast;           // local toast; wins over the host's toast
+    std::optional<float> music;  // live slider positions before the host echoes
+    std::optional<float> sfx;
+    std::optional<std::array<std::string, 4>> names;  // live name-field text
+    std::vector<px::CardPose> poses;  // #18: tween poses (empty = px layout)
+    bool leaving = false;        // suppress modals while transitioning out
+    bool confirmLeave = false;   // the leave-confirmation modal
+};
+
+px::UiState toPxState(const ClientState& state, const PxUiOverrides& o = {});
+
+}  // namespace rl
+}  // namespace nepali
