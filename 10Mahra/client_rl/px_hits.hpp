@@ -30,6 +30,9 @@ struct PxHitContext {
     std::array<std::string, 4>& names;
     bool canAct = false;                       // our turn, idle and connected
     std::function<void(const std::string&)> toast;
+    // #8: UI feedback, supplied by App so this headless hit mapper has no audio
+    // dependency. Receives an embedded asset name, e.g. "sfx/ui_click.wav".
+    std::function<void(const char*)> uiSound;
 };
 
 // Handle one hit. Returns true when it consumed the input so the caller can

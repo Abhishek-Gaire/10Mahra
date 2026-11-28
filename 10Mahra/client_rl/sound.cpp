@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <string>
 
 #include <raylib.h>
@@ -44,6 +45,13 @@ const Mapping kMap[] = {
 };
 
 int indexOf(SoundKind kind) { return static_cast<int>(kind); }
+
+int indexOfName(const char* name) {
+    if (!name) return -1;
+    for (const auto& m : kMap)
+        if (std::string(name) == m.name) return indexOf(m.kind);
+    return -1;
+}
 
 // Builds without the generated header keep the original four WAVs (loaded from
 // the asset directory) so non-Python builds are not left silent.
@@ -100,6 +108,7 @@ void SoundBank::unload() {
         sound = Sound{};
     }
     stopMusic();
+    pending_.clear();
     loaded_ = false;
 }
 
@@ -112,17 +121,52 @@ void SoundBank::play(SoundKind kind, float volume) {
 }
 
 void SoundBank::play(const char* name, float volume) {
-    if (!name) return;
-    for (const auto& m : kMap)
-        if (std::string(name) == m.name) { play(m.kind, volume); return; }
+    const int i = indexOfName(name);
+    if (i >= 0) play(static_cast<SoundKind>(i), volume);
 }
 
-void SoundBank::playVariation(const char* prefix, int count, float volume) {
+void SoundBank::playVariation(const char* prefix, int count, float volume,
+                              float pitchJitter) {
     if (count <= 0) return;
     char name[64];
     std::snprintf(name, sizeof(name), "sfx/%s_%d.wav", prefix,
                   1 + (std::rand() % count));
-    play(name, volume);
+    const int i = indexOfName(name);
+    if (i < 0 || !loaded_ || volume <= 0.001f || sounds_[i].frameCount == 0) return;
+    if (pitchJitter > 0.0f) {
+        // Same ±5% pitch spread the browser applies to card plays.
+        const float r = static_cast<float>(std::rand()) / static_cast<float>(RAND_MAX);
+        SetSoundPitch(sounds_[i], 1.0f + (2.0f * r - 1.0f) * pitchJitter);
+    }
+    play(static_cast<SoundKind>(i), volume);
+}
+
+void SoundBank::playLater(SoundKind kind, float volume, float delay) {
+    if (volume <= 0.001f) return;
+    pending_.push_back({kind, volume, std::max(0.0f, delay)});
+}
+
+void SoundBank::playVariationLater(const char* prefix, int count, float volume,
+                                   float delay) {
+    if (count <= 0) return;
+    char name[64];
+    std::snprintf(name, sizeof(name), "sfx/%s_%d.wav", prefix,
+                  1 + (std::rand() % count));
+    const int i = indexOfName(name);
+    if (i >= 0) playLater(static_cast<SoundKind>(i), volume, delay);
+}
+
+void SoundBank::tick(float dt) {
+    for (auto it = pending_.begin(); it != pending_.end();) {
+        it->remaining -= dt;
+        if (it->remaining <= 0.0f) {
+            play(it->kind, it->volume);
+            it = pending_.erase(it);
+        } else {
+            ++it;
+        }
+    }
+    updateMusic();
 }
 
 void SoundBank::startMusic(float volume) {
@@ -131,12 +175,19 @@ void SoundBank::startMusic(float volume) {
         if (!IsMusicStreamPlaying(music_)) PlayMusicStream(music_);
         return;
     }
-    const SoundAsset* asset = findSound("music/bgm_loop.ogg");
-    if (!asset) return;
-    const std::string bytes = decodeSound(*asset);
-    music_ = LoadMusicStreamFromMemory(".ogg",
-                                       reinterpret_cast<const unsigned char*>(bytes.data()),
-                                       static_cast<int>(bytes.size()));
+    auto loadFrom = [this](const char* name, const char* ext) {
+        const SoundAsset* asset = findSound(name);
+        if (!asset) return false;
+        const std::string bytes = decodeSound(*asset);
+        music_ = LoadMusicStreamFromMemory(ext,
+                                           reinterpret_cast<const unsigned char*>(bytes.data()),
+                                           static_cast<int>(bytes.size()));
+        return music_.ctxData != nullptr;
+    };
+    // OGG is the compact default; the embedded WAV covers decoders that cannot
+    // open Vorbis (the browser has the same fallback).
+    if (!loadFrom("music/bgm_loop.ogg", ".ogg"))
+        loadFrom("music/bgm_loop.wav", ".wav");
     if (music_.ctxData == nullptr) return;
     music_.looping = true;
     musicLoaded_ = true;

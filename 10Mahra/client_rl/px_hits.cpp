@@ -39,6 +39,23 @@ void sendRules(PxHitContext& ctx, const PxSend& send, Rules rules) {
     send({{"type", "set_rules"}, {"rules", rules.toJson()}});
 }
 
+// #8: mirror the browser's UI-sound map — back/cancel, settings toggles, click
+// for everything else. Sliders are handled in App (they commit on release).
+const char* uiSoundFor(const std::string& id) {
+    if (id == "btn-lobby-back" || id == "btn-back" || id == "btn-stats-back" ||
+        id == "btn-howto-back" || id == "btn-leave-no" || id == "btn-log-close")
+        return "sfx/ui_back.wav";
+    if (id == "speed" || id == "dealer" || id == "rotation" || id == "tie" ||
+        id == "difficulty" || id == "match" || id == "must-hold" ||
+        id == "require-face")
+        return "sfx/ui_toggle.wav";
+    return "sfx/ui_click.wav";
+}
+
+void uiFeedback(PxHitContext& ctx, const std::string& id) {
+    if (ctx.uiSound) ctx.uiSound(uiSoundFor(id));
+}
+
 }  // namespace
 
 bool dispatchPxHit(const px::HitRect& hit, PxHitContext& ctx, const PxSend& send) {
@@ -150,6 +167,8 @@ bool dispatchPxHit(const px::HitRect& hit, PxHitContext& ctx, const PxSend& send
     } else {
         return false;  // "card" hits are handled with rotation-aware handHits()
     }
+    // #8: a hint outside your turn is rejected without the browser's blip.
+    if (id != "btn-hint" || ctx.canAct) uiFeedback(ctx, id);
     return true;
 }
 
@@ -165,6 +184,7 @@ bool handlePxHit(const px::HitRect& hit, PxHitContext& ctx, const PxSend& send) 
         if (p.down && over) value = clamp01((p.pos.x - hit.r.x) / hit.r.width);
         if (p.released && value) {
             send({{"type", "set_setting"}, {"key", id}, {"value", *value}});
+            if (ctx.uiSound) ctx.uiSound("sfx/ui_toggle.wav");
             value.reset();
         }
         return true;

@@ -82,9 +82,15 @@ not compiled without the NDK.
   `theme.hpp` holds the #7 palettes (Emerald / Midnight / Crimson) applied to
   the px renderer; Settings cycles them locally. `i18n.hpp/.cpp` holds the
   bilingual string table.
-- `sound.hpp/.cpp` — #8: four generated WAVs (`assets/sounds/`) loaded by
-  raylib `LoadSound`, played on card play / trick win / ten / round win and
-  scaled by the SFX volume. `tools/gen_sounds.py` regenerates them.
+- `sound.hpp/.cpp` — #8: the 21-effect bank and looping music from
+  `../net/embedded_sounds.h` (baked from `../ui/sounds/` by
+  `tools/embed_sounds.py`), loaded from memory through raylib's `*FromMemory`
+  APIs; the four WAVs in `assets/sounds/` are a fallback. Music tries the
+  embedded OGG first and falls back to the embedded WAV. Effects scale with the
+  SFX setting and music with the music setting. `tick()` runs every frame to
+  stream music and fire delayed sounds; the browser and native event maps match
+  (per-card deal flicks, trick sound + delayed ten blip, ±5% card-play pitch, and
+  UI click/back/toggle via the `PxHitContext::uiSound` callback).
 - `text_atlas.hpp/.cpp` — #38: draws UI text from `assets/text_atlas.png`, a
   sheet shaped offline by Pillow/RAQM (HarfBuzz). `text_atlas_data.hpp` maps a
   string to its sprite rect; greedy longest-match handles dynamic phrases, with

@@ -362,6 +362,8 @@ void App::applyQueued(float dt) {
     // from the old card positions to the ones in the newly applied state.
     const std::vector<Pose> before = tablePoses(state_);
     const auto tensBefore = state_.tens();
+    const std::size_t prevHandSize = state_.hand().size();
+    const int prevRound = state_.round();
     state_.apply(ev);
 
     // #41: the turn clock is presentation-only — the host never auto-plays.
@@ -390,15 +392,23 @@ void App::applyQueued(float dt) {
     }
     const int myTeam = state_.mySeat() % 2;
     if (type == "deal_part") {
-        soundBank().play(SoundKind::Shuffle, sfx * 0.5f);
-        soundBank().playVariation("card_deal", 3, sfx * 0.4f);
+        // Same as the browser: shuffle once per fresh deal, then one deal
+        // flick per newly dealt card, 60 ms apart.
+        const std::size_t dealt = state_.hand().size() > prevHandSize
+                                ? state_.hand().size() - prevHandSize : 0;
+        const bool freshDeal = prevHandSize == 0 || prevRound != state_.round() ||
+                              state_.hand().size() < prevHandSize;
+        if (freshDeal) soundBank().play(SoundKind::Shuffle, sfx * 0.5f);
+        for (std::size_t i = 0; i < dealt; ++i)
+            soundBank().playVariationLater("card_deal", 3, sfx * 0.4f,
+                                           static_cast<float>(i) * 0.06f);
     } else if (type == "trump_picked") {
         soundBank().play(SoundKind::TrumpPicked, sfx * 0.8f);
     } else if (type == "play_start") {
         if (ev.value("turn", -1) == state_.mySeat())
             soundBank().play(SoundKind::YourTurn, sfx * 0.7f);
     } else if (type == "card_played") {
-        soundBank().playVariation("card_play", 3, sfx * 0.6f);
+        soundBank().playVariation("card_play", 3, sfx * 0.6f, 0.05f);
 #ifdef PLATFORM_ANDROID
         // #11: short buzz when the turn comes back to this seat.
         if (state_.scene() == Scene::Gameplay &&
@@ -410,9 +420,12 @@ void App::applyQueued(float dt) {
         const bool ours = winner >= 0 && winner % 2 == myTeam;
         const auto tens = state_.tens();
         const bool ten = tens[0] != tensBefore[0] || tens[1] != tensBefore[1];
-        if (ten) soundBank().play(SoundKind::TenCaptured, sfx * 0.85f);
-        else soundBank().play(ours ? SoundKind::TrickWin : SoundKind::TrickLost,
-                              sfx * 0.7f);
+        // Same as the browser: the trick sound always plays, and a captured
+        // ten adds a second blip 180 ms later.
+        if (winner >= 0)
+            soundBank().play(ours ? SoundKind::TrickWin : SoundKind::TrickLost,
+                             sfx * 0.7f);
+        if (ten) soundBank().playLater(SoundKind::TenCaptured, sfx * 0.85f, 0.18f);
 #ifdef PLATFORM_ANDROID
         // #11: a captured ten gets a longer pulse (stronger for our team);
         // ordinary tricks stay silent so a round does not buzz 13 times.
@@ -444,7 +457,8 @@ void App::applyQueued(float dt) {
 }
 
 void App::update(float dt) {
-    soundBank().updateMusic();  // keep the embedded OGG loop streaming
+    // Keeps the embedded music loop streaming and fires delayed effects.
+    soundBank().tick(dt);
     if (turnTimerActive_) {
         const auto left = std::chrono::duration_cast<std::chrono::seconds>(
             turnDeadline_ - std::chrono::steady_clock::now()).count();
@@ -667,7 +681,11 @@ void App::handlePxInput(const Pointer& p) {
     const bool canAct = myTurn && !state_.uiBusy() && state_.connected();
     PxHitContext ctx{state_, p, leaving_, confirmLeave_, logOpen_, pxFocusName_,
                      pxScroll_, pxMusic_, pxSfx_, pxNames_, canAct,
-                     [this](const std::string& s) { showToast(s); }};
+                     [this](const std::string& s) { showToast(s); },
+                     [this](const char* name) {
+                         soundBank().play(name,
+                             static_cast<float>(state_.settings().sfx) * 0.6f);
+                     }};
     const auto emit = [this](const nlohmann::json& msg) { this->send(msg); };
 
     // #19: while the log is open it owns input — card/fan hits underneath must
@@ -696,12 +714,16 @@ void App::handlePxInput(const Pointer& p) {
 #ifdef PLATFORM_ANDROID
             if (hit.enabled && hit.id == "btn-bt-host" &&
                 CheckCollisionPointRec(p.pos, hit.r)) {
+                soundBank().play(SoundKind::UiClick,
+                                 static_cast<float>(state_.settings().sfx) * 0.6f);
                 hostBluetooth();
                 return;
             }
 #endif
             if (hit.enabled && hit.id == "btn-join" &&
                 CheckCollisionPointRec(p.pos, hit.r)) {
+                soundBank().play(SoundKind::UiClick,
+                                 static_cast<float>(state_.settings().sfx) * 0.6f);
                 joinOpen_ = true;
                 joinFocus_ = true;
                 joinText_.clear();
@@ -748,6 +770,8 @@ void App::handlePxInput(const Pointer& p) {
                                                            : state_.settings().sfx);
                 value = std::clamp(base + (actions_.right ? 0.05f : -0.05f), 0.0f, 1.0f);
                 emit({{"type", "set_setting"}, {"key", cur.id}, {"value", *value}});
+                soundBank().play(SoundKind::UiToggle,
+                                 static_cast<float>(state_.settings().sfx) * 0.6f);
             } else {
                 const bool horizontal = actions_.left || actions_.right;
                 const bool positive = actions_.right || actions_.down;

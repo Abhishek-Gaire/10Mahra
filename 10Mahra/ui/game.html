@@ -1663,14 +1663,15 @@ $('sfx-slider').addEventListener('input', (e) => {
   sendSetting('sfx', +e.target.value);
 });
 $('speed-select').addEventListener('change', (e) => sendSetting('speed', e.target.value));
-$('lang-en').addEventListener('click', () => sendSetting('language', 'English'));
-$('lang-ne').addEventListener('click', () => sendSetting('language', 'Nepali'));
+$('lang-en').addEventListener('click', () => { clickSound(); sendSetting('language', 'English'); });
+$('lang-ne').addEventListener('click', () => { clickSound(); sendSetting('language', 'Nepali'); });
 for (let i = 0; i < 4; i++) {
   $(`name-${i}`).addEventListener('change', (e) => {
+    clickSound();
     net.send({ type: 'set_player_name', seat: i, name: e.target.value });
   });
 }
-$('btn-reset').addEventListener('click', () => net.send({ type: 'reset_settings' }));
+$('btn-reset').addEventListener('click', () => { clickSound(); net.send({ type: 'reset_settings' }); });
 $('dealer-select').addEventListener('change', (e) => sendRule('startingDealer', Number(e.target.value)));
 $('rotation-select').addEventListener('change', (e) => sendRule('rotation', Number(e.target.value)));
 $('tie-select').addEventListener('change', (e) => sendRule('tie', Number(e.target.value)));
@@ -1894,6 +1895,7 @@ $('btn-back').addEventListener('click', () => {
 });
 $('btn-hint').addEventListener('click', () => {
   if (state.phase !== 'playing' || state.turn !== 0 || busy) return;
+  clickSound();
   state.hintId = null; renderHand();
   net.send({ type: 'hint' });              // #10: server uses chooseAiCard()
 });
@@ -1905,6 +1907,7 @@ $('btn-leave-no').addEventListener('click', () => {
   backSound(); $('confirm-modal').classList.remove('open');
 });
 $('btn-leave-yes').addEventListener('click', () => {
+  clickSound();
   $('confirm-modal').classList.remove('open');
   leavingGame = true;
   net.send({ type: 'confirm_leave' });
@@ -1935,6 +1938,7 @@ $('btn-match-home').addEventListener('click', () => {
 
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
+    backSound();
     $('confirm-modal').classList.remove('open');
   }
 });
