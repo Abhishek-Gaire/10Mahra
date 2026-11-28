@@ -328,6 +328,15 @@ TEST_CASE("Bluetooth relay uses the shared framing and emits JSON messages") {
     CHECK(decodeFrames(written[0].second, decoded) == FrameStatus::Ok);
     REQUIRE(decoded.size() == 1);
     CHECK(nlohmann::json::parse(decoded[0])["type"] == "joined");
+
+    // #41: RFCOMM links report breaks through the read loop, not a timeout.
+    CHECK_FALSE(relay.heartbeatEnabled());
+    const PeerId second = relay.connect();
+    relay.receive(second, encodeFrame("{\"type\":\"ping\"}"));
+    CHECK(seen.back().peer == second);  // frames route to the right connection
+    relay.close(p);
+    CHECK(seen.back().kind == TransportEventKind::Disconnected);
+    CHECK(seen.back().peer == p);
 }
 
 TEST_CASE("lifetime stats record rounds/matches and survive a reload") {

@@ -164,6 +164,9 @@ int App::run() {
     // Activity is backgrounded; ask for the notification permission first.
     nepali::rl::android::requestNotificationPermission();
     nepali::rl::android::startHostService();
+    // #35: Bluetooth permissions are dangerous on API 31+; ask once at launch.
+    nepali::rl::android::requestBluetoothPermissions();
+    btAvailable_ = nepali::rl::android::bluetoothAvailable();
 #endif
     link_->start();
 
@@ -244,6 +247,44 @@ void App::connectToTable(const std::string& host, int port) {
     joinFocus_ = false;
     showToast(tr(state_.settings().language, "joinConnecting") + " " + host);
 }
+
+#ifdef PLATFORM_ANDROID
+void App::hostBluetooth() {
+    link_->stop();
+    nepali::rl::android::stopHostService();  // #31: no Wi-Fi host while on RFCOMM
+    auto bt = std::make_unique<BluetoothHostLink>();
+    if (!bt->start()) {
+        showToast("Bluetooth host could not start");
+        link_ = std::make_unique<ThreadedLocalLink>();
+        link_->start();
+        nepali::rl::android::startHostService();
+        return;
+    }
+    link_ = std::move(bt);
+    options_.local = false;
+    state_.setConnected(true);
+    showToast("Hosting over Bluetooth");
+}
+
+void App::joinBluetooth(const std::string& address) {
+    link_->stop();
+    nepali::rl::android::stopHostService();
+    auto bt = std::make_unique<BluetoothLink>(address);
+    if (!bt->start()) {
+        showToast("Could not connect to " + address);
+        link_ = std::make_unique<ThreadedLocalLink>();
+        link_->start();
+        nepali::rl::android::startHostService();
+        return;
+    }
+    link_ = std::move(bt);
+    options_.local = false;
+    pendingLobby_ = true;
+    joinOpen_ = false;
+    joinFocus_ = false;
+    showToast("Connecting to " + address);
+}
+#endif  // PLATFORM_ANDROID
 
 float App::speedFactor() const {
     const std::string speed = state_.settings().speed;
@@ -430,6 +471,18 @@ void App::update(float dt) {
             for (const auto& t : discovery_.tables())
                 joinTables_.push_back({t.name, t.host, t.port});
         }
+#ifdef PLATFORM_ANDROID
+        btRefresh_ -= dt;
+        if (btRefresh_ <= 0.0f) {
+            btRefresh_ = 1.0f;
+            joinBt_.clear();
+            for (const auto& entry : android::pairedBluetoothDevices()) {
+                const auto bar = entry.find('|');
+                if (bar != std::string::npos)
+                    joinBt_.push_back({entry.substr(0, bar), entry.substr(bar + 1), 0});
+            }
+        }
+#endif
     }
     actions_ = actionTracker_.sample();
     // #34: hotspot can be turned on/off from Settings while the app is open.
@@ -532,6 +585,8 @@ void App::drawPxScene(const Pointer& p) {
     pxOverrides_.hostTcpPort = hostTcpPort_;
     pxOverrides_.hotspotActive = hotspotActive_;
     pxOverrides_.hotspotIp = hotspotIp_;
+    pxOverrides_.btAvailable = btAvailable_;  // #35: Android-only home button
+    pxOverrides_.btDevices = joinBt_;
     if (joinOpen_) {  // #24: local screen, never sent to the host
         pxOverrides_.sceneOverride = "join";
         pxOverrides_.joinText = joinText_;
@@ -589,6 +644,11 @@ void App::handlePxInput(const Pointer& p) {
             }
             else if (hit.id == "btn-join-back") { joinOpen_ = false; joinFocus_ = false; }
             else if (hit.id == "btn-join-connect") connectToHost();
+#ifdef PLATFORM_ANDROID
+            else if (hit.id.rfind("join-bt-", 0) == 0 && hit.index >= 0 &&
+                     hit.index < static_cast<int>(joinBt_.size()))
+                joinBluetooth(joinBt_[hit.index].host);
+#endif
             break;
         }
         if (IsKeyPressed(KEY_BACKSPACE) && !joinText_.empty()) joinText_.pop_back();
@@ -633,6 +693,13 @@ void App::handlePxInput(const Pointer& p) {
     // #24: open the local Join screen from Home. No host scene command is sent.
     if (p.pressed && state_.scene() == Scene::Home) {
         for (const auto& hit : pxUi_.hits) {
+#ifdef PLATFORM_ANDROID
+            if (hit.enabled && hit.id == "btn-bt-host" &&
+                CheckCollisionPointRec(p.pos, hit.r)) {
+                hostBluetooth();
+                return;
+            }
+#endif
             if (hit.enabled && hit.id == "btn-join" &&
                 CheckCollisionPointRec(p.pos, hit.r)) {
                 joinOpen_ = true;

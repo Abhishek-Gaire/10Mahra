@@ -62,7 +62,9 @@ const Dict EN = {
     {"host","HOST"},{"scanToJoin","Scan to join (browser)"},{"noLan","No LAN address"},
     {"nativeTcp","Native TCP"},
     {"tablesTitle","Tables on your network"},{"scanning","Scanning for tables…"},
-    {"reconnecting","Reconnecting…"},{"turnSeconds","s"}};
+    {"reconnecting","Reconnecting…"},{"turnSeconds","s"},
+    {"btHost","BLUETOOTH HOST"},{"btDevices","Bluetooth devices"},
+    {"btNone","No paired devices"},{"btHosting","Hosting over Bluetooth"}};
 const Dict NE = {
     {"play","खेल सुरु"},{"settings","सेटिङ"},{"stats","तथ्याङ्क"},{"back","← फर्कनुहोस्"},{"leave","खेल छोड्नुहोस्"},{"leaveTitle","खेल छोड्नुहोस्?"},
     {"leaveBody","के तपाईं मुख्य मेनुमा फर्कन चाहनुहुन्छ?"},{"yes","हो"},{"no","होइन"},{"reset","पूर्वनिर्धारितमा फर्काउनुहोस्"},
@@ -90,7 +92,9 @@ const Dict NE = {
     {"host","होस्ट"},{"scanToJoin","जोड्न स्क्यान गर्नुहोस् (ब्राउजर)"},
     {"noLan","LAN ठेगाना छैन"},{"nativeTcp","नेटिभ TCP"},
     {"tablesTitle","तपाईंको नेटवर्कमा भएका टेबलहरू"},{"scanning","टेबलहरू खोज्दै…"},
-    {"reconnecting","पुन: जोड्दै…"},{"turnSeconds","से."}};
+    {"reconnecting","पुन: जोड्दै…"},{"turnSeconds","से."},
+    {"btHost","ब्लुटुथ होस्ट"},{"btDevices","ब्लुटुथ उपकरणहरू"},
+    {"btNone","कुनै जोडिएको उपकरण छैन"},{"btHosting","ब्लुटुथमा होस्ट गर्दै"}};
 bool g_ne = false;
 static Palette g_pal;
 static std::function<std::string(const std::string&)> g_translator;
@@ -251,9 +255,11 @@ void Ui::home() {
     // wood buttons: play / join (#24) / settings / stats / how-to
     TextStyle bs = TS(clampf(W * .022f, 15.2f, 24.f), false, clampf(W * .022f, 15.2f, 24.f) * .08f);
     float bw = std::max(clampf(W * .30f, 210, 330), 0.f), bh = 4 + 22 + lh("PLAY", bs), by0 = menuTop;
-    const char* ids[5] = { "btn-play", "btn-join", "btn-settings", "btn-stats", "btn-howto" };
-    const char* keys[5] = { "play", "join", "settings", "stats", "howTo" };
-    for (int i = 0; i < 5; ++i) {
+    const char* ids[6] = { "btn-play", "btn-join", "btn-settings", "btn-stats", "btn-howto",
+                          "btn-bt-host" };
+    const char* keys[6] = { "play", "join", "settings", "stats", "howTo", "btHost" };
+    const int count = S->btAvailable ? 6 : 5;  // #35: Bluetooth host on Android only
+    for (int i = 0; i < count; ++i) {
         float w = std::max(bw, textWidth(t(keys[i]), bs) + 4 + 88);
         woodButton(ids[i], hits, (W - w) / 2, by0, w, bh, t(keys[i]), bs, 14, M, Down); by0 += bh + gap; }
     // match length picker
@@ -630,7 +636,11 @@ void Ui::join() {
         return c; });
     DrawTexture(bgTex, 0, 0, WHITE);
 
-    const float pw = clampf(W * .46f, 360, 620), ph = clampf(H * .62f, 360, 480);
+    // #35: grow the panel for the paired-device list when Bluetooth exists.
+    const int shownRows = std::min(3, (int)S->tables.size()) +
+                          (S->btAvailable ? (S->btDevices.empty() ? 1 : std::min(3, (int)S->btDevices.size())) : 0);
+    const float pw = clampf(W * .46f, 360, 620),
+                ph = clampf(H * .50f + shownRows * 38.f, 360, 640);
     const float x = (W - pw) / 2.f, y = (H - ph) / 2.f;
     Texture2D& panel = cached("joinpanel" + std::to_string((int)pw) + "x" + std::to_string((int)ph), [&] {
         Canvas c((int)pw + 40, (int)ph + 40); float ox = 20, oy = 20;
@@ -680,7 +690,7 @@ void Ui::join() {
     if (S->tables.empty()) {
         textTop(t("scanning"), hint, x + 28, yy, C(g_pal.cream, .6f));
     } else {
-        for (std::size_t i = 0; i < S->tables.size() && i < 4; ++i) {
+        for (std::size_t i = 0; i < S->tables.size() && i < 3; ++i) {
             const auto& tb = S->tables[i];
             const std::string label = tb.label + "  ·  " + tb.host + ":" + std::to_string(tb.port);
             Rectangle r{ (float)snap(x + 28), (float)snap(yy),
@@ -694,6 +704,33 @@ void Ui::join() {
             textTop(label, hint, r.x + 10, r.y + 8, C(g_pal.cream));
             hits.push_back({ "join-table-" + std::to_string(i), r, (int)i, true });
             yy += 38;
+        }
+    }
+
+    // #35: paired Bluetooth devices on Android; tap one to join over RFCOMM.
+    if (S->btAvailable) {
+        yy += 10;
+        const std::string head = t("btDevices");
+        textTop(head, hint, x + 28, yy, C(g_pal.gold));
+        yy += lh(head, hint) + 8;
+        if (S->btDevices.empty()) {
+            textTop(t("btNone"), hint, x + 28, yy, C(g_pal.cream, .6f));
+        } else {
+            for (std::size_t i = 0; i < S->btDevices.size() && i < 3; ++i) {
+                const auto& dev = S->btDevices[i];
+                const std::string label = dev.label + "  ·  " + dev.host;
+                Rectangle r{ (float)snap(x + 28), (float)snap(yy),
+                             (float)snap(pw - 56), (float)snap(32) };
+                const bool hov = CheckCollisionPointRec(M, r);
+                DrawTexture(boxTex("btjoin" + std::to_string(i) + (hov ? "h" : "n") +
+                                   std::to_string((int)r.width) + "x" + std::to_string((int)r.height),
+                                   r.width, r.height, 8,
+                                   rgb(hov ? g_pal.cyan : g_pal.panel, .65f),
+                                   rgb(g_pal.border), 1), (int)r.x, (int)r.y, WHITE);
+                textTop(label, hint, r.x + 10, r.y + 8, C(g_pal.cream));
+                hits.push_back({ "join-bt-" + std::to_string(i), r, (int)i, true });
+                yy += 38;
+            }
         }
     }
 }

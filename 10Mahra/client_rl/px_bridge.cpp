@@ -158,6 +158,8 @@ px::UiState toPxState(const ClientState& state, const PxUiOverrides& o) {
     u.joinText = o.joinText;
     u.joinFocus = o.joinFocus;
     u.tables = o.tables;  // #33
+    u.btAvailable = o.btAvailable;
+    u.btDevices = o.btDevices;  // #35
     u.poses = o.poses;
     return u;
 }

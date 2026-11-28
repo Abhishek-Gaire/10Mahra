@@ -43,6 +43,9 @@ struct PxUiOverrides {
     bool joinFocus = false;
     // #33: LAN tables advertised by hosts, shown in the Join screen.
     std::vector<px::JoinTable> tables;
+    // #35: Android-only Bluetooth host button + paired-device list.
+    bool btAvailable = false;
+    std::vector<px::JoinTable> btDevices;
     int turnSeconds = 0;  // #41: countdown on your turn (0 = none)
 };
 

@@ -89,6 +89,9 @@ struct UiState {
     bool joinFocus = false;
     // #33: LAN tables advertised by hosts; drawn under the address field.
     std::vector<JoinTable> tables;
+    // #35: Android-only Bluetooth options (empty on desktop builds).
+    bool btAvailable = false;
+    std::vector<JoinTable> btDevices;
     std::vector<CardPose> poses;                                 // #18 animation seam
 };
 

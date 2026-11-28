@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <string>
+#include <vector>
 
 // Exported by raylib's Android platform (rcore_android.c).
 extern "C" struct android_app* GetAndroidApp(void);
@@ -333,6 +334,122 @@ inline void installLifecycleHooks() {
         else if (cmd == APP_CMD_GAINED_FOCUS || cmd == APP_CMD_RESUME)
             keepScreenOn(desiredWake());
     };
+}
+
+// ── #35: Bluetooth Classic (RFCOMM) ────────────────────────────────────
+// BtHelper owns the sockets; these calls only start/stop it and shuttle bytes.
+// The Java -> C++ callbacks live in android_bluetooth.cpp.
+inline bool btClass(JNIEnv* env, jobject activity, jclass& out) {
+    return findAppClass(env, activity, "com/nepalimahra/game/BtHelper", out);
+}
+
+inline bool bluetoothAvailable() {
+    return withJni([](JNIEnv* env, jobject activity) {
+        jclass cls;
+        if (!btClass(env, activity, cls)) return false;
+        jmethodID m = env->GetStaticMethodID(cls, "available", "()Z");
+        const bool ok = m && env->CallStaticBooleanMethod(cls, m);
+        env->DeleteLocalRef(cls);
+        if (env->ExceptionCheck()) env->ExceptionClear();
+        return ok;
+    });
+}
+
+inline void requestBluetoothPermissions() {
+    withJni([](JNIEnv* env, jobject activity) {
+        jclass cls;
+        if (!btClass(env, activity, cls)) return true;
+        jmethodID m = env->GetStaticMethodID(cls, "requestPermissions",
+                                             "(Landroid/app/Activity;)V");
+        if (m) env->CallStaticVoidMethod(cls, m, activity);
+        env->DeleteLocalRef(cls);
+        if (env->ExceptionCheck()) env->ExceptionClear();
+        return true;
+    });
+}
+
+inline std::vector<std::string> pairedBluetoothDevices() {
+    std::vector<std::string> out;
+    withJni([&](JNIEnv* env, jobject activity) {
+        jclass cls;
+        if (!btClass(env, activity, cls)) return true;
+        jmethodID m = env->GetStaticMethodID(
+            cls, "pairedDevices", "(Landroid/app/Activity;)[Ljava/lang/String;");
+        jobjectArray arr = m ? static_cast<jobjectArray>(
+            env->CallStaticObjectMethod(cls, m, activity)) : nullptr;
+        if (arr) {
+            const jsize n = env->GetArrayLength(arr);
+            for (jsize i = 0; i < n; ++i) {
+                jstring s = static_cast<jstring>(env->GetObjectArrayElement(arr, i));
+                if (!s) continue;
+                const char* chars = env->GetStringUTFChars(s, nullptr);
+                if (chars) out.push_back(chars);
+                env->ReleaseStringUTFChars(s, chars);
+                env->DeleteLocalRef(s);
+            }
+            env->DeleteLocalRef(arr);
+        }
+        env->DeleteLocalRef(cls);
+        if (env->ExceptionCheck()) env->ExceptionClear();
+        return true;
+    });
+    return out;
+}
+
+inline bool bluetoothStartServer() {
+    return withJni([](JNIEnv* env, jobject activity) {
+        jclass cls;
+        if (!btClass(env, activity, cls)) return false;
+        jmethodID m = env->GetStaticMethodID(cls, "startServer", "()Z");
+        const bool ok = m && env->CallStaticBooleanMethod(cls, m);
+        env->DeleteLocalRef(cls);
+        if (env->ExceptionCheck()) env->ExceptionClear();
+        return ok;
+    });
+}
+
+inline bool bluetoothConnect(const std::string& address) {
+    return withJni([&](JNIEnv* env, jobject activity) {
+        jclass cls;
+        if (!btClass(env, activity, cls)) return false;
+        jmethodID m = env->GetStaticMethodID(cls, "connect", "(Ljava/lang/String;)Z");
+        jstring arg = m ? env->NewStringUTF(address.c_str()) : nullptr;
+        const bool ok = arg && env->CallStaticBooleanMethod(cls, m, arg);
+        if (arg) env->DeleteLocalRef(arg);
+        env->DeleteLocalRef(cls);
+        if (env->ExceptionCheck()) env->ExceptionClear();
+        return ok;
+    });
+}
+
+inline bool bluetoothSend(int javaId, const std::string& bytes) {
+    return withJni([&](JNIEnv* env, jobject activity) {
+        jclass cls;
+        if (!btClass(env, activity, cls)) return false;
+        jmethodID m = env->GetStaticMethodID(cls, "send", "(I[B)Z");
+        if (!m) { env->DeleteLocalRef(cls); return false; }
+        jbyteArray arr = env->NewByteArray(static_cast<jsize>(bytes.size()));
+        if (!bytes.empty())
+            env->SetByteArrayRegion(arr, 0, static_cast<jsize>(bytes.size()),
+                                    reinterpret_cast<const jbyte*>(bytes.data()));
+        const bool ok = env->CallStaticBooleanMethod(cls, m, javaId, arr);
+        env->DeleteLocalRef(arr);
+        env->DeleteLocalRef(cls);
+        if (env->ExceptionCheck()) env->ExceptionClear();
+        return ok;
+    });
+}
+
+inline void bluetoothStop() {
+    withJni([](JNIEnv* env, jobject activity) {
+        jclass cls;
+        if (!btClass(env, activity, cls)) return true;
+        jmethodID m = env->GetStaticMethodID(cls, "stop", "()V");
+        if (m) env->CallStaticVoidMethod(cls, m);
+        env->DeleteLocalRef(cls);
+        if (env->ExceptionCheck()) env->ExceptionClear();
+        return true;
+    });
 }
 
 }  // namespace android

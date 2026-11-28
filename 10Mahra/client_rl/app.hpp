@@ -56,6 +56,10 @@ private:
     void showToast(const std::string& text);
     void connectToHost();      // #24: switch link_ to a typed TCP target
     void connectToTable(const std::string& host, int port);  // #33: discovered table
+#ifdef PLATFORM_ANDROID
+    void hostBluetooth();                       // #35: RFCOMM host
+    void joinBluetooth(const std::string& address);  // #35: join a paired host
+#endif
 
     Options options_;
     std::unique_ptr<NetLink> link_;
@@ -95,6 +99,11 @@ private:
     // #41: client-side turn countdown (informational only, never auto-plays).
     std::chrono::steady_clock::time_point turnDeadline_{};
     bool turnTimerActive_ = false;
+    // #35: paired-device list and availability, refreshed on the Join screen
+    // (only populated on Android, but harmless as fields on desktop).
+    std::vector<px::JoinTable> joinBt_;
+    float btRefresh_ = 0.0f;
+    bool btAvailable_ = false;
     float logDragY_ = 0.0f;
     // #12: address + QR shown on Home for friends on the same Wi-Fi/hotspot.
     bool hasHost_ = false;

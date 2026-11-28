@@ -9,6 +9,7 @@
 #include <atomic>
 #include <chrono>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <thread>
 #include <utility>
@@ -16,10 +17,16 @@
 
 #include <nlohmann/json.hpp>
 
+#include "bluetooth_relay_transport.hpp"
 #include "client_transport.hpp"
 #include "game_room.hpp"
 #include "loopback_transport.hpp"
 #include "transport.hpp"
+
+#ifdef PLATFORM_ANDROID
+#include "android_jni.hpp"
+#include "bluetooth_bridge.hpp"
+#endif
 
 namespace nepali {
 namespace rl {
@@ -155,6 +162,140 @@ private:
     bool started_ = false;
     std::string snapshot_, stats_;
 };
+
+#ifdef PLATFORM_ANDROID
+// #35: join a host over Bluetooth Classic. BtHelper owns the RFCOMM socket;
+// this link feeds its bytes into the shared relay so events look just like TCP.
+class BluetoothLink : public NetLink {
+public:
+    explicit BluetoothLink(std::string address)
+        : address_(std::move(address)),
+          relay_([](PeerId peer, const std::string& bytes) {
+              return android::bluetoothSend(btJavaId(peer), bytes);
+          }) {
+        relay_.setHandler([this](const TransportEvent& e) { queueEvent(e); });
+        activeBluetoothRelay() = &relay_;
+    }
+    ~BluetoothLink() override {
+        stop();
+        if (activeBluetoothRelay() == &relay_) activeBluetoothRelay() = nullptr;
+    }
+
+    bool start() override {
+        if (started_) return true;
+        started_ = android::bluetoothConnect(address_);
+        return started_;
+    }
+    void stop() override {
+        if (!started_) return;
+        android::bluetoothStop();
+        for (const auto& kv : btJavaIds()) relay_.close(kv.second);
+        btJavaIds().clear();
+        started_ = false;
+    }
+    bool connected() const override { return started_ && !btJavaIds().empty(); }
+    bool send(const nlohmann::json& msg) override {
+        for (const auto& kv : btJavaIds()) return relay_.send(kv.second, msg);
+        return false;
+    }
+    std::vector<TransportEvent> drain() override {
+        std::lock_guard<std::mutex> lock(mutex_);
+        std::vector<TransportEvent> out;
+        out.swap(events_);
+        return out;
+    }
+
+private:
+    void queueEvent(TransportEvent e) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        events_.push_back(std::move(e));
+    }
+
+    std::string address_;
+    BluetoothRelayTransport relay_;
+    mutable std::mutex mutex_;
+    std::vector<TransportEvent> events_;
+    bool started_ = false;
+};
+
+// #35: host a game over Bluetooth. The local player is a relay peer whose
+// sink writes framed events back to the render loop; remote peers use RFCOMM.
+class BluetoothHostLink : public NetLink {
+public:
+    BluetoothHostLink(std::string snapshot = "snapshot.json",
+                      std::string stats = "stats.json")
+        : relay_([this](PeerId peer, const std::string& bytes) {
+              return sink(peer, bytes);
+          }),
+          room_(relay_, std::move(snapshot), std::move(stats)) {
+        activeBluetoothRelay() = &relay_;
+    }
+    ~BluetoothHostLink() override {
+        stop();
+        if (activeBluetoothRelay() == &relay_) activeBluetoothRelay() = nullptr;
+    }
+
+    bool start() override {
+        if (started_) return true;
+        if (!android::bluetoothStartServer()) return false;
+        localPeer_ = relay_.connect();
+        room_.pump();
+        started_ = true;
+        stopping_.store(false);
+        worker_ = std::thread([this] {
+            while (!stopping_.load()) {
+                room_.pump();
+                std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            }
+        });
+        return true;
+    }
+    void stop() override {
+        if (!started_) return;
+        stopping_.store(true);
+        if (worker_.joinable()) worker_.join();
+        for (const auto& kv : btJavaIds()) relay_.close(kv.second);
+        btJavaIds().clear();
+        relay_.close(localPeer_);
+        android::bluetoothStop();
+        started_ = false;
+    }
+    bool connected() const override { return started_; }
+    bool send(const nlohmann::json& msg) override {
+        if (!started_) return false;
+        room_.enqueueMessage(localPeer_, msg);
+        return true;
+    }
+    std::vector<TransportEvent> drain() override {
+        std::lock_guard<std::mutex> lock(outMutex_);
+        std::vector<TransportEvent> out;
+        out.swap(appOut_);
+        return out;
+    }
+
+private:
+    bool sink(PeerId peer, const std::string& bytes) {
+        if (peer != localPeer_)
+            return android::bluetoothSend(btJavaId(peer), bytes);
+        std::string buf = bytes;
+        std::vector<std::string> frames;
+        if (decodeFrames(buf, frames) == FrameStatus::Error) return false;
+        std::lock_guard<std::mutex> lock(outMutex_);
+        for (auto& frame : frames)
+            appOut_.push_back({TransportEventKind::Message, kHostPeer, std::move(frame)});
+        return true;
+    }
+
+    BluetoothRelayTransport relay_;
+    GameRoom room_;
+    PeerId localPeer_ = kInvalidPeer;
+    std::thread worker_;
+    std::atomic<bool> stopping_{false};
+    std::mutex outMutex_;
+    std::vector<TransportEvent> appOut_;
+    bool started_ = false;
+};
+#endif  // PLATFORM_ANDROID
 
 }  // namespace rl
 }  // namespace nepali

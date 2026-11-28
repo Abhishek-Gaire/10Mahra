@@ -79,5 +79,24 @@ notification. It is started from JNI at launch and stopped on shutdown, so a
 host-less notification cannot linger. `POST_NOTIFICATIONS` is requested once at
 startup (API 33+); the service itself runs even if the prompt is declined.
 Settings, save snapshot and lifetime stats are stored in the app's internal
-data dir via `chdir()` in `client_rl/app.cpp`. Wi-Fi/hotspot joining (#12/#32),
-Bluetooth (#35) and the hotspot helper (#34) remain separate roadmap items.
+data dir via `chdir()` in `client_rl/app.cpp`.
+
+## Bluetooth Classic (#35)
+
+`BtHelper.java` owns the RFCOMM sockets: `startServer()` listens on a fixed
+service UUID, `connect(address)` opens a paired host, and each connection reads
+on its own thread and calls the native `onBtConnected/onBtBytes/onBtDisconnected`
+callbacks (id + byte chunk). `client_rl/android_bluetooth.cpp` implements those
+callbacks and feeds a `BluetoothRelayTransport`, so GameRoom sees the exact same
+length-prefixed JSON frames as over TCP. `BluetoothHostLink` hosts a game with a
+local player on the relay and remote players over RFCOMM; `BluetoothLink` joins
+one. The Home screen has a **BLUETOOTH HOST** button (Android only) and the Join
+screen lists paired devices under the LAN tables.
+
+API 31+ needs `BLUETOOTH_SCAN/CONNECT/ADVERTISE`; older versions use
+`BLUETOOTH`/`BLUETOOTH_ADMIN` plus `ACCESS_FINE_LOCATION` for discovery. All are
+declared in the manifest (with `usesPermissionFlags="neverForLocation"` where
+relevant) and requested once at launch from `client_rl/app.cpp`. Phones must be
+paired first; the app does not scan for unpaired devices. VERIFIED: the debug APK
+builds for `arm64-v8a` and `x86_64` and exports the three JNI callbacks — an
+on-device two-phone playtest is still recommended before release.

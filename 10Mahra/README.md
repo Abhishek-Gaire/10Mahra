@@ -122,6 +122,8 @@ identical on both.
   native Join screen lists heard tables and joins one with a tap.
 - Heartbeat (#41): proactive WS/TCP ping/pong, 20 s stale-peer timeout handing
   the seat to AI, "Reconnecting…" banners and an informational turn countdown.
+- Bluetooth Classic (#35) on Android: host via a fixed RFCOMM UUID or join a
+  paired device; the same framed JSON flows through `BluetoothRelayTransport`.
 - Reconnect handling: mid-round clients get a redacted state snapshot back;
   a finished or abandoned round normalizes the table back to Home.
 - **Round history** (#5) on the Stats screen: the last 20 rounds with winner,
@@ -167,7 +169,9 @@ Split into three CMake targets (roadmap #27), with a one-way dependency:
 │   └── tcp_client_main.cpp       #29 tiny console native client
 ├── client_rl/                    #28 native raylib client (GL-free state + renderer)
 │   ├── client_state.hpp/.cpp     port of the HTML client's state + apply()
-│   ├── net_link.hpp              ClientTransport / in-process loopback seam
+│   ├── net_link.hpp              TCP / loopback / Bluetooth (#35) link seam
+│   ├── bluetooth_bridge.hpp      #35: JNI connection-id -> PeerId bridge
+│   ├── android_bluetooth.cpp     #35: JNI callbacks from BtHelper.java
 │   ├── app.hpp/.cpp              window, virtual canvas, event queue, scenes
 │   ├── anim.hpp                  #18 GL-free tween/timeline + easing
 │   ├── card_view.hpp/.cpp        fan geometry, hit tests, animation planning

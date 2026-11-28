@@ -74,6 +74,10 @@ public:
         notify({TransportEventKind::Disconnected, peer, ""});
     }
 
+    // #41/#35: RFCOMM's read loop reports a broken link directly; an idle
+    // conversation must not be timed out by GameRoom's wire heartbeat.
+    bool heartbeatEnabled() const override { return false; }
+
 private:
     ByteSink sink_;
     std::function<PeerId()> allocate_;
