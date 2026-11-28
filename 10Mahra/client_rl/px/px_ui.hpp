@@ -67,6 +67,7 @@ struct UiState {
     RoundOverInfo ro; bool matchOverMine = true;
     // settings
     float music = .8f, sfx = 1.f; int speed = 1, startDealer = 3, rotation = 0, tie = 0, difficulty = 1, matchSelect = 0;
+    int aiMemoryTricks = 13;  // #39: played-card memory window
     bool requireFace = true; float settingsScroll = 0; int focusName = -1;
     // stats
     int stRounds = 0, stWin0 = 0, stWin1 = 0, stTies = 0, stSweeps = 0, stMatch0 = 0, stMatch1 = 0;

@@ -44,7 +44,7 @@ const Dict EN = {
     {"tie","Tie"},{"sameDealer","Same dealer deals again"},{"yourTeamWins","Your team wins!"},{"opponentsWin","Opponents win"},
     {"sweep","All four 10s — sweep!"},{"nextRound","Next Round"},{"matchLength","Rounds to win (a sweep counts as one)"},{"unlimited","Unlimited"},{"startingDealer","Starting Dealer"},{"dealerRotation","Dealer Rotation"},
     {"tieRule","On Tie"},{"rotateDealer","Rotate dealer"},{"mustHoldTrump","Hold suit to name trump"},
-    {"requireFaceCard","Redeal if a player has no J/Q/K/A"},{"aiDifficulty","AI difficulty"},{"easy","Easy (random)"},{"normal","Normal"},{"hard","Hard"},
+    {"requireFaceCard","Redeal if a player has no J/Q/K/A"},{"aiDifficulty","AI difficulty"},{"aiMemory","AI memory (tricks)"},{"tricks","tricks"},{"easy","Easy (random)"},{"normal","Normal"},{"hard","Hard"},
     {"match","MATCH"},{"firstTo","first to"},{"matchOver","Match Over"},{"newMatch","New Match"},{"youWonMatch","You won the match!"},
     {"opponentsWonMatch","Opponents won the match"},{"statsTitle","Statistics"},{"roundsPlayed","Rounds played"},{"yourWins","Your wins"},
     {"opponentWins","Opponent wins"},{"winRate","Your win rate"},{"ties","Ties"},{"sweeps","Sweeps"},{"matchesWon","Matches won (you : opponents)"},
@@ -74,7 +74,7 @@ const Dict NE = {
     {"tie","बराबरी"},{"sameDealer","उही डिलरले फेरि बाँड्छ"},{"yourTeamWins","तपाईंको टोली विजयी!"},{"opponentsWin","प्रतिद्वन्द्वी विजयी"},
     {"sweep","चारै दस — स्वीप!"},{"nextRound","अर्को राउन्ड"},{"matchLength","जित्नुपर्ने राउन्ड (स्वीप पनि एक जित)"},
     {"unlimited","असीमित"},{"startingDealer","सुरुको डिलर"},{"dealerRotation","डिलर घुमाइ"},{"tieRule","बराबरीमा"},{"rotateDealer","डिलर घुमाउनुहोस्"},
-    {"mustHoldTrump","भएको रंग मात्र ट्रम्प"},{"requireFaceCard","J/Q/K/A नभए फेरि बाँड्नुहोस्"},{"aiDifficulty","कम्प्युटर स्तर"},
+    {"mustHoldTrump","भएको रंग मात्र ट्रम्प"},{"requireFaceCard","J/Q/K/A नभए फेरि बाँड्नुहोस्"},{"aiDifficulty","कम्प्युटर स्तर"},{"aiMemory","कम्प्युटर सम्झना"},{"tricks","ट्रिक"},
     {"easy","सजिलो (अनियमित)"},{"normal","सामान्य"},{"hard","कठिन"},{"match","म्याच"},{"firstTo","पहिले"},{"matchOver","म्याच समाप्त"},
     {"newMatch","नयाँ म्याच"},{"youWonMatch","तपाईंले म्याच जित्नुभयो!"},{"opponentsWonMatch","प्रतिद्वन्द्वीले म्याच जिते"},{"statsTitle","तथ्याङ्क"},
     {"roundsPlayed","खेलेको राउन्ड"},{"yourWins","तपाईंको जित"},{"opponentWins","प्रतिद्वन्द्वीको जित"},{"winRate","तपाईंको जित दर"},{"ties","बराबरी"},
@@ -366,7 +366,7 @@ void Ui::settings() {
     struct Row { std::string key; float h; };
     auto labelH = [&](const std::string& s) { float w = textWidth(s, rl); return w > colW ? 2 * lh(s, rl) : lh(s, rl); };
     std::vector<Row> rows = { {"music", 22}, {"sfx", 22}, {"speed", 42}, {"language", 37}, {"yourName", 40}, {"westName", 40}, {"northName", 40}, {"eastName", 40},
-        {"startingDealer", 42}, {"dealerRotation", 42}, {"tieRule", 42}, {"mustHoldTrump", 24}, {"requireFaceCard", 0}, {"aiDifficulty", 42}, {"matchLength", 0} };
+        {"startingDealer", 42}, {"dealerRotation", 42}, {"tieRule", 42}, {"mustHoldTrump", 24}, {"requireFaceCard", 0}, {"aiDifficulty", 42}, {"aiMemory", 42}, {"matchLength", 0} };
     TextStyle h2s = TS(clampf(W * .026f, 19.2f, 27.2f), true, clampf(W * .026f, 19.2f, 27.2f) * .14f);
     float h2h = (float)lh(t("settings"), h2s), content = h2h + 6 + gap;
     for (auto& r : rows) { float lhh = labelH(t(r.key)); if (r.h == 0) r.h = std::max(lhh, (r.key == "matchLength" ? 42.f : 24.f)); else r.h = std::max(r.h, lhh); content += r.h + gap; }
@@ -418,6 +418,8 @@ void Ui::settings() {
         else if (k == "mustHoldTrump") checkbox(hits, "must-hold", cx0 + colW - 18 - 3, cy - 9, S->mustHoldTrump);
         else if (k == "requireFaceCard") checkbox(hits, "require-face", cx0 + colW - 18 - 3, cy - 9, S->requireFace);
         else if (k == "aiDifficulty") selectBox(hits, "difficulty", cx0, cy - 21, colW, 42, diffs[S->difficulty], M);
+        else if (k == "aiMemory") selectBox(hits, "memory", cx0, cy - 21, colW, 42,
+                                            std::to_string(S->aiMemoryTricks) + " " + t("tricks"), M);
         else if (k == "matchLength") selectBox(hits, "match", cx0, cy - 21, colW, 42, mlen, M);
         y += r.h + gap;
     }

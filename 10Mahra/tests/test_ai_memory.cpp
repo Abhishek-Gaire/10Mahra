@@ -70,3 +70,42 @@ TEST_CASE("ai memory: snapshot round-trips and old snapshots default empty") {
     CHECK(empty.tricks == 0);
     CHECK(empty.liveTen(Suit::Spades));  // default: still unseen
 }
+
+TEST_CASE("ai memory: card identities are capped to the configured trick window") {
+    AiMemory m;
+    m.setWindow(2);
+    m.observePlay(2, Card(Suit::Hearts, Rank::Ace), Suit::Hearts, true, 1);
+    m.observeTrick(2, 1);
+    m.observePlay(1, Card(Suit::Hearts, Rank::King), Suit::Hearts, true, 2);
+    m.observeTrick(0, 2);
+    CHECK(m.wasPlayed(Card(Suit::Hearts, Rank::Ace)));
+    CHECK(m.wasPlayed(Card(Suit::Hearts, Rank::King)));
+
+    m.observePlay(3, Card(Suit::Spades, Rank::Two), Suit::Spades, true, 3);
+    m.observeTrick(3, 3);
+    CHECK_FALSE(m.wasPlayed(Card(Suit::Hearts, Rank::Ace)));   // trick 1 forgotten
+    CHECK(m.wasPlayed(Card(Suit::Hearts, Rank::King)));        // trick 2 kept
+    CHECK(m.wasPlayed(Card(Suit::Spades, Rank::Two)));
+    CHECK(m.window() == 2);
+
+    m.reset();                       // window is a rule, not per-round state
+    CHECK(m.window() == 2);
+    CHECK_FALSE(m.wasPlayed(Card(Suit::Hearts, Rank::King)));
+
+    AiMemory off;
+    off.setWindow(0);
+    off.observePlay(0, Card(Suit::Hearts, Rank::Ace), Suit::Hearts, true, 1);
+    off.observeTrick(0, 1);
+    CHECK_FALSE(off.wasPlayed(Card(Suit::Hearts, Rank::Ace)));
+}
+
+TEST_CASE("ai memory: card identities and window survive a snapshot") {
+    AiMemory m;
+    m.setWindow(13);
+    m.observePlay(2, Card(Suit::Hearts, Rank::Ace), Suit::Hearts, true, 2);
+    m.observeTrick(2, 2);
+    const AiMemory copy = AiMemory::fromJson(m.toJson());
+    CHECK(copy.window() == 13);
+    CHECK(copy.wasPlayed(Card(Suit::Hearts, Rank::Ace)));
+    CHECK_FALSE(copy.wasPlayed(Card(Suit::Hearts, Rank::King)));
+}

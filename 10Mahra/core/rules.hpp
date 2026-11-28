@@ -24,6 +24,7 @@ struct Rules {
     int matchTarget = 0;                                 // 0 = unlimited rounds
     bool requireFaceCard = true;                         // redeal if a seat has no J/Q/K/A
     AiDifficulty aiDifficulty = AiDifficulty::Normal;    // #16: default = today's AI
+    int aiMemoryTricks = 13;                             // #39: played-card memory window
 
     nlohmann::json toJson() const {
         return {{"startingDealer", startingDealer},
@@ -32,7 +33,8 @@ struct Rules {
                 {"tie", static_cast<int>(tie)},
                 {"matchTarget", matchTarget},
                 {"requireFaceCard", requireFaceCard},
-                {"aiDifficulty", static_cast<int>(aiDifficulty)}};
+                {"aiDifficulty", static_cast<int>(aiDifficulty)},
+                {"aiMemoryTricks", aiMemoryTricks}};
     }
 
     // Unknown/badly typed fields are ignored, so a client can never inject
@@ -69,6 +71,10 @@ struct Rules {
             if (j.contains("aiDifficulty") && j["aiDifficulty"].is_number_integer()) {
                 const int v = j["aiDifficulty"].get<int>();
                 if (v >= 0 && v <= 2) r.aiDifficulty = static_cast<AiDifficulty>(v);
+            }
+            if (j.contains("aiMemoryTricks") && j["aiMemoryTricks"].is_number_integer()) {
+                const int v = j["aiMemoryTricks"].get<int>();
+                if (v >= 0 && v <= 13) r.aiMemoryTricks = v;
             }
         } catch (const std::exception&) {
             return fallback;

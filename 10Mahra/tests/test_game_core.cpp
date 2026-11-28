@@ -892,3 +892,78 @@ TEST_CASE("reconnect state event exposes only the receiving seat's hand") {
         for (const auto& c : g.hand(seat))
             CHECK(yours.find("\"" + c.id() + "\"") == std::string::npos);
 }
+
+TEST_CASE("#39 AI memory window defaults to 13 tricks and rejects bad values") {
+    Rules r;
+    CHECK(r.aiMemoryTricks == 13);
+    nlohmann::json j = r.toJson();
+    CHECK(j["aiMemoryTricks"] == 13);
+    j["aiMemoryTricks"] = 5;
+    CHECK(Rules::fromJson(j).aiMemoryTricks == 5);
+    j["aiMemoryTricks"] = 99;
+    CHECK(Rules::fromJson(j).aiMemoryTricks == 13);
+    j["aiMemoryTricks"] = "5";
+    CHECK(Rules::fromJson(j).aiMemoryTricks == 13);
+}
+
+TEST_CASE("#39 Hard banks a ten under a partner's top remaining card") {
+    Rules r;
+    r.aiDifficulty = AiDifficulty::Hard;
+    const auto played = [](std::initializer_list<const char*> ids) {
+        nlohmann::json a = nlohmann::json::array();
+        int trick = 1;
+        for (const char* id : ids)
+            a.push_back({{"seat", 1}, {"card", id}, {"trick", trick++}});
+        return a;
+    };
+    const auto pick = [&](const char* partnerCard, const nlohmann::json& recent,
+                          bool lastHasNoTrump) {
+        auto snap = playSnapshot(r, 0, Suit::Clubs,
+                                 handOf({"H10", "H5", "D7", "C3"}),
+                                 {{2, Card::fromId(partnerCard)},
+                                  {1, Card::fromId("D4")}});
+        snap["aiMemory"] = {
+            {"tricks", 5}, {"window", 13},
+            {"recent", recent},
+            {"shown0", {0, 0, 0, 0}}, {"shown1", {0, 0, 0, 0}},
+            {"shown2", {0, 0, 0, 0}}, {"shown3", {6, 0, 0, 0}},
+            {"voids0", {false, false, false, false}},
+            {"voids1", {false, false, false, false}},
+            {"voids2", {false, false, false, false}},
+            {"voids3", nlohmann::json::array({false, false, false, lastHasNoTrump})}};
+        GameSession g;
+        REQUIRE(g.fromJson(snap));
+        return g.hintCard(0);  // public wrapper over the same Hard chooser
+    };
+
+    // K needs the Ace gone; Q needs A+K; J needs A+K+Q.
+    CHECK(pick("H13", played({"H14"}), true) == Card::fromId("H10"));
+    CHECK(pick("H12", played({"H14", "H13"}), true) == Card::fromId("H10"));
+    CHECK(pick("H11", played({"H14", "H13", "H12"}), true) == Card::fromId("H10"));
+    // Unknown higher card, or a last opponent who can trump: keep the cheap dump.
+    CHECK_FALSE(pick("H13", nlohmann::json::array(), true) == Card::fromId("H10"));
+    CHECK_FALSE(pick("H13", played({"H14"}), false) == Card::fromId("H10"));
+}
+
+TEST_CASE("#39 ten memory: a near-win tally stops dumping the deciding ten") {
+    Rules r;
+    r.aiDifficulty = AiDifficulty::Hard;
+    const auto pick = [&](bool opponentsAtTwo) {
+        auto snap = playSnapshot(r, 0, Suit::Clubs, handOf({"S10", "D2"}),
+                                 {{3, Card::fromId("H5")}});
+        nlohmann::json tens = nlohmann::json::array();
+        tens.push_back({{"played", false}, {"seat", -1}, {"captor", -1}, {"trick", 0}});
+        tens.push_back({{"played", true}, {"seat", 3},
+                        {"captor", opponentsAtTwo ? 1 : -1}, {"trick", 1}});
+        tens.push_back({{"played", opponentsAtTwo}, {"seat", 1},
+                        {"captor", opponentsAtTwo ? 1 : -1}, {"trick", 2}});
+        tens.push_back({{"played", false}, {"seat", -1}, {"captor", -1}, {"trick", 0}});
+        snap["aiMemory"] = {{"tricks", 3}, {"window", 13}, {"tens", tens},
+                            {"shown3", {4, 0, 0, 0}}};  // spades mostly seen
+        GameSession g;
+        REQUIRE(g.fromJson(snap));
+        return g.hintCard(0);
+    };
+    CHECK(pick(false) == Card::fromId("S10"));  // ordinary cheapest dump
+    CHECK(pick(true) == Card::fromId("D2"));    // ten withheld from a 2-ten opponent
+}

@@ -46,8 +46,8 @@ const char* uiSoundFor(const std::string& id) {
         id == "btn-howto-back" || id == "btn-leave-no" || id == "btn-log-close")
         return "sfx/ui_back.wav";
     if (id == "speed" || id == "dealer" || id == "rotation" || id == "tie" ||
-        id == "difficulty" || id == "match" || id == "must-hold" ||
-        id == "require-face")
+        id == "difficulty" || id == "match" || id == "memory" ||
+        id == "must-hold" || id == "require-face")
         return "sfx/ui_toggle.wav";
     return "sfx/ui_click.wav";
 }
@@ -97,7 +97,7 @@ bool dispatchPxHit(const px::HitRect& hit, PxHitContext& ctx, const PxSend& send
     } else if (id.rfind("name-", 0) == 0) {
         ctx.focusName = hit.index;
     } else if (id == "dealer" || id == "rotation" || id == "tie" ||
-               id == "difficulty" || id == "match") {
+               id == "difficulty" || id == "match" || id == "memory") {
         Rules rules = ctx.state.settings().rules;
         if (id == "dealer") rules.startingDealer = (rules.startingDealer + 1) % 4;
         if (id == "rotation") rules.rotation = static_cast<DealerRotation>(
@@ -110,6 +110,12 @@ bool dispatchPxHit(const px::HitRect& hit, PxHitContext& ctx, const PxSend& send
             int index = 0;
             for (int i = 0; i < 4; ++i) if (targets[i] == rules.matchTarget) index = i;
             rules.matchTarget = targets[(index + 1) % 4];
+        }
+        if (id == "memory") {
+            static const int windows[] = {5, 8, 13};
+            int index = 2;
+            for (int i = 0; i < 3; ++i) if (windows[i] == rules.aiMemoryTricks) index = i;
+            rules.aiMemoryTricks = windows[(index + 1) % 3];
         }
         sendRules(ctx, send, rules);
     } else if (id == "must-hold") {

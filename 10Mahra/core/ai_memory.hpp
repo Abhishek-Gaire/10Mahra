@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <array>
 #include <string>
+#include <vector>
 
 #include <nlohmann/json.hpp>
 
@@ -36,18 +37,52 @@ struct TenMemory {
     }
 };
 
+// #39: rank-level memory of public plays, kept only for the last N tricks
+// (default 13 = the whole round). Older cards are deliberately forgotten.
+struct ObservedCard {
+    int seat = -1;
+    Card card;
+    int trick = 0;
+
+    nlohmann::json toJson() const {
+        return {{"seat", seat}, {"card", card.id()}, {"trick", trick}};
+    }
+    static ObservedCard fromJson(const nlohmann::json& j) {
+        ObservedCard p;
+        if (!j.is_object()) return p;
+        p.seat = j.value("seat", -1);
+        p.trick = j.value("trick", 0);
+        if (j.contains("card") && j["card"].is_string())
+            p.card = Card::fromId(j["card"].get<std::string>());
+        return p;
+    }
+};
+
 struct AiMemory {
     // [seat][suit]: cards that seat has actually played, and known voids.
     std::array<std::array<int, 4>, 4> shown{};
     std::array<std::array<bool, 4>, 4> voids{};
     std::array<TenMemory, 4> tens{};        // indexed by suit
     int tricks = 0;                         // tricks completed this round
+    std::vector<ObservedCard> recent_;        // played-card identities, last N tricks
+    int window_ = 13;                       // configurable via Rules::aiMemoryTricks
+
+    void setWindow(int n) { window_ = std::clamp(n, 0, 13); }
+    int window() const { return window_; }
+
+    // True when this exact card was seen within the remembered tricks.
+    bool wasPlayed(const Card& c) const {
+        for (const auto& p : recent_)
+            if (p.card == c) return true;
+        return false;
+    }
 
     void reset() {
         shown = {};
         voids = {};
         tens = {};
         tricks = 0;
+        recent_.clear();                    // window_ is a rule, not round state
     }
 
     void observePlay(int seat, const Card& card, Suit led, bool leading, int trickNumber) {
@@ -58,14 +93,20 @@ struct AiMemory {
         if (card.rank == Rank::Ten && !tens[s].played) {
             tens[s] = {true, seat, -1, trickNumber};
         }
+        recent_.push_back({seat, card, trickNumber});
     }
 
     void observeTrick(int winner, int trickNumber) {
         tricks = trickNumber;
-        if (winner < 0 || winner > 3) return;
-        for (TenMemory& t : tens)
-            if (t.played && t.captorTeam < 0 && t.trick == trickNumber)
-                t.captorTeam = winner % 2;
+        if (winner >= 0 && winner <= 3)
+            for (TenMemory& t : tens)
+                if (t.played && t.captorTeam < 0 && t.trick == trickNumber)
+                    t.captorTeam = winner % 2;
+        if (window_ <= 0) { recent_.clear(); return; }
+        const int first = trickNumber - window_ + 1;
+        recent_.erase(std::remove_if(recent_.begin(), recent_.end(),
+                                     [first](const ObservedCard& p) { return p.trick < first; }),
+                      recent_.end());
     }
 
     // Cards of `suit` still unseen from `seat`'s point of view.
@@ -98,8 +139,11 @@ struct AiMemory {
     bool liveTen(Suit suit) const { return !tens[static_cast<int>(suit)].played; }
 
     nlohmann::json toJson() const {
-        nlohmann::json j = {{"tricks", tricks}, {"tens", nlohmann::json::array()}};
+        nlohmann::json j = {{"tricks", tricks}, {"window", window_},
+                            {"tens", nlohmann::json::array()},
+                            {"recent", nlohmann::json::array()}};
         for (const TenMemory& t : tens) j["tens"].push_back(t.toJson());
+        for (const ObservedCard& p : recent_) j["recent"].push_back(p.toJson());
         for (int s = 0; s < 4; ++s) {
             j["shown" + std::to_string(s)] = shown[s];
             j["voids" + std::to_string(s)] = voids[s];
@@ -111,6 +155,9 @@ struct AiMemory {
         AiMemory m;
         if (!j.is_object()) return m;
         m.tricks = j.value("tricks", 0);
+        m.setWindow(j.value("window", 13));
+        if (j.contains("recent") && j["recent"].is_array())
+            for (const auto& r : j["recent"]) m.recent_.push_back(ObservedCard::fromJson(r));
         if (j.contains("tens") && j["tens"].is_array()) {
             for (std::size_t i = 0; i < m.tens.size() && i < j["tens"].size(); ++i)
                 m.tens[i] = TenMemory::fromJson(j["tens"][i]);

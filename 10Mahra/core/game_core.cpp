@@ -43,6 +43,7 @@ void GameSession::startRound(std::vector<nlohmann::json>& events, bool redeal) {
     trickNumber_ = 0;
     trumpChosen_ = false;
     aiMemory_.reset();  // #39: every round starts with no observations
+    aiMemory_.setWindow(rules_.aiMemoryTricks);
 
     // Shuffle the full deck; deal only the first five to each player.
     deck_ = makeFullDeck();
@@ -104,6 +105,7 @@ void GameSession::reset() {
     redealCount_ = 0;
     history_.clear();
     aiMemory_.reset();
+    aiMemory_.setWindow(rules_.aiMemoryTricks);
 }
 
 // #14 (opt-in, on by default): every seat — human or AI — must hold at least
@@ -780,24 +782,36 @@ Card GameSession::chooseAiCardFor(int seat, std::mt19937& rng) const {
         if (pc.card.rank == Rank::Ten) tenInTrick = true;
     }
     const bool partnerWinning = bestSeat >= 0 && teamOf(bestSeat) == myTeam;
-    // Reading the partner's lead strength is the "simple signal".
-    const bool partnerStrong = !trick_.empty() &&
-                               teamOf(trick_.front().seat) == myTeam &&
-                               trick_.front().card.strength() >= static_cast<int>(Rank::Jack);
+
+    // #39: tally the tens our memory says each team has captured. One more ten
+    // decides the round, so dumping a ten becomes unacceptable.
+    int captured[2] = {0, 0};
+    for (const auto& t : aiMemory_.tens)
+        if (t.played && (t.captorTeam == 0 || t.captorTeam == 1))
+            ++captured[t.captorTeam];
 
     // Dump the lowest legal card from the most used-up suit: an exhausted suit
     // can never win a later trick, so that card has the least future value.
+    // #39: a suit whose ten is already played is spent even if few of its cards
+    // have been seen — no future trick can yield that ten.
     auto dumpCard = [&]() -> Card {
         const Card* pick = nullptr;
+        bool pickSpent = false;
         int pickUnseen = 99;
         int pickStrength = 99;
         for (const Card& c : legal) {
             if (c.suit == trump_) continue;         // keep trumps when discarding
+            if (c.rank == Rank::Ten && captured[1 - myTeam] >= 2 &&
+                legal.size() > 1)
+                continue;                           // #39: never gift the deciding ten
+            const bool spent = !aiMemory_.liveTen(c.suit);
             const int unseen = aiMemory_.unseen(seat, c.suit, hand);
             const int strength = c.strength();
-            if (!pick || unseen < pickUnseen ||
-                (unseen == pickUnseen && strength < pickStrength)) {
+            if (!pick || (spent && !pickSpent) ||
+                (spent == pickSpent && unseen < pickUnseen) ||
+                (spent == pickSpent && unseen == pickUnseen && strength < pickStrength)) {
                 pick = &c;
+                pickSpent = spent;
                 pickUnseen = unseen;
                 pickStrength = strength;
             }
@@ -811,12 +825,65 @@ Card GameSession::chooseAiCardFor(int seat, std::mt19937& rng) const {
         if (last && !opponentTrumped)
             for (const Card& c : legal)
                 if (c.rank == Rank::Ten) return c;
-        (void)partnerStrong;  // signal also argues for holding back
+
+        // #39: 3rd place — bank under a partner's card that is now the highest
+        // remaining card of its suit: an Ace always, or K/Q/J once every higher
+        // rank is remembered as played. The one opponent still to play must not
+        // be able to trump: they either still hold that suit (must follow) or
+        // are known void in trump.
+        if (!last && trick_.size() == 2) {
+            Card partnerCard;
+            bool havePartnerCard = false;
+            for (const auto& pc : trick_)
+                if (pc.seat == bestSeat) {
+                    partnerCard = pc.card;
+                    havePartnerCard = true;
+                    break;
+                }
+            bool topRemaining = havePartnerCard;
+            if (topRemaining)
+                for (int r = partnerCard.strength() + 1; r <= 14; ++r)
+                    if (!aiMemory_.wasPlayed(
+                            Card(partnerCard.suit, static_cast<Rank>(r)))) {
+                        topRemaining = false;
+                        break;
+                    }
+            int lastSeat = -1;
+            for (int s = 0; s < 4; ++s) {
+                bool inTrick = false;
+                for (const auto& pc : trick_) if (pc.seat == s) inTrick = true;
+                if (s != seat && !inTrick) { lastSeat = s; break; }
+            }
+            const bool topTrump = topRemaining && partnerCard.suit == trump_;
+            const bool lastCanTrump = lastSeat >= 0 &&
+                aiMemory_.likelyVoid(lastSeat, partnerCard.suit) &&
+                !aiMemory_.knownVoid(lastSeat, trump_);
+            const bool safe = topTrump ||
+                              (lastSeat >= 0 && !opponentTrumped && !lastCanTrump);
+            if (topRemaining && safe)
+                for (const Card& c : legal)
+                    if (c.rank == Rank::Ten && c.suit == partnerCard.suit) return c;
+        }
         return dumpCard();
     }
 
+    // #39: the per-ten records say who played each ten and which team captured
+    // it. If the opponents are one ten from winning and the ten in this trick is
+    // theirs, cutting early is worth it when the next opponent cannot overtrump.
+    bool opponentTenInTrick = false;
+    for (const auto& pc : trick_)
+        if (pc.card.rank == Rank::Ten) {
+            const auto& t = aiMemory_.tens[static_cast<int>(pc.card.suit)];
+            if (t.played && t.playedSeat >= 0 &&
+                teamOf(t.playedSeat) != myTeam)
+                opponentTenInTrick = true;
+        }
+    const bool earlyCut = !last && trick_.size() == 1 && opponentTenInTrick &&
+                          captured[1 - myTeam] >= 2 &&
+                          aiMemory_.knownVoid((seat + 1) % 4, trump_);
+
     // Opponent winning and a ten is in the trick: cut with the cheapest trump.
-    if (tenInTrick && last && !opponentTrumped)
+    if (tenInTrick && !opponentTrumped && (last || earlyCut))
         for (const Card& c : legal)
             if (c.suit == trump_ && score(c) > currentBest) return c;
 

@@ -36,6 +36,8 @@ AiMemory
 │   ├── playedSeat      who played it
 │   ├── captorTeam      which team won the trick that captured it
 │   └── trick           which trick number
+├── recent[]            exact public cards of the last N tricks (seat/card/trick)
+├── window_             N, from Rules.aiMemoryTricks (default 13)
 └── tricks              tricks completed this round
 ```
 
@@ -49,7 +51,8 @@ The memory is:
   - `playCard()` → `observePlay()` (records suit shown, a certain void when the
     card does not follow the led suit, and tens played),
   - `resolveTrick()` → `observeTrick()` (sets the captor team for tens in that
-    trick),
+    trick, then forgets card identities older than the window),
+- **sized** by `Rules.aiMemoryTricks` (default 13, Settings offers 5/8/13),
 - **serialized** in the #15 snapshot under `"aiMemory"`. Older snapshots without
   the field simply start with empty memory.
 
@@ -79,9 +82,12 @@ Used to judge how much future value a card has: a suit with few unseen cards is
 ### Ten memory
 
 Each ten records who played it, which trick it appeared in and which team
-captured it. `liveTen(suit)` is true until that ten has been played. This is what
-lets the AI know whether a ten is still out and whether a ten in the current
-trick belongs to its team.
+captured it. `liveTen(suit)` is true until that ten has been played. The chooser
+uses all of it: spent suits are preferred when dumping (`liveTen`), a ten is
+never dumped while the opponents are one captured ten from winning
+(`captorTeam`), and a ten played by an opponent in the current trick can justify
+an early trump-cut when the next opponent is known void in trump (`playedSeat`).
+`trick` is used when `observeTrick()` assigns the captor.
 
 ## 4. Card-play decisions
 
@@ -120,6 +126,16 @@ The team already holds the high card. Two cases:
 The partner's played card is treated as the "signal": a high lead (J/Q/K/A)
 reinforces holding back; there is no extra message on the wire.
 
+**Third-place banking (#39):** when the AI is 3rd and its partner is winning, a
+ten can also be banked if partner's card is the **highest remaining card of its
+suit**. That is true for an Ace always, for a King once the Ace is remembered as
+played, a Queen once A+K are remembered, and a Jack once A+K+Q are remembered
+(`wasPlayed()` over the last N tricks). The one opponent still to play must not
+be able to trump: either it is not projected void in that suit (so it must follow
+suit), or it is **known void in trump**. If the suit itself is trump, a top card
+cannot be beaten at all. This applies to Hard only, regardless of the current
+ten counts; the original last-to-play rule above is unchanged.
+
 ### Opponent is winning the trick
 
 1. **Trump-cut:** if a ten is in the trick, the AI is last, no opponent has
@@ -142,11 +158,14 @@ These were settled one question at a time before implementation:
 - Randomise an A-K-Q-J lead for **Normal/Hard** only; Easy is already random.
   Restrict it to a complete, single-suit quartet in the non-trump lead pool.
 - Implement all six behaviours: counting, void inference, ten memory,
-  trump-cut, partner protection, partner signalling.
+  trump-cut, partner protection, partner signalling — all wired into the chooser.
 - Public information only, plus the seat's own hand.
 - One `AiMemory` per game, per-seat views, public facts shared.
 - Save it in the snapshot; hints read it but never write it.
-- Bank a ten only when last, team high card, no opponent trump.
+- Bank a ten when last, team high card, no opponent trump; also in 3rd place
+  when partner's card is the highest remaining card of its suit and the last
+  opponent cannot trump (see §4). Remember exact cards for the last N tricks
+  (default 13) so "highest remaining" can be verified.
 - When not last, dump the lowest card but choose it using the counted suits.
 - Protect a partner's ten exactly like your own.
 - Verify with inference unit tests plus a paired seeded simulator.
@@ -174,6 +193,12 @@ avoids overtaking and dumps safer cards. It is a more defensive policy, not a
 stronger winning policy in these symmetric AI-vs-AI runs. (The earlier 1.8 pp
 figure predates the lead rules.)
 
+After the 3rd-place banking and ten-memory decisions (`nepali_sim smart 5000`,
+default seed): Hard team0 wins **32.00%** vs Normal **35.52%**, team0 tens
+**9,496** vs **9,662** (up from 9,454 before the ten-memory wiring). The paired
+comparison still shows the defensive policy trading wins for ties; the new
+decisions recover some tens but do not remove that gap.
+
 A true head-to-head (team 0 = Hard, team 1 = Normal) is not yet possible:
 `Rules.aiDifficulty` is global. That would be a useful follow-up.
 
@@ -183,6 +208,7 @@ A true head-to-head (team 0 = Hard, team 1 = Normal) is not yet possible:
 |---|---|
 | `10Mahra/core/ai_memory.hpp` | memory state, inference helpers, JSON |
 | `10Mahra/core/game_core.hpp/.cpp` | memory member, observation hooks, chooser |
+| `10Mahra/core/rules.hpp` | `aiMemoryTricks` window setting (default 13) |
 | `10Mahra/sim/simulator.hpp`, `sim_main.cpp` | paired seeded comparison |
 | `10Mahra/tests/test_ai_memory.cpp` | inference + serialisation tests |
 | `10Mahra/tests/test_game_core.cpp` | snapshot includes the memory |

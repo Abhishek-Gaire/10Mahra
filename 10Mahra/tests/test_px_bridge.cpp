@@ -108,7 +108,7 @@ TEST_CASE("px bridge: settings and stats carry over exactly") {
                            {"music", 0.25}, {"sfx", 0.5},
                            {"playerNames", {"A", "B", "C", "D"}},
                            {"rules", {{"startingDealer", 1}, {"rotation", 2},
-                                      {"tie", 1}, {"aiDifficulty", 2},
+                                      {"tie", 1}, {"aiDifficulty", 2}, {"aiMemoryTricks", 5},
                                       {"matchTarget", 5}, {"requireFaceCard", false},
                                       {"mustHoldTrumpSuit", true}}}}},
                          {"stats", {{"rounds", 12}, {"teamWins", {7, 4}},
@@ -125,6 +125,7 @@ TEST_CASE("px bridge: settings and stats carry over exactly") {
     CHECK(u.rotation == 2);
     CHECK(u.tie == 1);
     CHECK(u.difficulty == 2);
+    CHECK(u.aiMemoryTricks == 5);
     CHECK(u.matchSelect == 5);
     CHECK_FALSE(u.requireFace);
     CHECK(u.mustHoldTrump);

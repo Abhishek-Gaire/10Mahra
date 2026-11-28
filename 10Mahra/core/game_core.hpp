@@ -66,7 +66,10 @@ public:
 
     // #14: set before newGame() — the host takes these from settings. The
     // #13 match target is chosen before play and only reset by newGame().
-    void setRules(const Rules& rules) { rules_ = rules; }
+    void setRules(const Rules& rules) {
+        rules_ = rules;
+        aiMemory_.setWindow(rules.aiMemoryTricks);  // #39: played-card memory size
+    }
     const Rules& rules() const { return rules_; }
     // #16: seed the Easy AI's random legal-card picks so tests/sim are repeatable.
     void setAiSeed(unsigned seed) { aiRng_.seed(seed); }

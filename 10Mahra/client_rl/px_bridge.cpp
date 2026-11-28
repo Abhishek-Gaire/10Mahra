@@ -125,6 +125,7 @@ px::UiState toPxState(const ClientState& state, const PxUiOverrides& o) {
     u.difficulty = static_cast<int>(rules.aiDifficulty);
     u.matchSelect = rules.matchTarget;
     u.requireFace = rules.requireFaceCard;
+    u.aiMemoryTricks = rules.aiMemoryTricks;  // #39
     u.settingsScroll = o.settingsScroll;
     u.focusName = o.focusName;
 
