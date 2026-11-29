@@ -744,15 +744,10 @@ Card GameSession::chooseAiCardFor(int seat, std::mt19937& rng) const {
         }
         return true;
     };
-    // F5 strict (4): lead a master ten if it is trump or no trump is unseen.
-    if (diff == AiDifficulty::Hard && (fl & 4u) && trick_.empty()) {
-        for (const Card& cc : hand)
-            if (cc.rank == Rank::Ten && isMaster(cc) &&
-                (cc.suit == trump_ || aiMemory_.unseen(seat, trump_, hand) == 0))
-                return cc;
-    }
-    // F5 relaxed (128): lead a master ten unless an opponent is known void.
-    if (diff == AiDifficulty::Hard && (fl & 128u) && trick_.empty()) {
+    // F5 (baked in): a master ten is safe to lead when neither opponent is
+    // known void in its suit — both must follow suit, so it cannot be trumped.
+    // This runs before the universal "never lead a ten" filter below.
+    if (diff == AiDifficulty::Hard && trick_.empty()) {
         for (const Card& cc : hand)
             if (cc.rank == Rank::Ten && isMaster(cc) &&
                 !aiMemory_.knownVoid((seat + 1) % 4, cc.suit) &&

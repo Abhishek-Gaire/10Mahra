@@ -597,6 +597,26 @@ TEST_CASE("F3 Hard never dumps a ten while another card is available") {
     CHECK(firstAiPlay(last) == Card(Suit::Spades, Rank::Ten));
 }
 
+TEST_CASE("F5 Hard leads a master ten unless an opponent is known void") {
+    Rules r;
+    r.aiDifficulty = AiDifficulty::Hard;
+
+    // S10 is the boss of spades: S-J/Q/K/A are all remembered as played.
+    // Trump is Clubs and neither opponent is known void in spades, so the
+    // ten is safe to lead (they must follow suit).
+    auto snap = playSnapshot(r, 0, Suit::Clubs, handOf({"S10", "H2"}), {});
+    nlohmann::json recent = nlohmann::json::array();
+    for (const char* id : {"S11", "S12", "S13", "S14"})
+        recent.push_back({{"seat", 1}, {"card", id}, {"trick", 1}});
+    snap["aiMemory"] = {{"recent", recent}, {"window", 13}};
+    CHECK(firstAiPlay(snap) == Card::fromId("S10"));
+
+    // A known void opponent could trump it, so the ordinary lead rule wins:
+    // the ten is filtered out and H2 is led instead.
+    snap["aiMemory"]["voids1"] = nlohmann::json::array({true, false, false, false});
+    CHECK(firstAiPlay(snap) == Card::fromId("H2"));
+}
+
 TEST_CASE("#16 Hard keeps trumps when it cannot win the trick") {
     const std::vector<std::pair<int, Card>> trick = {
         {3, Card(Suit::Hearts, Rank::King)},
