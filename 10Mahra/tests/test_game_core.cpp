@@ -558,6 +558,45 @@ TEST_CASE("#16 Hard never overtakes a winning partner") {
     CHECK(firstAiPlay(snap) == Card(Suit::Clubs, Rank::Three));
 }
 
+TEST_CASE("F2 Hard banks a ten when last and partner is winning despite an enemy trump") {
+    // Trump is Hearts. Seat 1 (opponent) trumps with H7; partner (seat 2)
+    // overtrumps with HK, so partner is winning. Seat 0 is last, void in
+    // Hearts, holding S10 + C2: the ten is safe and must be banked.
+    const std::vector<std::pair<int, Card>> trick = {
+        {1, Card(Suit::Hearts, Rank::Seven)},
+        {2, Card(Suit::Hearts, Rank::King)},
+        {3, Card(Suit::Spades, Rank::Two)},
+    };
+    Rules r;
+    r.aiDifficulty = AiDifficulty::Hard;
+    const auto hard = playSnapshot(r, 0, Suit::Hearts, handOf({"S10", "C2"}), trick);
+    CHECK(firstAiPlay(hard) == Card(Suit::Spades, Rank::Ten));
+
+    // F2 is Hard-only: Normal still dumps its cheapest card.
+    r.aiDifficulty = AiDifficulty::Normal;
+    const auto normal = playSnapshot(r, 0, Suit::Hearts, handOf({"S10", "C2"}), trick);
+    CHECK(firstAiPlay(normal) == Card(Suit::Clubs, Rank::Two));
+}
+
+TEST_CASE("F3 Hard never dumps a ten while another card is available") {
+    // Trump is Clubs; the opponents lead Hearts A/K/Q, so seat 0 cannot win.
+    // Holding S10 + C2 (void in Hearts) both are legal. The old rule dumped
+    // S10 because the opponents had no captured tens; F3 keeps the star.
+    const std::vector<std::pair<int, Card>> trick = {
+        {1, Card(Suit::Hearts, Rank::Ace)},
+        {2, Card(Suit::Hearts, Rank::King)},
+        {3, Card(Suit::Hearts, Rank::Queen)},
+    };
+    Rules r;
+    r.aiDifficulty = AiDifficulty::Hard;
+    const auto snap = playSnapshot(r, 0, Suit::Clubs, handOf({"S10", "C2"}), trick);
+    CHECK(firstAiPlay(snap) == Card(Suit::Clubs, Rank::Two));
+
+    // A lone ten is unavoidable and may still be dumped.
+    const auto last = playSnapshot(r, 0, Suit::Clubs, handOf({"S10"}), trick);
+    CHECK(firstAiPlay(last) == Card(Suit::Spades, Rank::Ten));
+}
+
 TEST_CASE("#16 Hard keeps trumps when it cannot win the trick") {
     const std::vector<std::pair<int, Card>> trick = {
         {3, Card(Suit::Hearts, Rank::King)},
@@ -1042,7 +1081,7 @@ TEST_CASE("#39 Hard banks a ten under a partner's top remaining card") {
     CHECK_FALSE(pick("H13", played({"H14"}), false) == Card::fromId("H10"));
 }
 
-TEST_CASE("#39 ten memory: a near-win tally stops dumping the deciding ten") {
+TEST_CASE("F3 ten memory: a ten is withheld regardless of the captured-ten tally") {
     Rules r;
     r.aiDifficulty = AiDifficulty::Hard;
     const auto pick = [&](bool opponentsAtTwo) {
@@ -1061,6 +1100,8 @@ TEST_CASE("#39 ten memory: a near-win tally stops dumping the deciding ten") {
         REQUIRE(g.fromJson(snap));
         return g.hintCard(0);
     };
-    CHECK(pick(false) == Card::fromId("S10"));  // ordinary cheapest dump
-    CHECK(pick(true) == Card::fromId("D2"));    // ten withheld from a 2-ten opponent
+    // F3 keeps the ten in both cases: the old guard only withheld it when the
+    // opponents already had two, which could still gift them a deciding ten.
+    CHECK(pick(false) == Card::fromId("D2"));
+    CHECK(pick(true) == Card::fromId("D2"));
 }

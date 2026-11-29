@@ -897,9 +897,10 @@ Card GameSession::chooseAiCardFor(int seat, std::mt19937& rng) const {
         int pickStrength = 99;
         for (const Card& c : legal) {
             if (c.suit == trump_) continue;         // keep trumps when discarding
-            if (c.rank == Rank::Ten && (captured[1 - myTeam] >= 2 || (fl & 2u)) &&
-                legal.size() > 1)
-                continue;                           // #39 / F3: never gift a ten
+            // F3 (baked in): never gift a ten while any other card is legal,
+            // not just when the opponents are one ten from winning.
+            if (c.rank == Rank::Ten && legal.size() > 1)
+                continue;
             const bool spent = !aiMemory_.liveTen(c.suit);
             const int unseen = aiMemory_.unseen(seat, c.suit, hand);
             const int strength = c.strength();
@@ -912,16 +913,18 @@ Card GameSession::chooseAiCardFor(int seat, std::mt19937& rng) const {
                 pickStrength = strength;
             }
         }
-        // F3 (2): prefer any non-ten before falling back to legal.front().
-        if (!pick && (fl & 2u))
+        // F3: if the loop skipped every ten (or only trumps remain), throw the
+        // lowest non-ten. A lone ten is unavoidable and still allowed.
+        if (!pick)
             for (const Card& c : legal) if (c.rank != Rank::Ten) return c;
-        return pick ? *pick : legal.front();        // one card / trumps only
+        return pick ? *pick : legal.front();        // tens only / one card
     };
 
     if (partnerWinning) {
-        // Safe to bank our ten: we're last, our team holds the high card and
-        // no opponent has trumped. F2 (1) also banks it after an opponent trump.
-        if (last && (!opponentTrumped || (fl & 1u)))
+        // F2 (baked in): we're last and our team holds the best card, so the
+        // trick is already decided — an earlier opponent trump is irrelevant
+        // once partner overtrumped it. Bank our ten safely.
+        if (last)
             for (const Card& c : legal)
                 if (c.rank == Rank::Ten) return c;
 
