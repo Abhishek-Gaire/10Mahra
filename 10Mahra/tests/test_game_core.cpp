@@ -611,10 +611,24 @@ TEST_CASE("F5 Hard leads a master ten unless an opponent is known void") {
     snap["aiMemory"] = {{"recent", recent}, {"window", 13}};
     CHECK(firstAiPlay(snap) == Card::fromId("S10"));
 
+    // A hint must read memory without mutating it (or consuming the RNG).
+    GameSession g;
+    REQUIRE(g.fromJson(snap));
+    const auto before = g.aiMemory().toJson();
+    CHECK(g.hintCard(0) == Card::fromId("S10"));
+    CHECK(g.aiMemory().toJson() == before);
+
     // A known void opponent could trump it, so the ordinary lead rule wins:
     // the ten is filtered out and H2 is led instead.
     snap["aiMemory"]["voids1"] = nlohmann::json::array({true, false, false, false});
     CHECK(firstAiPlay(snap) == Card::fromId("H2"));
+
+    // Hard-only: Normal and Easy never lead a ten, even a master one.
+    for (AiDifficulty d : {AiDifficulty::Normal, AiDifficulty::Easy}) {
+        auto other = snap;
+        other["rules"]["aiDifficulty"] = static_cast<int>(d);
+        CHECK(firstAiPlay(other) == Card::fromId("H2"));
+    }
 }
 
 TEST_CASE("H6 Hard leads the highest master card, not the highest card") {
