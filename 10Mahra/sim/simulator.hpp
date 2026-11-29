@@ -490,7 +490,8 @@ inline std::string format(const SmartComparison& cmp) {
 // ---- experiment (#42): mixed-team paired match. Candidate (diff,flags) vs
 // baseline. Each deal is played twice with the pairs swapped, so seat, picker
 // and dealer advantage cancel out. The AI RNG is seeded per deal, so a run is
-// exactly repeatable. Flags are Hard-AI feature bits (HARD_AI_OPTIMIZATION.md).
+// exactly repeatable. Flags were Hard-AI feature bits (F2/F3/F5/H6); they were
+// retired after the winning rules were baked in.
 struct MixedResult {
     long long games = 0;
     double score = 0, score2 = 0;      // per-deal score and its square (for CI)

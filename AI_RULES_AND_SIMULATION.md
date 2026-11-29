@@ -9,8 +9,8 @@ there is one reference for the rules, the design rationale and the measurements.
 
 All figures below were produced by a freshly built `nepali_sim` on 2026-11-29,
 **after #41** (a 2–2 ten split is decided on captured cards) and **after the #42
-Hard-AI optimization** (F2, F3, F5 and H6 baked in; analysis in
-`HARD_AI_OPTIMIZATION.md`). Commands to reproduce them are in §10.
+Hard-AI optimization** (F2, F3, F5 and H6 baked in). Commands to reproduce them
+are in §10.
 
 ---
 
@@ -122,8 +122,8 @@ decision. `observeTrick()` uses `trick` to assign the captor team.
 - **No trump-cut / early cut.** The old "cut with the cheapest trump" branch was
   deleted: it always picked the same card as the fall-through cheapest-winner
   loop (`legal` is sorted low→high and only trumps can win where it applied).
-  A 60,000-game probe found 0 differing cards; disabling it changed no wins or
-  tens. See `HARD_AI_OPTIMIZATION.md` §6.
+  A 60,000-game probe found 0 differing cards across 13,880 firings; disabling
+  it changed no wins or tens on two 30,000-deal seeds.
 - **Partner winning, last (F2):** bank our own ten if legal, even when an
   opponent trumped earlier — being last means partner's card is already the
   best and the trick is decided; do not overtake.
