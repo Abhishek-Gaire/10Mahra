@@ -33,6 +33,9 @@ struct PxHitContext {
     // #8: UI feedback, supplied by App so this headless hit mapper has no audio
     // dependency. Receives an embedded asset name, e.g. "sfx/ui_click.wav".
     std::function<void(const char*)> uiSound;
+    // Settings: when set, "btn-reset" only arms the confirmation step; the host
+    // is told after "btn-reset-yes". Null = old behaviour (reset immediately).
+    bool* confirmReset = nullptr;
 };
 
 // Handle one hit. Returns true when it consumed the input so the caller can

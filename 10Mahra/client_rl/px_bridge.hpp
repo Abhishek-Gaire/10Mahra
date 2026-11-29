@@ -28,6 +28,7 @@ struct PxUiOverrides {
     std::vector<px::CardPose> poses;  // #18: tween poses (empty = px layout)
     bool leaving = false;        // suppress modals while transitioning out
     bool confirmLeave = false;   // the leave-confirmation modal
+    bool confirmReset = false;   // settings: reset-to-defaults confirmation step
     bool local = false;          // #23: in-process host; lobby seats stay AI
     bool logOpen = false;        // #19: local game-log overlay
     float logScroll = 0.0f;

@@ -108,6 +108,7 @@ px::UiState toPxState(const ClientState& state, const PxUiOverrides& o) {
     u.trumpModal = state.phase() == Phase::Trump &&
                    state.picker() == state.mySeat() && !o.leaving;
     u.leaveModal = o.confirmLeave;
+    u.confirmReset = o.confirmReset;
     u.roundOverModal = state.roundOverVisible() && !o.leaving;
     u.matchOverModal = state.matchOverVisible() && !o.leaving;
     u.ro.tie = state.tie();

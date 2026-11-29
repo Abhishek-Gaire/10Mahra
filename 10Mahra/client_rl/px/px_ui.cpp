@@ -36,7 +36,7 @@ void rectFill(Canvas& c, float x, float y, float w, float h, P col) { fillRR(c, 
 // ───────────────────────────── i18n (copied from game.html) ─────────────────────────────
 using Dict = std::map<std::string, std::string>;
 const Dict EN = {
-    {"secAudio","AUDIO"},{"secGame","GAME"},{"secPlayers","PLAYERS"},{"secRules","RULES"},{"secAI","AI"},
+    {"secAudio","AUDIO"},{"secGame","GAME"},{"secPlayers","PLAYERS"},{"secRules","RULES"},{"secAI","AI"},{"resetAsk","Reset all settings to defaults?"},
     {"play","PLAY"},{"settings","SETTINGS"},{"stats","STATS"},{"back","← Back"},{"leave","Leave Game"},{"leaveTitle","Leave Game?"},
     {"leaveBody","Are you sure you want to return to the main menu?"},{"yes","Yes"},{"no","No"},{"reset","Reset to Defaults"},
     {"music","Music Volume"},{"sfx","Sound FX"},{"speed","Game Speed"},{"language","Language"},{"yourName","Your name"},
@@ -67,7 +67,7 @@ const Dict EN = {
     {"btHost","BLUETOOTH HOST"},{"btDevices","Bluetooth devices"},
     {"btNone","No paired devices"},{"btHosting","Hosting over Bluetooth"}};
 const Dict NE = {
-    {"secAudio","AUDIO"},{"secGame","GAME"},{"secPlayers","PLAYERS"},{"secRules","RULES"},{"secAI","AI"},
+    {"secAudio","AUDIO"},{"secGame","GAME"},{"secPlayers","PLAYERS"},{"secRules","RULES"},{"secAI","AI"},{"resetAsk","Reset all settings to defaults?"},
     {"play","खेल सुरु"},{"settings","सेटिङ"},{"stats","तथ्याङ्क"},{"back","← फर्कनुहोस्"},{"leave","खेल छोड्नुहोस्"},{"leaveTitle","खेल छोड्नुहोस्?"},
     {"leaveBody","के तपाईं मुख्य मेनुमा फर्कन चाहनुहुन्छ?"},{"yes","हो"},{"no","होइन"},{"reset","पूर्वनिर्धारितमा फर्काउनुहोस्"},
     {"music","सङ्गीत भोल्युम"},{"sfx","ध्वनि प्रभाव"},{"speed","खेल गति"},{"language","भाषा"},{"yourName","तपाईंको नाम"},
@@ -441,7 +441,9 @@ void Ui::settings() {
     for (size_t i = 0; i < rows.size(); ++i) { Row& r = rows[i];
         if (r.key[0] == '#') { r.h = secH + (i ? gap * .7f : 0.f); content += r.h + 6.f; continue; }   // header: extra air above all but the first
         float lhh = labelH(t(r.key)); if (r.h == 0) r.h = std::max(lhh, (r.key == "matchLength" ? 42.f : 24.f)); else r.h = std::max(r.h, lhh); content += r.h + gap; }
-    float btnH = 2 + 20 + lh(t("reset"), TS(16, false, 1.28f)); content += btnH;
+    float btnH = 2 + 20 + lh(t("reset"), TS(16, false, 1.28f));
+    const float askH = (float)lh(t("resetAsk"), TS(16)) + 10.f;   // always reserved, so the panel never jumps
+    content += btnH + askH;
     float ph = std::min(maxH, content + 4 + 2 * pad), px_ = (W - pw) / 2.f, py = (H - ph) / 2.f;
     Rectangle pr{ (float)snap(px_), (float)snap(py), (float)(snap(px_ + pw) - snap(px_)), (float)(snap(py + ph) - snap(py)) };
     Texture2D& panel = cached("setpanel" + std::to_string((int)pr.width) + "x" + std::to_string((int)pr.height), [&] {
@@ -512,8 +514,27 @@ void Ui::settings() {
         else if (k == "matchLength") selectBox(hits, "match", cx0, cy - 21, colW, 42, mlen, M);
         y += r.h + gap;
     }
-    TextStyle rs = TS(16, false, 16 * .08f); float rw = textWidth(t("reset"), rs) + 56 + 4;
-    woodButton("btn-reset", hits, (W - rw) / 2.f, y, rw, btnH, t("reset"), rs, M, Down);
+    // Reset is a quiet secondary button and asks before wiping anything.
+    auto smallBtn = [&](const std::string& hid, float bx, float by, float bw, float bh2, const std::string& label, P fill, P hoverFill, P border) {
+        Rectangle rr{ (float)snap(bx), (float)snap(by), (float)(snap(bx + bw) - snap(bx)), (float)(snap(by + bh2) - snap(by)) };
+        const bool hov = CheckCollisionPointRec(M, rr);
+        DrawTexture(boxTex("rstb" + hid + (hov ? "h" : "n") + std::to_string((int)rr.width) + "x" + std::to_string((int)rr.height),
+                           rr.width, rr.height, 8, hov ? hoverFill : fill, border, 1.5f), (int)rr.x, (int)rr.y, WHITE);
+        TextStyle bts = TS(16, false, 16 * .08f); const float btw = textWidth(label, bts);
+        textTop(label, bts, rr.x + (rr.width - btw) / 2.f, rr.y + (rr.height - lh(label, bts)) / 2.f, C(g_pal.buttonText));
+        hits.push_back({ hid, rr, -1, true }); };
+    TextStyle rs = TS(16, false, 16 * .08f);
+    if (!S->confirmReset) {
+        const float rw = textWidth(t("reset"), rs) + 56 + 4;
+        smallBtn("btn-reset", (W - rw) / 2.f, y, rw, btnH, t("reset"), rgb(0, .22f), rgb(0, .45f), rgb(g_pal.border));
+    } else {
+        const std::string ask = t("resetAsk");
+        textCenter(ask, TS(16), W / 2.f, y, C(0xE8C98A));
+        const float by2 = y + askH, noW = textWidth(t("no"), rs) + 56, yesW = textWidth(t("yes"), rs) + 56, gap2 = 14.f;
+        const float bx = (W - (noW + gap2 + yesW)) / 2.f;
+        smallBtn("btn-reset-no", bx, by2, noW, btnH, t("no"), rgb(0, .22f), rgb(0, .45f), rgb(g_pal.border));
+        smallBtn("btn-reset-yes", bx + noW + gap2, by2, yesW, btnH, t("yes"), rgb(0x7a1f2b), rgb(0x9a2a38), rgb(0xC9553F));
+    }
     // Rows scrolled out of the viewport must not be clickable: clip each hit to
     // the viewport and drop the ones that are completely hidden.
     for (size_t i = hits.size(); i-- > hitStart;) {

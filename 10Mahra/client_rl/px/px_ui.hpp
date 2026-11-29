@@ -79,6 +79,7 @@ struct UiState {
     // overlays
     std::string toast; float toastShow = 0;                      // 0..1
     float fade = 0;                                              // transition wipe coverage
+    bool confirmReset = false;                                   // settings: "reset to defaults?" step is showing
     // #47: purely local effects from public host events (no hands).
     std::vector<FxParticle> particles;
     float tenFlash = 0;                                          // 1 at a captured ten, decays to 0

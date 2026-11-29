@@ -360,6 +360,7 @@ void App::applyQueued(float dt) {
         fx_.clear();       // #47: effects belong to the scene that spawned them
         tenFlash_ = 0.0f;
         logOpen_ = false;  // #19: never leave the log open across scenes
+        resetConfirm_ = false;
         logScroll_ = 0.0f;
     }
     // Capture the settled table *before* this event so tweens can interpolate
@@ -556,7 +557,7 @@ void App::update(float dt) {
             lastServerToast_.clear();
         }
     }
-    if (actions_.cancel) { confirmLeave_ = false; logOpen_ = false; }  // #6/#19
+    if (actions_.cancel) { confirmLeave_ = false; logOpen_ = false; resetConfirm_ = false; }  // #6/#19
 
 #ifdef PLATFORM_ANDROID
     // #26: raylib blocks its event loop while the Activity is paused and
@@ -630,6 +631,7 @@ void App::drawPxScene(const Pointer& p) {
     pxOverrides_.time = static_cast<float>(GetTime());  // #1: pulse the turn cues
     pxOverrides_.leaving = leaving_;
     pxOverrides_.confirmLeave = confirmLeave_;
+    pxOverrides_.confirmReset = resetConfirm_;
     pxOverrides_.local = options_.local;
     pxOverrides_.logOpen = logOpen_;
     pxOverrides_.logScroll = logScroll_;
@@ -728,7 +730,8 @@ void App::handlePxInput(const Pointer& p) {
                      [this](const char* name) {
                          soundBank().play(name,
                              static_cast<float>(state_.settings().sfx) * 0.6f);
-                     }};
+                     },
+                     &resetConfirm_};
     const auto emit = [this](const nlohmann::json& msg) { this->send(msg); };
 
     // #19: while the log is open it owns input — card/fan hits underneath must

@@ -44,7 +44,7 @@ void sendRules(PxHitContext& ctx, const PxSend& send, Rules rules) {
 // for everything else. Sliders are handled in App (they commit on release).
 const char* uiSoundFor(const std::string& id) {
     if (id == "btn-lobby-back" || id == "btn-back" || id == "btn-stats-back" ||
-        id == "btn-howto-back" || id == "btn-leave-no" || id == "btn-log-close")
+        id == "btn-howto-back" || id == "btn-leave-no" || id == "btn-log-close" || id == "btn-reset-no")
         return "sfx/ui_back.wav";
     if (id == "speed" || id == "dealer" || id == "rotation" || id == "tie" ||
         id == "difficulty" || id == "match" || id == "memory" ||
@@ -136,7 +136,13 @@ bool dispatchPxHit(const px::HitRect& hit, PxHitContext& ctx, const PxSend& send
         rules.requireFaceCard = !rules.requireFaceCard;
         sendRules(ctx, send, rules);
     } else if (id == "btn-reset") {
+        if (ctx.confirmReset) *ctx.confirmReset = true;   // ask first
+        else send({{"type", "reset_settings"}});
+    } else if (id == "btn-reset-yes") {
+        if (ctx.confirmReset) *ctx.confirmReset = false;
         send({{"type", "reset_settings"}});
+    } else if (id == "btn-reset-no") {
+        if (ctx.confirmReset) *ctx.confirmReset = false;
     } else if (id == "btn-reset-stats") {
         send({{"type", "reset_stats"}});
     } else if (id == "btn-hint") {
