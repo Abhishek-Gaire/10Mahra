@@ -383,15 +383,21 @@ static void textInput(std::vector<HitRect>& hits, const std::string& id, float x
     if (focus) DrawRectangle((int)(r.x + 11 + tw), (int)(r.y + 10), 1, 20, C(g_pal.cream));
     hits.push_back({ id, r, -1, true });
 }
-static void rangeInput(std::vector<HitRect>& hits, const std::string& id, float x, float y, float v) {
-    // box 238x16; track 236x8 (1px grey border) inset 1px; thumb 16px circle
-    Texture2D& tx = cached("range" + std::to_string(snap(v * 1000)), [&] {
-        Canvas c(238, 16); float tx0 = 1, tw = 236, ty = 4, th = 8; float cx = 8 + v * 222;
-        Paint p = [=](float px_, float) { return px_ + tx0 < cx ? rgb(g_pal.gold) : rgb(0x3B3B3B); };
+// Slider of width `w` (box height 20): 8px track, 19px gold thumb with a dark rim.
+// If `readoutRight` > 0 the value is printed as a percentage, right-aligned to that x.
+static void rangeInput(std::vector<HitRect>& hits, const std::string& id, float x, float y, float v, float w = 238.f, float readoutRight = -1.f) {
+    const int iw = (int)std::lround(w);
+    Texture2D& tx = cached("range" + std::to_string(iw) + "_" + std::to_string(snap(v * 1000)), [&] {
+        Canvas c(iw, 20); float tx0 = 1, tw = w - 2, ty = 6, th = 8; float cx = 10 + v * (w - 20);
         fillRR(c, tx0, ty, tw, th, 4, solid(rgb(0x858585))); fillRR(c, tx0 + 1, ty + 1, tw - 2, th - 2, 3, [=](float px_, float) { return (px_ + tx0 + 1 < cx) ? rgb(g_pal.gold) : rgb(0x3B3B3B); });
-        (void)p; fillEllipse(c, cx, 8, 8, 8, rgb(g_pal.gold)); return c; });
+        fillEllipse(c, cx, 10, 9.5f, 9.5f, rgb(0x1A0A00)); fillEllipse(c, cx, 10, 8, 8, rgb(g_pal.gold)); return c; });
     DrawTexture(tx, snap(x), snap(y), WHITE);
-    hits.push_back({ id, { (float)snap(x), (float)snap(y), 238, 16 }, -1, true });
+    if (readoutRight > 0.f) {
+        const std::string pct = std::to_string((int)std::lround(v * 100.f)) + "%";
+        TextStyle ts = TS(14.f); const float tw = textWidth(pct, ts);
+        textTop(pct, ts, readoutRight - tw, snap(y) + (20 - lh(pct, ts)) / 2.f, C(g_pal.cream, .9f));
+    }
+    hits.push_back({ id, { (float)snap(x), (float)snap(y), (float)iw, 20 }, -1, true });
 }
 // Themed checkbox: dark well + brown border when off, gold fill + dark tick when on.
 // `area` (optional) is the clickable region, e.g. the whole settings row; it also
@@ -479,8 +485,8 @@ void Ui::settings() {
             std::string a = lab, b; size_t cut = lab.size(); while (cut > 0 && textWidth(lab.substr(0, cut), rl) > colW) cut = lab.rfind(' ', cut - 1);
             a = lab.substr(0, cut); b = lab.substr(cut + 1); textTop(a, rl, x0, ly, C(0xE8C98A)); textTop(b, rl, x0, ly + lh(a, rl), C(0xE8C98A)); }
         float cy = y + r.h / 2.f; const std::string& k = r.key;
-        if (k == "music") rangeInput(hits, "music", cx0 + 2, std::ceil(cy - 8), S->music);
-        else if (k == "sfx") rangeInput(hits, "sfx", cx0 + 2, std::ceil(cy - 8), S->sfx);
+        if (k == "music") rangeInput(hits, "music", cx0 + 2, std::ceil(cy - 10), S->music, colW - 4 - 46, cx0 + colW);
+        else if (k == "sfx") rangeInput(hits, "sfx", cx0 + 2, std::ceil(cy - 10), S->sfx, colW - 4 - 46, cx0 + colW);
         else if (k == "speed") selectBox(hits, "speed", cx0, cy - 21, colW, 42, speeds[S->speed], M, speedIcons[S->speed]);
         else if (k == "language") {
             TextStyle ls = TS(13.333f, true), lr = TS(13.333f); float wE = textWidth("English", ls) + 30, wN = textWidth("नेपाली", TS(13.333f, !S->nepali ? false : true)) + 30;
