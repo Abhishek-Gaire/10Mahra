@@ -13,7 +13,8 @@ namespace nepali {
 enum class DealerRotation : int { House = 0, Clockwise = 1, AntiClockwise = 2, None = 3 };
 enum class TieRule : int { SameDealer = 0, RotateDealer = 1 };
 // #16: card-play strength only — trump choice has one brain for all levels
-// (#17). Hard currently adds public-information trick sense; #39 will extend it.
+// (#17). Hard adds public-information trick sense: ten/void memory, partner
+// protection, master-card leads, and never gifts a ten (#39, #42).
 enum class AiDifficulty : int { Easy = 0, Normal = 1, Hard = 2 };
 
 struct Rules {

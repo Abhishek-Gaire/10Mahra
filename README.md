@@ -25,7 +25,9 @@ Options: `--port 9000`, `--tcp-port 9001` (native length-prefixed JSON clients),
 - Follow suit if you can; if void, play anything. Highest trump wins, else
   highest card of the led suit.
 - The first team to capture **three tens (10-cards)** wins immediately; four
-  is a sweep, and a 2–2 tie redeals with the same dealer.
+  is a sweep. A 2–2 split after 13 tricks is always decided by captured cards
+  (`card_count`) — with an odd number of whole tricks, the card totals can never
+  be equal, so normal play has no ties.
 - No bidding, no points, no fixed trump — rounds are independent.
 
 ## Repository layout

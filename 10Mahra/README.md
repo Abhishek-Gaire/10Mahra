@@ -22,7 +22,8 @@ are spectators with public events only.
 - **Win:** a team that captures **3 tens (10-cards)** wins immediately — the
   round can end before all 13 tricks. All 4 tens is a sweep. A 2–2 split after 13
   tricks is decided by captured cards: the team with more cards (e.g. 40 vs 12)
-  wins. Only an exact card-count tie means the same dealer deals again.
+  wins. With 13 whole tricks the card totals cannot be equal, so normal play
+  has no ties (a tie is only a defensive fallback for crafted snapshots).
 - **Dealer rotation:** by default 3-tens and card-count wins → clockwise;
   4-tens sweep → anti-clockwise; tie → unchanged. Other modes are selectable in
   Settings.
