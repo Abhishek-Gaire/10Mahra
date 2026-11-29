@@ -36,6 +36,7 @@ void rectFill(Canvas& c, float x, float y, float w, float h, P col) { fillRR(c, 
 // ───────────────────────────── i18n (copied from game.html) ─────────────────────────────
 using Dict = std::map<std::string, std::string>;
 const Dict EN = {
+    {"secAudio","AUDIO"},{"secGame","GAME"},{"secPlayers","PLAYERS"},{"secRules","RULES"},{"secAI","AI"},
     {"play","PLAY"},{"settings","SETTINGS"},{"stats","STATS"},{"back","← Back"},{"leave","Leave Game"},{"leaveTitle","Leave Game?"},
     {"leaveBody","Are you sure you want to return to the main menu?"},{"yes","Yes"},{"no","No"},{"reset","Reset to Defaults"},
     {"music","Music Volume"},{"sfx","Sound FX"},{"speed","Game Speed"},{"language","Language"},{"yourName","Your name"},
@@ -66,6 +67,7 @@ const Dict EN = {
     {"btHost","BLUETOOTH HOST"},{"btDevices","Bluetooth devices"},
     {"btNone","No paired devices"},{"btHosting","Hosting over Bluetooth"}};
 const Dict NE = {
+    {"secAudio","AUDIO"},{"secGame","GAME"},{"secPlayers","PLAYERS"},{"secRules","RULES"},{"secAI","AI"},
     {"play","खेल सुरु"},{"settings","सेटिङ"},{"stats","तथ्याङ्क"},{"back","← फर्कनुहोस्"},{"leave","खेल छोड्नुहोस्"},{"leaveTitle","खेल छोड्नुहोस्?"},
     {"leaveBody","के तपाईं मुख्य मेनुमा फर्कन चाहनुहुन्छ?"},{"yes","हो"},{"no","होइन"},{"reset","पूर्वनिर्धारितमा फर्काउनुहोस्"},
     {"music","सङ्गीत भोल्युम"},{"sfx","ध्वनि प्रभाव"},{"speed","खेल गति"},{"language","भाषा"},{"yourName","तपाईंको नाम"},
@@ -420,11 +422,19 @@ void Ui::settings() {
     TextStyle rl = TS(rowFS);
     struct Row { std::string key; float h; };
     auto labelH = [&](const std::string& s) { float w = textWidth(s, rl); return w > colW ? 2 * lh(s, rl) : lh(s, rl); };
-    std::vector<Row> rows = { {"music", 22}, {"sfx", 22}, {"speed", 42}, {"language", 37}, {"yourName", 40}, {"westName", 40}, {"northName", 40}, {"eastName", 40},
-        {"startingDealer", 42}, {"dealerRotation", 42}, {"tieRule", 42}, {"mustHoldTrump", 24}, {"requireFaceCard", 0}, {"aiDifficulty", 42}, {"aiMemory", 42}, {"matchLength", 0} };
+    // Keys starting with '#' are section headers (translation key = the rest).
+    std::vector<Row> rows = { {"#secAudio", 0}, {"music", 22}, {"sfx", 22},
+        {"#secGame", 0}, {"speed", 42}, {"language", 37},
+        {"#secPlayers", 0}, {"yourName", 40}, {"westName", 40}, {"northName", 40}, {"eastName", 40},
+        {"#secRules", 0}, {"startingDealer", 42}, {"dealerRotation", 42}, {"tieRule", 42}, {"matchLength", 0}, {"mustHoldTrump", 24}, {"requireFaceCard", 0},
+        {"#secAI", 0}, {"aiDifficulty", 42}, {"aiMemory", 42} };
+    TextStyle secS = TS(12.f, true, 12.f * .18f);
+    const float secH = (float)lh("A", secS) + 6.f;
     TextStyle h2s = TS(clampf(W * .026f, 19.2f, 27.2f), true, clampf(W * .026f, 19.2f, 27.2f) * .14f);
     float h2h = (float)lh(t("settings"), h2s), content = h2h + 6 + gap;
-    for (auto& r : rows) { float lhh = labelH(t(r.key)); if (r.h == 0) r.h = std::max(lhh, (r.key == "matchLength" ? 42.f : 24.f)); else r.h = std::max(r.h, lhh); content += r.h + gap; }
+    for (size_t i = 0; i < rows.size(); ++i) { Row& r = rows[i];
+        if (r.key[0] == '#') { r.h = secH + (i ? gap * .7f : 0.f); content += r.h + 6.f; continue; }   // header: extra air above all but the first
+        float lhh = labelH(t(r.key)); if (r.h == 0) r.h = std::max(lhh, (r.key == "matchLength" ? 42.f : 24.f)); else r.h = std::max(r.h, lhh); content += r.h + gap; }
     float btnH = 2 + 20 + lh(t("reset"), TS(16, false, 1.28f)); content += btnH;
     float ph = std::min(maxH, content + 4 + 2 * pad), px_ = (W - pw) / 2.f, py = (H - ph) / 2.f;
     Rectangle pr{ (float)snap(px_), (float)snap(py), (float)(snap(px_ + pw) - snap(px_)), (float)(snap(py + ph) - snap(py)) };
@@ -454,7 +464,15 @@ void Ui::settings() {
     std::string mlen = S->matchSelect == 0 ? t("unlimited") : std::to_string(S->matchSelect);
     float cx0 = x0 + colW + 12;
     for (size_t i = 0; i < rows.size(); ++i) {
-        const Row& r = rows[i]; std::string lab = t(r.key); int lines = textWidth(lab, rl) > colW ? 2 : 1;
+        const Row& r = rows[i];
+        if (r.key[0] == '#') {   // section header: small gold caps + hairline to the right edge
+            const std::string sec = upper(t(r.key.substr(1)));
+            const float sy = y + r.h - secH, tw = textWidth(sec, secS);
+            textTop(sec, secS, x0, sy + 3.f, C(g_pal.gold, .85f));
+            DrawRectangle((int)(x0 + tw + 10), (int)(sy + secH / 2.f), std::max(0, (int)(inner - tw - 10)), 1, C(g_pal.border, .7f));
+            y += r.h + 6.f; continue;
+        }
+        std::string lab = t(r.key); int lines = textWidth(lab, rl) > colW ? 2 : 1;
         float ly = y + (r.h - lines * lh(lab, rl)) / 2.f;
         if (lines == 1) textTop(lab, rl, x0, ly, C(0xE8C98A));
         else { // wrap at the last space that fits
