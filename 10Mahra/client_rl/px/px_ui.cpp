@@ -350,16 +350,28 @@ static void drawDashRow(float x, float y, float w, P col) {
         Canvas c((int)std::ceil(w), 2); for (float xx = 0; xx < w; xx += 5) for (int i = (int)xx; i < (int)std::min(w, xx + 3); ++i) { c.over(i, 0, col, 1 - fq / 8.f); c.over(i, 1, col, fq / 8.f); } return c; });
     DrawTexture(t, snap(x), (int)fy, WHITE);
 }
+// A stepper: "<" steps to the previous value, ">" (or anywhere else on the box)
+// to the next one, so the control no longer pretends to open a list.
+// The "<" zone is registered first as "<id>-prev" so it wins the hit test.
 static void selectBox(std::vector<HitRect>& hits, const std::string& id, float x, float y, float w, float h, const std::string& text, Vector2 m, const char* icon = nullptr) {
-    (void)m; Rectangle r{ (float)snap(x), (float)snap(y), (float)(snap(x + w) - snap(x)), (float)(snap(y + h) - snap(y)) };
+    Rectangle r{ (float)snap(x), (float)snap(y), (float)(snap(x + w) - snap(x)), (float)(snap(y + h) - snap(y)) };
+    const float zone = 28.f;
     Texture2D& tx = cached("sel" + std::to_string((int)r.width) + "x" + std::to_string((int)r.height), [&] {
         Canvas c((int)r.width, (int)r.height); fillRR(c, 0, 0, r.width, r.height, 6, solid(rgb(g_pal.panel))); ringRR(c, 0, 0, r.width, r.height, 6, 1, rgb(g_pal.border));
-        float cx = r.width - 8.5f, cy = r.height / 2 + .5f; P cream = rgb(g_pal.cream);
-        strokeSeg(c, cx - 3.5f, cy - 1.8f, cx, cy + 1.7f, 1.8f, cream); strokeSeg(c, cx, cy + 1.7f, cx + 3.5f, cy - 1.8f, 1.8f, cream); return c; });
+        const float cy = r.height / 2 + .5f, cl = zone / 2, cr = r.width - zone / 2; P cream = rgb(g_pal.cream);
+        strokeSeg(c, cl + 1.8f, cy - 3.5f, cl - 1.7f, cy, 1.8f, cream); strokeSeg(c, cl - 1.7f, cy, cl + 1.8f, cy + 3.5f, 1.8f, cream);   // <
+        strokeSeg(c, cr - 1.8f, cy - 3.5f, cr + 1.7f, cy, 1.8f, cream); strokeSeg(c, cr + 1.7f, cy, cr - 1.8f, cy + 3.5f, 1.8f, cream);   // >
+        return c; });
     DrawTexture(tx, (int)r.x, (int)r.y, WHITE);
-    TextStyle ts = TS(16); float tx0 = r.x + 15;
-    if (icon) { if (Texture2D* e = emojiTex(icon)) DrawTexture(*e, (int)tx0, (int)(r.y + (r.height - 19) / 2.f + 1), WHITE); tx0 += 19.97f + textWidth(" ", ts); }
+    const Rectangle prev{ r.x, r.y, zone, r.height }, next{ r.x + r.width - zone, r.y, zone, r.height };
+    if (CheckCollisionPointRec(m, prev)) DrawRectangleRounded(prev, .3f, 4, C(g_pal.gold, .16f));
+    else if (CheckCollisionPointRec(m, next)) DrawRectangleRounded(next, .3f, 4, C(g_pal.gold, .16f));
+    TextStyle ts = TS(16);
+    const float iconW = icon ? 19.97f + textWidth(" ", ts) : 0.f, tw = iconW + textWidth(text, ts);
+    float tx0 = std::max(r.x + zone, r.x + (r.width - tw) / 2.f);   // centred between the arrows
+    if (icon) { if (Texture2D* e = emojiTex(icon)) DrawTexture(*e, (int)tx0, (int)(r.y + (r.height - 19) / 2.f + 1), WHITE); tx0 += iconW; }
     textTop(text, ts, tx0, r.y + (r.height - lh(text, ts)) / 2.f, C(g_pal.cream));
+    hits.push_back({ id + "-prev", prev, -1, true });
     hits.push_back({ id, r, -1, true });
 }
 static void textInput(std::vector<HitRect>& hits, const std::string& id, float x, float y, float w, float h, const std::string& text, bool focus) {
@@ -417,9 +429,19 @@ void Ui::settings() {
         shadowRR(c, x, y, pr.width, pr.height, 14, 0, 1, 0, 0, rgb(g_pal.highlight, .1f), true, x + 2, y + 2, pr.width - 4, pr.height - 4, 12);
         ringRR(c, x, y, pr.width, pr.height, 14, 2, rgb(g_pal.border)); return c; });
     DrawTexture(panel, (int)pr.x - 80, (int)pr.y - 60, WHITE);
-    BeginScissorMode((int)pr.x + 2, (int)pr.y + 2, (int)pr.width - 4, (int)pr.height - 4);
-    float x0 = px_ + 2 + pad, y = py + 2 + pad - S->settingsScroll;
-    textCenter(t("settings"), h2s, W / 2.f, y, C(0xE8C98A)); y += h2h + 6 + gap;
+    // The title stays pinned; only the rows below it scroll. The scroll limit is
+    // derived from the real content height instead of a hard-coded constant.
+    const float sTop = py + 2 + pad + h2h + 6;                         // top of the scrolling viewport
+    const float sH = std::max(0.f, py + ph - 2 - sTop);                // its height
+    const float scrollMax = std::max(0.f, (content - h2h - 6) + pad - sH);
+    const float scroll = clampf(S->settingsScroll, 0.f, scrollMax);
+    settingsScrollMax = scrollMax;
+    const Rectangle view{ pr.x + 2, std::round(sTop), pr.width - 4, std::round(sH) };
+    settingsView = view;
+    textCenter(t("settings"), h2s, W / 2.f, py + 2 + pad, C(0xE8C98A));
+    BeginScissorMode((int)view.x, (int)view.y, (int)view.width, (int)view.height);
+    float x0 = px_ + 2 + pad, y = sTop + gap - scroll;
+    const size_t hitStart = hits.size();
     const char* speeds[] = { "Slow", "Normal", "Fast" }; const char* speedIcons[] = { "turtle", "walk", "run" }; const char* dealers[] = { "South", "West", "North", "East" };
     const char* rots[] = { "House", "Clockwise", "Anti-clockwise", "None" };
     std::string diffs[] = { t("easy"), t("normal"), t("hard") }, ties[] = { t("sameDealer"), t("rotateDealer") };
@@ -462,6 +484,23 @@ void Ui::settings() {
     }
     TextStyle rs = TS(16, false, 16 * .08f); float rw = textWidth(t("reset"), rs) + 56 + 4;
     woodButton("btn-reset", hits, (W - rw) / 2.f, y, rw, btnH, t("reset"), rs, M, Down);
+    // Rows scrolled out of the viewport must not be clickable: clip each hit to
+    // the viewport and drop the ones that are completely hidden.
+    for (size_t i = hits.size(); i-- > hitStart;) {
+        const Rectangle c = GetCollisionRec(hits[i].r, view);
+        if (c.width <= 0.f || c.height <= 0.f) hits.erase(hits.begin() + (long)i);
+        else hits[i].r = c;
+    }
+    // Edge fades + thin scrollbar: the list visibly continues past the panel edge.
+    if (scroll > 0.5f)
+        DrawRectangleGradientV((int)view.x, (int)view.y, (int)view.width, 16, C(g_pal.panel, 1.f), C(g_pal.panel, 0.f));
+    if (scroll < scrollMax - 0.5f)
+        DrawRectangleGradientV((int)view.x, (int)(view.y + view.height - 16), (int)view.width, 16, C(g_pal.panel, 0.f), C(g_pal.panel, 1.f));
+    if (scrollMax > 0.f) {
+        const float th = std::max(24.f, view.height * view.height / (view.height + scrollMax));
+        const float ty = view.y + (view.height - th) * (scroll / scrollMax);
+        DrawRectangleRounded({ view.x + view.width - 7, ty, 3.f, th }, 1.f, 4, C(g_pal.gold, .5f));
+    }
     EndScissorMode();
 }
 

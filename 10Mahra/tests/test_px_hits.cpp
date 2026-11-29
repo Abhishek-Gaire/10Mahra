@@ -123,6 +123,25 @@ TEST_CASE("px hits: settings cycles the same rule values as the legacy UI") {
     CHECK(f.sent[9] == nlohmann::json({{"type", "reset_settings"}}));
 }
 
+TEST_CASE("px hits: settings stepper '<' zones cycle backwards") {
+    Fixture f;
+    f.dispatch(f.hit("speed-prev"));
+    f.dispatch(f.hit("dealer-prev"));
+    f.dispatch(f.hit("rotation-prev"));
+    f.dispatch(f.hit("tie-prev"));
+    f.dispatch(f.hit("difficulty-prev"));
+    f.dispatch(f.hit("match-prev"));
+    f.dispatch(f.hit("memory-prev"));
+    REQUIRE(f.sent.size() == 7);
+    CHECK(f.sent[0]["value"] == "Slow");                 // Normal -> Slow (wraps)
+    CHECK(f.sent[1]["rules"]["startingDealer"] == 0);    // 1 -> 0
+    CHECK(f.sent[2]["rules"]["rotation"] == 3);          // House (0) wraps to None (3)
+    CHECK(f.sent[3]["rules"]["tie"] == 1);               // SameDealer (0) wraps to RotateDealer
+    CHECK(f.sent[4]["rules"]["aiDifficulty"] == 0);      // Normal (1) -> Easy
+    CHECK(f.sent[5]["rules"]["matchTarget"] == 3);       // 5 -> 3
+    CHECK(f.sent[6]["rules"]["aiMemoryTricks"] == 8);    // 13 -> 8
+}
+
 TEST_CASE("px hits: stats buttons and name focus") {
     Fixture f;
     f.dispatch(f.hit("btn-stats-back"));

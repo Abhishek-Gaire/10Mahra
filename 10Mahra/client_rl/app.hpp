@@ -71,6 +71,8 @@ private:
     std::optional<float> pxMusic_, pxSfx_;
     int pxFocusName_ = -1;
     float pxScroll_ = 0.0f;
+    bool scrollDrag_ = false;       // drag-to-scroll on the Settings list
+    float scrollDragY_ = 0.0f, scrollDragFrom_ = 0.0f;
     std::string pxFocusKey_;           // #6: keyboard/gamepad focused px widget
     RenderTexture target_{};
 

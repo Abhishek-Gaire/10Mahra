@@ -132,6 +132,8 @@ public:
                       float rotation);
     ~Ui();
     std::vector<HitRect> hits;                                   // rebuilt every draw()
+    float settingsScrollMax = 0;                                 // set by settings(): real scroll limit
+    Rectangle settingsView{ 0, 0, 0, 0 };                        // set by settings(): scrolling rows viewport
 private:
     int W, H;
     const UiState* S = nullptr; Vector2 M{}; bool Down = false;

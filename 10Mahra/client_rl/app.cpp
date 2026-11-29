@@ -787,16 +787,31 @@ void App::handlePxInput(const Pointer& p) {
 
     if (state_.scene() == Scene::Settings) {
         handlePxNameInput(ctx, emit);
+        const float maxScroll = pxUi_.settingsScrollMax;
+        // Drag-to-scroll (touch or mouse): grab any empty spot inside the list.
+        if (p.pressed) {
+            scrollDrag_ = false;
+            if (CheckCollisionPointRec(p.pos, pxUi_.settingsView)) {
+                bool onWidget = false;
+                for (const auto& h : pxUi_.hits)
+                    if (h.enabled && CheckCollisionPointRec(p.pos, h.r)) { onWidget = true; break; }
+                if (!onWidget) { scrollDrag_ = true; scrollDragY_ = p.pos.y; scrollDragFrom_ = pxScroll_; }
+            }
+        }
+        if (!p.down) scrollDrag_ = false;
+        if (scrollDrag_) pxScroll_ = scrollDragFrom_ - (p.pos.y - scrollDragY_);
         const float wheel = GetMouseWheelMove();
-        if (wheel != 0.0f)
-            pxScroll_ = std::clamp(pxScroll_ - wheel * 24.0f, 0.0f, 420.0f);
+        if (wheel != 0.0f) pxScroll_ -= wheel * 24.0f;
+        pxScroll_ = std::clamp(pxScroll_, 0.0f, maxScroll);
     }
 
     // #6: keyboard/gamepad navigation across the px widgets (cards use the
     // hand cursor below, exactly as in the legacy client).
     std::vector<const px::HitRect*> nav;
-    for (const auto& hit : pxUi_.hits)
-        if (hit.enabled && hit.id != "card") nav.push_back(&hit);
+    for (const auto& hit : pxUi_.hits) {
+        const bool prevZone = hit.id.size() > 5 && hit.id.compare(hit.id.size() - 5, 5, "-prev") == 0;
+        if (hit.enabled && hit.id != "card" && !prevZone) nav.push_back(&hit);
+    }
     if (!nav.empty()) {
         std::size_t index = 0;
         bool found = false;
@@ -833,9 +848,22 @@ void App::handlePxInput(const Pointer& p) {
                                                    : std::abs(dy) + std::abs(dx) * 2.0f;
                     if (score < bestScore) { bestScore = score; best = static_cast<int>(i); }
                 }
-                if (best < 0) best = static_cast<int>(
-                    (index + (positive ? 1 : nav.size() - 1)) % nav.size());
-                pxFocusKey_ = pxHitKey(*nav[static_cast<std::size_t>(best)]);
+                // Settings: when the next row is scrolled out of view, scroll
+                // the list instead of wrapping focus around.
+                bool scrolled = false;
+                if (!horizontal && state_.scene() == Scene::Settings) {
+                    const bool toBack = best >= 0 && nav[static_cast<std::size_t>(best)]->id == "btn-back";
+                    const float maxScroll = pxUi_.settingsScrollMax;
+                    if ((best < 0 || toBack) && (positive ? pxScroll_ < maxScroll : pxScroll_ > 0.0f)) {
+                        pxScroll_ = std::clamp(pxScroll_ + (positive ? 48.0f : -48.0f), 0.0f, maxScroll);
+                        scrolled = true;
+                    }
+                }
+                if (!scrolled) {
+                    if (best < 0) best = static_cast<int>(
+                        (index + (positive ? 1 : nav.size() - 1)) % nav.size());
+                    pxFocusKey_ = pxHitKey(*nav[static_cast<std::size_t>(best)]);
+                }
             }
         }
         if (actions_.confirm)

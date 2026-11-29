@@ -29,9 +29,10 @@ void appendCodepoint(std::string& s, int cp) {
 
 float clamp01(float v) { return std::clamp(v, 0.0f, 1.0f); }
 
-std::string nextValue(const std::string& current, const char* const* values, int n) {
+// dir = +1 steps forward, -1 steps back (wrapping).
+std::string nextValue(const std::string& current, const char* const* values, int n, int dir = 1) {
     for (int i = 0; i < n; ++i)
-        if (current == values[i]) return values[(i + 1) % n];
+        if (current == values[i]) return values[(i + dir + n) % n];
     return values[0];
 }
 
@@ -60,7 +61,13 @@ void uiFeedback(PxHitContext& ctx, const std::string& id) {
 
 bool dispatchPxHit(const px::HitRect& hit, PxHitContext& ctx, const PxSend& send) {
     if (!hit.enabled) return false;
-    const std::string& id = hit.id;
+    // Steppers register a "<id>-prev" zone: same action as "<id>", one step back.
+    std::string id = hit.id;
+    int dir = 1;
+    if (id.size() > 5 && id.compare(id.size() - 5, 5, "-prev") == 0) {
+        id.resize(id.size() - 5);
+        dir = -1;
+    }
 
     if (id == "btn-play") {
         // #23: the lobby is the host/join entry point; `start_game` is sent by
@@ -91,7 +98,7 @@ bool dispatchPxHit(const px::HitRect& hit, PxHitContext& ctx, const PxSend& send
         static const char* const values[] = {"Slow", "Normal", "Fast"};
         send({{"type", "set_setting"},
               {"key", "speed"},
-              {"value", nextValue(ctx.state.settings().speed, values, 3)}});
+              {"value", nextValue(ctx.state.settings().speed, values, 3, dir)}});
     } else if (id == "lang-en" || id == "lang-ne") {
         send({{"type", "set_setting"},
               {"key", "language"},
@@ -101,23 +108,23 @@ bool dispatchPxHit(const px::HitRect& hit, PxHitContext& ctx, const PxSend& send
     } else if (id == "dealer" || id == "rotation" || id == "tie" ||
                id == "difficulty" || id == "match" || id == "memory") {
         Rules rules = ctx.state.settings().rules;
-        if (id == "dealer") rules.startingDealer = (rules.startingDealer + 1) % 4;
+        if (id == "dealer") rules.startingDealer = (rules.startingDealer + dir + 4) % 4;
         if (id == "rotation") rules.rotation = static_cast<DealerRotation>(
-            (static_cast<int>(rules.rotation) + 1) % 4);
-        if (id == "tie") rules.tie = static_cast<TieRule>((static_cast<int>(rules.tie) + 1) % 2);
+            (static_cast<int>(rules.rotation) + dir + 4) % 4);
+        if (id == "tie") rules.tie = static_cast<TieRule>((static_cast<int>(rules.tie) + dir + 2) % 2);
         if (id == "difficulty") rules.aiDifficulty = static_cast<AiDifficulty>(
-            (static_cast<int>(rules.aiDifficulty) + 1) % 3);
+            (static_cast<int>(rules.aiDifficulty) + dir + 3) % 3);
         if (id == "match") {
             static const int targets[] = {0, 3, 5, 7};
             int index = 0;
             for (int i = 0; i < 4; ++i) if (targets[i] == rules.matchTarget) index = i;
-            rules.matchTarget = targets[(index + 1) % 4];
+            rules.matchTarget = targets[(index + dir + 4) % 4];
         }
         if (id == "memory") {
             static const int windows[] = {5, 8, 13};
             int index = 2;
             for (int i = 0; i < 3; ++i) if (windows[i] == rules.aiMemoryTricks) index = i;
-            rules.aiMemoryTricks = windows[(index + 1) % 3];
+            rules.aiMemoryTricks = windows[(index + dir + 3) % 3];
         }
         sendRules(ctx, send, rules);
     } else if (id == "must-hold") {
