@@ -1066,23 +1066,14 @@ void Ui::drawParticles() {
 
 void Ui::transitionLayer() {
     if (!S || S->fade <= 0.001f) return;
-    const float a = clampf(S->fade, 0.f, 1.f);
-    DrawRectangle(0, 0, W, H, C(0, a * .82f));
-    // Card-back style diagonal wipe sliding in from the left; the second,
-    // narrower band slides in from the right to make the swap read as a shuffle.
-    Texture2D& band = cached("wipe" + std::to_string(W) + "x" + std::to_string(H), [=] {
-        Canvas c(W + H, H);
-        const float bw = (float)(W + H), bh = (float)H;
-        fillRR(c, 0, 0, bw, bh, 0, stripes(45, bw, bh, rgb(g_pal.gold, .55f), 16, rgb(g_pal.woodDark, .85f), 16));
-        for (int x = 0; x < (int)bw; ++x) c.over(x, 0, rgb(g_pal.gold, .8f));
-        return c;
-    });
-    const float bandW = (float)band.width;
-    // At a=0 both bands sit just outside the canvas; at a=1 they cover it.
-    const int left = (int)std::floor(wipeLeft(a, bandW));
-    const int right = (int)std::ceil(W - a * bandW);
-    DrawTexture(band, left, 0, C(0xFFFFFF, a * .30f));
-    DrawTexture(band, right, 0, C(0xFFFFFF, a * .16f));
+    // Plain fade through black. S->fade is a linear 0..1 ramp driven by App, so
+    // the layer reaches exactly full opacity (a = 1) before the scene swap and the
+    // old screen never ghosts through. smoothstep only shapes the in/out feel.
+    // The old diagonal stripe wipe is gone: 45-degree stripes on the CPU
+    // rasteriser are un-antialiased, and they read as scratches over a half-dark frame.
+    const float f = clampf(S->fade, 0.f, 1.f);
+    const float a = f * f * (3.f - 2.f * f);
+    DrawRectangle(0, 0, W, H, C(0, a));
 }
 
 void Ui::gameplay() {
@@ -1441,7 +1432,7 @@ void Ui::overlays() {
         if (S->trumpModal) modalTrump(); if (S->leaveModal) modalConfirm(); if (S->roundOverModal) modalRound(); if (S->matchOverModal) modalMatch();
         if (S->logOpen) modalLog();
     }
-    transitionLayer();  // #47: card-back wipe instead of a plain black fade
+    transitionLayer();  // plain black fade; reaches full opacity before the scene swap
     toastLayer(); statusDot();
 }
 void Ui::draw(const UiState& s, Vector2 mouse, bool mouseDown) {

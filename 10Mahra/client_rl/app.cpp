@@ -537,7 +537,15 @@ void App::update(float dt) {
     timeline_.update(dt);
     fx_.update(dt);  // #47: integrate particles (and retire expired ones)
     tenFlash_ = std::max(0.0f, tenFlash_ - dt * 1.7f);
-    fade_ += (fadeTarget_ - fade_) * std::min(1.0f, dt * 9.0f);
+    // Linear, time-based fade that reaches its target exactly. The old exponential
+    // ease (dt * 9) never got there: ~97% after 0.38 s, so the scene swapped while
+    // the old screen was still faintly visible. kFadeSeconds must stay below the
+    // host's transition duration + 0.03 s (see delayFor), so the cover is complete
+    // before the queued "scene" event is applied.
+    constexpr float kFadeSeconds = 0.30f;
+    const float fadeStep = dt / kFadeSeconds;
+    if (fade_ < fadeTarget_)      fade_ = std::min(fadeTarget_, fade_ + fadeStep);
+    else if (fade_ > fadeTarget_) fade_ = std::max(fadeTarget_, fade_ - fadeStep);
     if (toastTimer_ > 0.0f) {
         toastTimer_ -= dt;
         if (toastTimer_ <= 0.0f) {
