@@ -48,6 +48,9 @@ struct PxUiOverrides {
     std::vector<px::JoinTable> btDevices;
     int turnSeconds = 0;  // #41: countdown on your turn (0 = none)
     float time = 0.0f;    // #1: wall-clock seconds for pulsing turn cues
+    // #47: app-owned visual effects (public events only).
+    std::vector<px::FxParticle> particles;
+    float tenFlash = 0.0f;
 };
 
 px::UiState toPxState(const ClientState& state, const PxUiOverrides& o = {});

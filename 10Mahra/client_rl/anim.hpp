@@ -25,6 +25,9 @@ struct Pose {
     float height = 0.0f;
     float rotation = 0.0f;
     bool faceDown = false;
+    // #47: horizontal foreshortening of a face-down -> face-up flip. 1 = full
+    // width, 0 = edge-on. The renderer multiplies the card width by this.
+    float flipScale = 1.0f;
 };
 
 enum class Ease { Linear, InCubic, OutCubic, InOutCubic };
@@ -59,6 +62,14 @@ inline float rotationDelta(float from, float to) {
     return delta;
 }
 
+// #47: width of a card halfway through a flip. cos() gives the perspective
+// squash of a card turning about its vertical axis: full at both ends and
+// edge-on at t = 0.5, where interpolate() swaps the face.
+inline float flipScale(float t) {
+    t = std::clamp(t, 0.0f, 1.0f);
+    return std::fabs(std::cos(t * 3.14159265f));
+}
+
 // `t` is already eased. Rotation takes the short way round; a face-up/down
 // change reads as a flip halfway through the move.
 inline Pose interpolate(const Pose& from, const Pose& to, float t) {
@@ -73,6 +84,7 @@ inline Pose interpolate(const Pose& from, const Pose& to, float t) {
     out.faceDown = (from.faceDown == to.faceDown)
                        ? from.faceDown
                        : (t < 0.5f ? from.faceDown : to.faceDown);
+    out.flipScale = (from.faceDown == to.faceDown) ? 1.0f : flipScale(t);
     return out;
 }
 

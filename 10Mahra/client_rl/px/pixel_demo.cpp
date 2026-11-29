@@ -31,5 +31,21 @@ int main(int argc, char** argv) {
     UiState t = s; t.phase = "trump"; t.hand.assign(H13.begin(), H13.begin() + 5); for (int i = 0; i < 4; ++i) t.counts[i] = 5; t.trickHas[1] = t.trickHas[2] = false; t.winnerSeat = -1; t.hintIndex = -1; t.trumpModal = true; shot("trump", t);
     UiState r = t; r.trumpModal = false; r.hand.assign(H13.begin(), H13.begin() + 3); for (int i = 0; i < 4; ++i) r.counts[i] = 3; r.roundOverModal = true; r.ro = { false, true, {3,1}, true }; shot("roundover", r);
     UiState l = r; l.roundOverModal = false; l.leaveModal = true; shot("leave", l);
+    // #47: one reference frame with particles, a ten flash, a mid-flip card and
+    // a partial transition wipe (all shader/quad effects exercised together).
+    UiState fx = s;
+    fx.fade = 0.35f;
+    fx.tenFlash = 0.8f;
+    fx.poses.push_back({"S14", 640, 340, 86, 124, 12, false, 0.25f});
+    for (int i = 0; i < 12; ++i) {
+        FxParticle p;
+        p.kind = i % 3 == 0 ? FxKind::Spark : FxKind::Dust;
+        p.x = 540 + i * 22; p.y = 300 - (i % 4) * 18;
+        p.size = 5 + (i % 3) * 2;
+        p.color = i % 3 == 0 ? 0xF5C542 : 0xD4A843;
+        p.life = p.maxLife = 1.0f;
+        fx.particles.push_back(p);
+    }
+    shot("fx", fx);
     delete uip; UnloadRenderTexture(rt); clearCaches(); CloseWindow(); return 0;
 }

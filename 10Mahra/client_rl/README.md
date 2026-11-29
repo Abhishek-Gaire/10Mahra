@@ -77,6 +77,16 @@ are themeable but the wood grain itself is fixed. Android build steps live in
   `tablePoses()` and `planAnimations()` (deal, card play, trick sweep), plus
   rotation-aware padded hit-testing (#21) and the keyboard card focus outline
   (#6). The px renderer draws those poses and cards.
+- `anim.hpp` also carries #47's `flipScale()`: a card changing face during a
+  tween is squashed to edge-on at the halfway point, which `px_ui.cpp` draws as
+  a 3D-style flip. `px/fx.hpp` is the GL-free emitter/integrator for sweep dust,
+  captured-ten sparks and round-win confetti; `App` spawns bursts from the same
+  public events that drive sounds and ticks them alongside the tween timeline.
+  `px_ui.cpp` turns live particles into additive quads, runs a shader halo for
+  the active turn / ten flash and a soft shader shadow under lifted cards (both
+  fall back to the CPU-rasterised versions when GLSL cannot compile), and draws
+  a card-back wipe for scene transitions. Headless maths tests live in
+  `tests/test_fx.cpp` and `tests/test_anim.cpp`.
 - `input.hpp` — the single input seam (`PointerTracker` for mouse/touch press
   and drag, `ActionTracker` for arrows/WASD/D-pad/stick + Enter/A/Esc/B).
   `theme.hpp` holds the #7 palettes (Emerald / Midnight / Crimson) applied to

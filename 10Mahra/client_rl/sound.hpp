@@ -3,6 +3,7 @@
 // same binary works on Linux, Windows, macOS and Android without file assets.
 #pragma once
 
+#include <string>
 #include <vector>
 
 #include <raylib.h>
@@ -55,6 +56,11 @@ private:
     static constexpr int kCount = 21;
     Sound sounds_[kCount]{};
     Music music_{};
+    // raylib's WAV music context reads directly from the buffer passed to
+    // LoadMusicStreamFromMemory() on every UpdateMusicStream(), so the decoded
+    // bytes must outlive the stream (a local std::string caused a use-after-free
+    // crash). Kept here for the lifetime of `music_`.
+    std::string musicBytes_;
     std::vector<PendingSound> pending_;
     bool loaded_ = false;
     bool musicLoaded_ = false;

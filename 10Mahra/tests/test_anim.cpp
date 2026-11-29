@@ -59,6 +59,26 @@ TEST_CASE("anim: interpolation moves, scales, rotates and flips a card") {
     CHECK_FALSE(interpolate(from, to, 0.4f).faceDown);
 }
 
+TEST_CASE("anim: #47 flip scale squashes a card to edge-on at the midpoint") {
+    CHECK(flipScale(0.0f) == doctest::Approx(1.0f));
+    CHECK(flipScale(1.0f) == doctest::Approx(1.0f));
+    CHECK(flipScale(0.5f) == doctest::Approx(0.0f).epsilon(0.0001f));
+    CHECK(flipScale(0.25f) == doctest::Approx(flipScale(0.75f)).epsilon(0.001f));
+    CHECK(flipScale(-1.0f) == doctest::Approx(1.0f));
+    CHECK(flipScale(2.0f) == doctest::Approx(1.0f));
+
+    Pose back{"S10", 0, 0, 86, 124, 0, true};
+    Pose face{"S10", 0, 0, 86, 124, 0, false};
+    const Pose mid = interpolate(back, face, 0.5f);
+    CHECK(mid.flipScale == doctest::Approx(0.0f).epsilon(0.0001f));
+    CHECK(interpolate(back, face, 0.0f).flipScale == doctest::Approx(1.0f));
+    CHECK(interpolate(back, face, 1.0f).flipScale == doctest::Approx(1.0f));
+    // A move with no side change never squashes.
+    CHECK(interpolate(face, face, 0.5f).flipScale == doctest::Approx(1.0f));
+    // Settled poses keep the full width by default.
+    CHECK(Pose{}.flipScale == doctest::Approx(1.0f));
+}
+
 TEST_CASE("anim: timeline samples, completes and clears tweens") {
     Timeline timeline;
     CHECK(timeline.empty());

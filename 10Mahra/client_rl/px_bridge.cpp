@@ -148,6 +148,8 @@ px::UiState toPxState(const ClientState& state, const PxUiOverrides& o) {
     u.toast = o.toast.empty() ? state.toast() : o.toast;
     u.toastShow = o.toastShow;
     u.fade = o.fade;
+    u.particles = o.particles;  // #47
+    u.tenFlash = o.tenFlash;
     u.logOpen = o.logOpen;
     u.logScroll = o.logScroll;
     u.hasHost = o.hasHost;

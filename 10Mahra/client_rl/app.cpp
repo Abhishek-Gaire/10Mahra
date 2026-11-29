@@ -355,6 +355,8 @@ void App::applyQueued(float dt) {
     }
     if (type == "welcome" || type == "state" || type == "scene") {
         timeline_.clear();
+        fx_.clear();       // #47: effects belong to the scene that spawned them
+        tenFlash_ = 0.0f;
         logOpen_ = false;  // #19: never leave the log open across scenes
         logScroll_ = 0.0f;
     }
@@ -426,6 +428,20 @@ void App::applyQueued(float dt) {
             soundBank().play(ours ? SoundKind::TrickWin : SoundKind::TrickLost,
                              sfx * 0.7f);
         if (ten) soundBank().playLater(SoundKind::TenCaptured, sfx * 0.85f, 0.18f);
+        // #47: gold motes stream toward the winner's pile; a captured ten adds
+        // a brighter spark burst at the table centre and a short glow flash.
+        if (winner >= 0) {
+            static const float dx[4] = {640, 100, 640, 1180};
+            static const float dy[4] = {560, 624, 190, 624};
+            const unsigned seed = 0x47A11u + static_cast<unsigned>(state_.round()) * 131u +
+                                  static_cast<unsigned>(state_.trickNumber());
+            fx_.burst(px::FxKind::Dust, dx[winner], dy[winner], 16, 0xD4A843, seed);
+            if (ten) {
+                fx_.burst(px::FxKind::Spark, 640, 350, 24,
+                          ours ? 0xF5C542 : 0xE8743C, seed ^ 0x5EEDu);
+                tenFlash_ = 1.0f;
+            }
+        }
 #ifdef PLATFORM_ANDROID
         // #11: a captured ten gets a longer pulse (stronger for our team);
         // ordinary tricks stay silent so a round does not buzz 13 times.
@@ -434,17 +450,28 @@ void App::applyQueued(float dt) {
 #endif
     } else if (type == "round_over" && !ev.value("matchOver", false)) {
         const int winnerTeam = ev.value("winnerTeam", -1);
-        if (winnerTeam >= 0 && !ev.value("tie", false))
+        if (winnerTeam >= 0 && !ev.value("tie", false)) {
             soundBank().play(winnerTeam == myTeam ? SoundKind::RoundWin
                                                   : SoundKind::RoundLose, sfx);
+            // #47: confetti for a round win; a four-ten sweep gets twice as much.
+            const bool sweep = state_.reason() == "four_tens";
+            const unsigned seed = 0xC0FFEEu + static_cast<unsigned>(state_.round());
+            fx_.burst(px::FxKind::Confetti, 640, 180, sweep ? 48 : 28,
+                      winnerTeam == myTeam ? 0x2ECC71 : 0xE74C3C, seed);
+            if (sweep)
+                fx_.burst(px::FxKind::Spark, 640, 300, 30, 0xD4A843, seed ^ 0x1234u);
+        }
 #ifdef PLATFORM_ANDROID
         if (winnerTeam == myTeam) nepali::rl::android::vibrate(70);
 #endif
     } else if (type == "match_over") {
         const int winnerTeam = ev.value("winnerTeam", -1);
-        if (winnerTeam >= 0)
+        if (winnerTeam >= 0) {
             soundBank().play(winnerTeam == myTeam ? SoundKind::MatchWin
                                                   : SoundKind::MatchLose, sfx);
+            fx_.burst(px::FxKind::Confetti, 640, 120, 70,
+                      winnerTeam == myTeam ? 0xF5C542 : 0xE74C3C, 0xBEEFu);
+        }
     } else if (type == "error") {
         soundBank().play(SoundKind::Error, sfx * 0.8f);
     }
@@ -508,6 +535,8 @@ void App::update(float dt) {
     pumpNetwork(dt);
     applyQueued(dt);
     timeline_.update(dt);
+    fx_.update(dt);  // #47: integrate particles (and retire expired ones)
+    tenFlash_ = std::max(0.0f, tenFlash_ - dt * 1.7f);
     fade_ += (fadeTarget_ - fade_) * std::min(1.0f, dt * 9.0f);
     if (toastTimer_ > 0.0f) {
         toastTimer_ -= dt;
@@ -615,6 +644,8 @@ void App::drawPxScene(const Pointer& p) {
     pxOverrides_.music = pxMusic_;
     pxOverrides_.sfx = pxSfx_;
     pxOverrides_.fade = fade_;
+    pxOverrides_.particles = fx_.particles();  // #47
+    pxOverrides_.tenFlash = tenFlash_;
     const std::string& toast = !localToast_.empty() ? localToast_ : state_.toast();
     pxOverrides_.toast = toast;
     pxOverrides_.toastShow = toastTimer_ > 0.0f
@@ -636,7 +667,8 @@ void App::drawPxScene(const Pointer& p) {
         }
         for (const Pose& pose : poses)
             pxOverrides_.poses.push_back({pose.id, pose.x, pose.y, pose.width,
-                                          pose.height, pose.rotation, pose.faceDown});
+                                          pose.height, pose.rotation, pose.faceDown,
+                                          pose.flipScale});  // #47: 3D-style flip
     } else if (state_.scene() == Scene::Settings) {
         if (pxFocusName_ < 0) pxNames_ = state_.settings().playerNames;
         pxOverrides_.names = pxNames_;

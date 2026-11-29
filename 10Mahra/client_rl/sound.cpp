@@ -178,16 +178,20 @@ void SoundBank::startMusic(float volume) {
     auto loadFrom = [this](const char* name, const char* ext) {
         const SoundAsset* asset = findSound(name);
         if (!asset) return false;
-        const std::string bytes = decodeSound(*asset);
-        music_ = LoadMusicStreamFromMemory(ext,
-                                           reinterpret_cast<const unsigned char*>(bytes.data()),
-                                           static_cast<int>(bytes.size()));
+        // Keep the decoded bytes alive for as long as raylib streams them.
+        musicBytes_ = decodeSound(*asset);
+        music_ = LoadMusicStreamFromMemory(
+            ext, reinterpret_cast<const unsigned char*>(musicBytes_.data()),
+            static_cast<int>(musicBytes_.size()));
         return music_.ctxData != nullptr;
     };
-    // OGG is the compact default; the embedded WAV covers decoders that cannot
-    // open Vorbis (the browser has the same fallback).
-    if (!loadFrom("music/bgm_loop.ogg", ".ogg"))
-        loadFrom("music/bgm_loop.wav", ".wav");
+    // The embedded WAV is the native default: raylib's OGG stream uses
+    // stb_vorbis, whose sample converter asserts on some Vorbis bitstreams
+    // (seen as a hard abort inside UpdateMusicStream). drwav has no such
+    // failure mode and the WAV is already embedded in the same binary. The
+    // browser still serves the compact OGG; it is only a native fallback.
+    if (!loadFrom("music/bgm_loop.wav", ".wav"))
+        loadFrom("music/bgm_loop.ogg", ".ogg");
     if (music_.ctxData == nullptr) return;
     music_.looping = true;
     musicLoaded_ = true;
@@ -200,6 +204,7 @@ void SoundBank::stopMusic() {
     StopMusicStream(music_);
     UnloadMusicStream(music_);
     music_ = Music{};
+    musicBytes_.clear();  // safe once the decoder no longer references it
     musicLoaded_ = false;
 }
 

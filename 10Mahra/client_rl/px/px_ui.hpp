@@ -9,6 +9,8 @@
 
 #include <raylib.h>
 
+#include "fx.hpp"
+
 namespace px {
 
 struct UiCard { char suit = 'S'; int rank = 14; };              // suit S/H/D/C, rank 2..14
@@ -36,6 +38,7 @@ struct CardPose {
     float w = 0, h = 0;
     float rotation = 0;
     bool faceDown = false;
+    float flipScale = 1.0f;         // #47: 0..1 horizontal squash of a flipping card
 };
 
 // #33: a table heard over UDP discovery; tap it to join host:port directly.
@@ -75,7 +78,10 @@ struct UiState {
     std::vector<Hist> history;
     // overlays
     std::string toast; float toastShow = 0;                      // 0..1
-    float fade = 0;                                              // black overlay alpha
+    float fade = 0;                                              // transition wipe coverage
+    // #47: purely local effects from public host events (no hands).
+    std::vector<FxParticle> particles;
+    float tenFlash = 0;                                          // 1 at a captured ten, decays to 0
     // #19: game log (opened locally, never sent to the host)
     bool logOpen = false; float logScroll = 0;
     std::vector<LogRow> log;
@@ -133,6 +139,15 @@ private:
     void modalTrump(); void modalConfirm(); void modalRound(); void modalMatch(); void modalLog();
     void statusDot(); void toastLayer();
     void scene(); void overlays();
+    // #47: visual polish helpers (all drawing only).
+    void ensureFxShaders();
+    void drawGlow(float x, float y, float w, float h, Color tint);
+    void drawCardShadow(Texture2D& tex, float w, float h, float cx, float cy, float deg);
+    void drawParticles();
+    void transitionLayer();
+
     RenderTexture2D rtA{}, rtB{}; Shader blur{}; int dirLoc = -1; bool ready = false;
+    Shader glow{}; int glowTintLoc = -1, glowTimeLoc = -1; bool glowTried = false;
+    Shader shadow{}; int shadowColorLoc = -1, shadowTexelLoc = -1;
 };
 }

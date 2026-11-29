@@ -212,33 +212,59 @@ static Canvas textShadowCanvas(const std::string& txt, const TextStyle& ts, floa
     return out;
 }
 
+// #47-layout: one small decorative hand fan, rasterised once into its own
+// texture. It is blitted into each corner of Home instead of the centre, so
+// the match-length label and picker stay readable.
+static Texture2D& cornerFanTex(float cw, float ch) {
+    return cached("cornerfan" + std::to_string(snap(cw)) + "x" + std::to_string(snap(ch)), [=] {
+        const int pad = 36;  // room for the rotated cards and their group shadow
+        const int fw = (int)std::ceil(cw + ch * 1.2f) + 2 * pad;
+        const int fh = (int)std::ceil(ch * 1.4f) + 2 * pad;
+        Canvas grp(fw, fh), out(fw, fh);
+        const float ox = fw / 2.f, oy = fh - pad - 2.f;  // pivot at the fan's base
+        struct D { float a, ty; bool front; } ds[5] = { { -28, -6, false }, { -14, -18, false }, { 0, -24, true }, { 14, -18, false }, { 28, -6, false } };
+        const std::vector<int> order = { 0, 1, 3, 4, 2 };  // front card has z-index 3
+        for (int i : order) {
+            CardLook l; l.w = cw; l.h = ch; l.radius = 7; l.back = !ds[i].front;
+            l.border = ds[i].front ? 1.5f : 2.f; l.label = "A"; l.suit = 'H';
+            l.outer = { { 2, 3, 10, 0, rgb(0, .5f) } };
+            const Canvas card = makeCard(l);
+            const float vx = 0.f, vy = -ch / 2.f + ds[i].ty;
+            const float a = ds[i].a * 3.14159265f / 180.f;
+            const float fx = ox + vx * std::cos(a) - vy * std::sin(a);
+            const float fy = oy + vx * std::sin(a) + vy * std::cos(a);
+            blitRot(grp, card, fx, fy, ds[i].a);
+        }
+        // group drop shadow: shift the union alpha down, blur, tint black
+        const int drop = pad / 2;
+        std::vector<float> sh((size_t)fw * fh, 0.f);
+        for (int y = drop; y < fh; ++y)
+            for (int x = 0; x < fw; ++x)
+                sh[(size_t)y * fw + x] = grp.d[(size_t)(y - drop) * fw + x].a;
+        blurAlpha(sh, fw, fh, 10.f);
+        for (int i = 0; i < fw * fh; ++i) if (sh[i] > 0) out.over(i % fw, i / fw, rgb(0, .45f), sh[i]);
+        blit(out, grp, 0, 0);
+        return out;
+    });
+}
+
 void Ui::home() {
     DrawTexture(homeBg(W, H, true, false), 0, 0, WHITE);
-    // decorative fan (z-index 1, drop-shadow filter on the group)
-    Texture2D& fan = cached("homefan" + std::to_string(W), [&] {
-        Canvas g(W, H);
-        float cw = clampf(W * .064f, 48, 82), ch = clampf(W * .091f, 68, 116);
-        float bx = W / 2.f - cw / 2, by = H - H * .06f - ch;
-        struct D { float a, ty; bool front; } ds[5] = { { -28, -6, false }, { -14, -18, false }, { 0, -24, true }, { 14, -18, false }, { 28, -6, false } };
-        std::vector<int> order = { 0, 1, 3, 4, 2 };    // front card has z-index 3
-        // union alpha for the drop-shadow
-        Canvas grp(W, H);
-        for (int i : order) {
-            CardLook l; l.w = cw; l.h = ch; l.radius = 7; l.back = !ds[i].front; l.border = ds[i].front ? 1.5f : 2.f; l.label = "A"; l.suit = 'H';
-            l.outer = { { 2, 3, 10, 0, rgb(0, .5f) } };
-            Canvas card = makeCard(l); int pad = cardPad(l);
-            float ox = W / 2.f, oy = by + 1.2f * ch, c0x = bx + cw / 2, c0y = by + ch / 2;
-            float vx = c0x - ox, vy = c0y - oy + ds[i].ty, a = ds[i].a * 3.14159265f / 180.f;
-            float fx = ox + vx * std::cos(a) - vy * std::sin(a), fy = oy + vx * std::sin(a) + vy * std::cos(a);
-            (void)pad; blitRot(grp, card, fx, fy, ds[i].a);
-        }
-        std::vector<float> al((size_t)W * H); for (int i = 0; i < W * H; ++i) al[i] = grp.d[i].a;
-        std::vector<float> sh((size_t)W * H, 0.f);
-        for (int y = 0; y < H; ++y) for (int x = 0; x < W; ++x) if (y - 18 >= 0) sh[(size_t)y * W + x] = al[(size_t)(y - 18) * W + x];
-        blurAlpha(sh, W, H, 13.f);
-        for (int i = 0; i < W * H; ++i) if (sh[i] > 0) g.over(i % W, i / W, rgb(0, .45f), sh[i]);
-        blit(g, grp, 0, 0); return g; });
-    DrawTexture(fan, 0, 0, WHITE);
+    // decorative fans in all four corners; the centre is left clear for the
+    // title, menu, match label and picker (#47-layout).
+    {
+        const float cw = clampf(W * .045f, 40, 66), ch = cw * 1.42f;
+        Texture2D& fan = cornerFanTex(cw, ch);
+        const float fw = (float)fan.width, fh = (float)fan.height;
+        auto fanAt = [&](float cx, float cy, float deg) {
+            DrawTexturePro(fan, { 0, 0, fw, fh }, { cx, cy, fw, fh },
+                           { fw / 2.f, fh / 2.f }, deg, C(0xFFFFFF, .72f));
+        };
+        fanAt(72, 152, 180.f);             // top-left
+        fanAt(W - 72, 152, 180.f);         // top-right
+        fanAt(72, H - 118, 0.f);           // bottom-left
+        fanAt(W - 72, H - 118, 0.f);       // bottom-right (host panel paints over it)
+    }
 
     // title
     TextStyle tt = TS(clampf(W * .07f, 33.6f, 76.8f), true, clampf(W * .07f, 33.6f, 76.8f) * .06f);
@@ -848,15 +874,21 @@ Texture2D& backTex(float w, float h) {
 Texture2D& backTexWon(float w, float h) {   // won trick slot can only be a face; kept for symmetry
     return backTex(w, h);
 }
-void drawCardTex(Texture2D& tx, float w, float h, float cx, float cy, float deg, Color tint = WHITE) {
+void drawCardTex(Texture2D& tx, float w, float h, float cx, float cy, float deg,
+                 Color tint = WHITE, float scaleX = 1.0f) {
     // layout box is w x h (fractional); the painted box is the pixel-snapped one
     float sw = std::round(w), sh = std::round(h);
     int pad = (tx.width - (int)sw) / 2; w = sw; h = sh;
     int dq = (int)std::lround(deg); if (dq % 90 == 0) {                 // axis-aligned: snap the visual rect to whole pixels
         bool sideways = (std::abs(dq) / 90) % 2 == 1; float hx = sideways ? h / 2 : w / 2, hy = sideways ? w / 2 : h / 2;
         cx = std::round(cx - hx) + hx; cy = std::round(cy - hy) + hy; }
-    Rectangle src{ 0, 0, (float)tx.width, (float)tx.height }, dst{ cx, cy, (float)tx.width, (float)tx.height };
-    DrawTexturePro(tx, src, dst, { pad + w / 2.f, pad + h / 2.f }, deg, tint);
+    scaleX = clampf(scaleX, 0.0f, 1.0f);
+    // #47: squash the destination rect about the card centre to fake a card
+    // turning about its vertical axis; the origin moves in step so rotation
+    // still pivots on the same point.
+    const float dw = tx.width * scaleX;
+    Rectangle src{ 0, 0, (float)tx.width, (float)tx.height }, dst{ cx, cy, dw, (float)tx.height };
+    DrawTexturePro(tx, src, dst, { (pad + w / 2.f) * scaleX, pad + h / 2.f }, deg, tint);
 }
 Texture2D& miniTex(bool vertical, float w, float h) {
     return cached(std::string("mini") + (vertical ? "v" : "h") + std::to_string(snap(w * 100)), [&] {
@@ -885,6 +917,172 @@ static Texture2D& turnGlowTex(int w, int h) {
                                 { P{}, 1 } }));
         return c;
     });
+}
+
+// ───────────────────────────── #47 shaders ─────────────────────────────
+// Two tiny fragment shaders: an additive halo for turn/ten glow, and a soft
+// drop shadow derived from a card texture's alpha. Both ship a GLSL ES 100
+// variant for Android; if neither compiles the CPU-rasterised fallbacks are
+// used instead, so a shader failure never blanks the UI.
+static const char* kGlowFs330 = R"GLSL(#version 330
+in vec2 fragTexCoord;
+uniform sampler2D texture0;
+uniform vec4 glowTint;
+uniform float glowTime;
+out vec4 finalColor;
+void main() {
+    vec2 d = fragTexCoord - vec2(0.5);
+    float r = clamp(1.0 - length(d) * 2.0, 0.0, 1.0);
+    float halo = r * r;
+    float shimmer = 0.86 + 0.14 * sin(glowTime * 3.14159265);
+    float a = texture(texture0, fragTexCoord).a * (0.65 + 0.7 * halo) * shimmer;
+    finalColor = vec4(glowTint.rgb, clamp(a * glowTint.a, 0.0, 1.0));
+})GLSL";
+static const char* kGlowFs100 = R"GLSL(#version 100
+precision mediump float;
+varying vec2 fragTexCoord;
+uniform sampler2D texture0;
+uniform vec4 glowTint;
+uniform float glowTime;
+void main() {
+    vec2 d = fragTexCoord - vec2(0.5);
+    float r = clamp(1.0 - length(d) * 2.0, 0.0, 1.0);
+    float halo = r * r;
+    float shimmer = 0.86 + 0.14 * sin(glowTime * 3.14159265);
+    float a = texture2D(texture0, fragTexCoord).a * (0.65 + 0.7 * halo) * shimmer;
+    gl_FragColor = vec4(glowTint.rgb, clamp(a * glowTint.a, 0.0, 1.0));
+})GLSL";
+static const char* kShadowFs330 = R"GLSL(#version 330
+in vec2 fragTexCoord;
+uniform sampler2D texture0;
+uniform vec4 shadowColor;
+uniform vec2 texel;
+out vec4 finalColor;
+void main() {
+    float a = 0.0, ws = 0.0;
+    for (int y = -4; y <= 4; ++y) {
+        for (int x = -4; x <= 4; ++x) {
+            float wgt = exp(-0.5 * float(x * x + y * y) / 4.0);
+            a += texture(texture0, fragTexCoord + vec2(float(x), float(y)) * texel).a * wgt;
+            ws += wgt;
+        }
+    }
+    finalColor = vec4(shadowColor.rgb, clamp(a / ws * shadowColor.a, 0.0, 1.0));
+})GLSL";
+static const char* kShadowFs100 = R"GLSL(#version 100
+precision mediump float;
+varying vec2 fragTexCoord;
+uniform sampler2D texture0;
+uniform vec4 shadowColor;
+uniform vec2 texel;
+void main() {
+    float a = 0.0, ws = 0.0;
+    for (int y = -4; y <= 4; ++y) {
+        for (int x = -4; x <= 4; ++x) {
+            float wgt = exp(-0.5 * float(x * x + y * y) / 4.0);
+            a += texture2D(texture0, fragTexCoord + vec2(float(x), float(y)) * texel).a * wgt;
+            ws += wgt;
+        }
+    }
+    gl_FragColor = vec4(shadowColor.rgb, clamp(a / ws * shadowColor.a, 0.0, 1.0));
+})GLSL";
+
+static bool loadFxShader(Shader& out, const char* fs330, const char* fs100) {
+    out = LoadShaderFromMemory(nullptr, fs330);
+    if (out.id == 0) out = LoadShaderFromMemory(nullptr, fs100);
+    return out.id != 0;
+}
+void Ui::ensureFxShaders() {
+    if (glowTried) return;
+    glowTried = true;
+    if (loadFxShader(glow, kGlowFs330, kGlowFs100)) {
+        glowTintLoc = GetShaderLocation(glow, "glowTint");
+        glowTimeLoc = GetShaderLocation(glow, "glowTime");
+    }
+    if (loadFxShader(shadow, kShadowFs330, kShadowFs100)) {
+        shadowColorLoc = GetShaderLocation(shadow, "shadowColor");
+        shadowTexelLoc = GetShaderLocation(shadow, "texel");
+    }
+}
+
+void Ui::drawGlow(float x, float y, float w, float h, Color tint) {
+    ensureFxShaders();
+    const bool shaded = glow.id != 0;
+    if (shaded) {
+        const float c[4] = { tint.r / 255.f, tint.g / 255.f, tint.b / 255.f, tint.a / 255.f };
+        SetShaderValue(glow, glowTintLoc, c, SHADER_UNIFORM_VEC4);
+        const float seconds = S ? S->time : 0.0f;
+        SetShaderValue(glow, glowTimeLoc, &seconds, SHADER_UNIFORM_FLOAT);
+        BeginShaderMode(glow);
+    }
+    BeginBlendMode(BLEND_ADDITIVE);
+    DrawTexture(turnGlowTex(snap(w), snap(h)), snap(x), snap(y), tint);
+    EndBlendMode();
+    if (shaded) EndShaderMode();
+}
+
+void Ui::drawCardShadow(Texture2D& tx, float w, float h, float cx, float cy, float deg) {
+    ensureFxShaders();
+    if (shadow.id != 0) {
+        const float c[4] = { 0.f, 0.f, 0.f, .55f };
+        const float texel[2] = { 1.f / std::max(1, tx.width), 1.f / std::max(1, tx.height) };
+        SetShaderValue(shadow, shadowColorLoc, c, SHADER_UNIFORM_VEC4);
+        SetShaderValue(shadow, shadowTexelLoc, texel, SHADER_UNIFORM_VEC2);
+        BeginShaderMode(shadow);
+        drawCardTex(tx, w, h, cx, cy, deg);  // shader turns the card silhouette into a soft shadow
+        EndShaderMode();
+    } else {
+        // CPU fallback: a dark silhouette under the lifted card.
+        drawCardTex(tx, w, h, cx, cy, deg, C(0, .35f));
+    }
+}
+
+void Ui::drawParticles() {
+    if (!S || S->particles.empty()) return;
+    Texture2D& dot = cached("fxdot", [] {
+        Canvas c(32, 32);
+        fillRR(c, 0, 0, 32, 32, 0,
+               radialGradient(16, 16, 16, 16,
+                              { { rgb(0xFFFFFF, 1.f), 0 }, { P{}, 1 } }));
+        return c;
+    });
+    BeginBlendMode(BLEND_ADDITIVE);
+    for (const FxParticle& p : S->particles) {
+        const float a = fxAlpha(p);
+        if (a <= 0.001f) continue;
+        if (p.kind == FxKind::Confetti) {
+            // DrawRectanglePro rotates about an explicit origin, so no rlgl
+            // matrix stack is needed (and the px lib stays raylib.h-only).
+            const float cw = std::max(2.f, p.size), ch = cw * 2.f;
+            DrawRectanglePro({ p.x - cw / 2, p.y - ch / 2, cw, ch },
+                             { cw / 2, ch / 2 }, p.angle, C(p.color, a * .9f));
+        } else {
+            const int d = std::max(2, snap(p.size * 2));
+            DrawTexture(dot, snap(p.x - d / 2.f), snap(p.y - d / 2.f), C(p.color, a));
+        }
+    }
+    EndBlendMode();
+}
+
+void Ui::transitionLayer() {
+    if (!S || S->fade <= 0.001f) return;
+    const float a = clampf(S->fade, 0.f, 1.f);
+    DrawRectangle(0, 0, W, H, C(0, a * .82f));
+    // Card-back style diagonal wipe sliding in from the left; the second,
+    // narrower band slides in from the right to make the swap read as a shuffle.
+    Texture2D& band = cached("wipe" + std::to_string(W) + "x" + std::to_string(H), [=] {
+        Canvas c(W + H, H);
+        const float bw = (float)(W + H), bh = (float)H;
+        fillRR(c, 0, 0, bw, bh, 0, stripes(45, bw, bh, rgb(g_pal.gold, .55f), 16, rgb(g_pal.woodDark, .85f), 16));
+        for (int x = 0; x < (int)bw; ++x) c.over(x, 0, rgb(g_pal.gold, .8f));
+        return c;
+    });
+    const float bandW = (float)band.width;
+    // At a=0 both bands sit just outside the canvas; at a=1 they cover it.
+    const int left = (int)std::floor(wipeLeft(a, bandW));
+    const int right = (int)std::ceil(W - a * bandW);
+    DrawTexture(band, left, 0, C(0xFFFFFF, a * .30f));
+    DrawTexture(band, right, 0, C(0xFFFFFF, a * .16f));
 }
 
 void Ui::gameplay() {
@@ -925,6 +1123,8 @@ void Ui::gameplay() {
         else drawCardTex(backTex(cwid, chei), cwid, chei, sl.cx, sl.cy, sl.rot);
     }
     { TextStyle ts = TS(8.8f, false, 8.8f * .14f); const std::string label = t("trickArea"); textCenter(label, ts, acx, acy - lh(label, ts) / 2.f, C(g_pal.cream, .22f)); }
+    if (S->tenFlash > 0.001f)  // #47: gold flash on a captured ten
+        drawGlow(acx - 180, acy - 130, 360, 260, C(0xF5C542, S->tenFlash * .9f));
 
     // zones
     auto seatLabel = [&](int s) { return S->names[s].empty() ? std::string(s == 0 ? t("you") : s == 1 ? t("p1") : s == 2 ? t("p2") : t("p3")) : S->names[s]; };
@@ -938,8 +1138,8 @@ void Ui::gameplay() {
     };
     auto glow = [&](int s, float cx, float cy, float w, float h) {
         if (!(S->phase == "playing" && S->turn == s && !S->busy && S->connected)) return;
-        drawTex(turnGlowTex(snap(w), snap(h)), cx - w / 2.f, cy - h / 2.f,
-                C(0xFFFFFF, .55f + .45f * pulse));
+        drawGlow(cx - w / 2.f, cy - h / 2.f, w, h,
+                 C(g_pal.cyan, .55f + .45f * pulse));  // #47: shader halo + pulse
     };
     // north
     if (S->poses.empty()) { int n = S->counts[2]; float lt = iy + ih * .045f, lw = textWidth(zoneLabel(2), zl), lhh = (float)lh("A", zl), pw_ = n * 13.4375f + std::max(0, n - 1) * 3.f;
@@ -990,7 +1190,9 @@ void Ui::gameplay() {
             for (int i : order) {
                 bool isH = i == hovered, isHint = i == S->hintIndex && !isH; bool dim = decision && !playable[i];
                 int v = isH ? 1 : isHint ? 2 : 0; Vector2 c = center(i, isH ? -24.f : isHint ? -18.f : 0.f);
-                Texture2D& tx_ = cardTex(S->hand[i], hcw, hch, v, dim); drawCardTex(tx_, hcw, hch, c.x, c.y, base[i].ang, dim ? C(0xFFFFFF, .45f) : WHITE);
+                Texture2D& tx_ = cardTex(S->hand[i], hcw, hch, v, dim);
+                if (isH || isHint) drawCardShadow(tx_, hcw, hch, c.x + 4, c.y + 9, base[i].ang);  // #47
+                drawCardTex(tx_, hcw, hch, c.x, c.y, base[i].ang, dim ? C(0xFFFFFF, .45f) : WHITE);
                 Vector2 cc = center(i, 0); hits.push_back({ "card", { cc.x - hcw / 2, cc.y - hch / 2, hcw, hch }, i, playable[i] });
             }
         }
@@ -1001,7 +1203,7 @@ void Ui::gameplay() {
         for (const auto& pose : S->poses) {
             if (pose.w <= 0 || pose.h <= 0) continue;
             float cx = pose.x, cy = pose.y;
-            if (pose.faceDown) { drawCardTex(backTex(pose.w, pose.h), pose.w, pose.h, cx, cy, pose.rotation); continue; }
+            if (pose.faceDown) { drawCardTex(backTex(pose.w, pose.h), pose.w, pose.h, cx, cy, pose.rotation, WHITE, pose.flipScale); continue; }
             const UiCard card = cardFromId(pose.id);
             int handIdx = -1;
             for (std::size_t i = 0; i < S->hand.size(); ++i)
@@ -1024,9 +1226,11 @@ void Ui::gameplay() {
                 variant = 3;
             }
             Texture2D& tx_ = cardTex(card, pose.w, pose.h, variant, dim);
-            drawCardTex(tx_, pose.w, pose.h, cx, cy, pose.rotation, dim ? C(0xFFFFFF, .45f) : WHITE);
+            drawCardTex(tx_, pose.w, pose.h, cx, cy, pose.rotation,
+                        dim ? C(0xFFFFFF, .45f) : WHITE, pose.flipScale);  // #47: 3D flip
         }
     }
+    drawParticles();  // #47: sweep dust, ten sparks and win confetti over the table
     // turn banner
     if (S->phase == "playing" && S->turn == 0 && !S->busy && S->connected) {
         TextStyle bs = TS(clampf(W * .0135f, 10.56f, 14.4f), false, clampf(W * .0135f, 10.56f, 14.4f) * .18f); std::string txt = upper(t("yourTurn"));
@@ -1237,13 +1441,17 @@ void Ui::overlays() {
         if (S->trumpModal) modalTrump(); if (S->leaveModal) modalConfirm(); if (S->roundOverModal) modalRound(); if (S->matchOverModal) modalMatch();
         if (S->logOpen) modalLog();
     }
-    if (S->fade > 0) DrawRectangle(0, 0, W, H, C(0, S->fade));
+    transitionLayer();  // #47: card-back wipe instead of a plain black fade
     toastLayer(); statusDot();
 }
 void Ui::draw(const UiState& s, Vector2 mouse, bool mouseDown) {
     S = &s; M = mouse; Down = mouseDown; g_ne = s.nepali; hits.clear(); scene(); overlays();
 }
-Ui::~Ui() { if (ready) { UnloadRenderTexture(rtA); UnloadRenderTexture(rtB); UnloadShader(blur); } }
+Ui::~Ui() {
+    if (ready) { UnloadRenderTexture(rtA); UnloadRenderTexture(rtB); UnloadShader(blur); }
+    if (glow.id != 0) UnloadShader(glow);     // #47
+    if (shadow.id != 0) UnloadShader(shadow);
+}
 void Ui::render(RenderTexture2D target, const UiState& s, Vector2 mouse, bool mouseDown) {
     S = &s; M = mouse; Down = mouseDown; g_ne = s.nepali; hits.clear();
     bool blurModal = s.scene == "gameplay" && (s.leaveModal || s.roundOverModal || s.matchOverModal);   // #trump-modal: backdrop-filter none

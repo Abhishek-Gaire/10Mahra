@@ -265,6 +265,14 @@ target_include_directories(nepali_anim_tests PRIVATE
 target_link_libraries(nepali_anim_tests PRIVATE nlohmann_json)
 add_test(NAME anim_tests COMMAND nepali_anim_tests)
 
+# #47: the particle emitter / integrator and wipe maths are header-only and
+# GL-free, so they get a headless target alongside the #18 tween tests.
+add_executable(nepali_fx_tests tests/test_fx.cpp)
+target_include_directories(nepali_fx_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/client_rl/px)
+target_link_libraries(nepali_fx_tests PRIVATE nlohmann_json)
+add_test(NAME fx_tests COMMAND nepali_fx_tests)
+
 # #39: AI memory is pure core state, testable without AI turns or a window.
 add_executable(nepali_ai_memory_tests tests/test_ai_memory.cpp)
 target_include_directories(nepali_ai_memory_tests PRIVATE

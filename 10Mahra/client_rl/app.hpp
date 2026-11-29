@@ -19,6 +19,7 @@
 #include "discovery.hpp"
 #include "input.hpp"
 #include "net_link.hpp"
+#include "px/fx.hpp"
 #include "px_bridge.hpp"
 
 namespace nepali {
@@ -75,6 +76,8 @@ private:
 
     std::deque<nlohmann::json> queue_;
     Timeline timeline_;
+    px::FxSystem fx_;                 // #47: particles from public game events
+    float tenFlash_ = 0.0f;           // #47: captured-ten glow, decays to 0
     double wait_ = 0.0;
     float fade_ = 0.0f;
     float fadeTarget_ = 0.0f;

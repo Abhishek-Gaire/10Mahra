@@ -199,6 +199,21 @@ TEST_CASE("px bridge: tween poses pass through unchanged (#18)") {
     CHECK(u.poses[1].w == doctest::Approx(44.0f));
 }
 
+TEST_CASE("px bridge: #47 flip scale and particles reach the renderer") {
+    PxUiOverrides o;
+    o.poses.push_back({"S14", 100.0f, 200.0f, 86.0f, 124.0f, 0.0f, false, 0.25f});
+    o.tenFlash = 0.6f;
+    o.particles.push_back({640.0f, 350.0f, 0.0f, -120.0f, 0.8f, 0.8f,
+                           4.0f, 0.0f, 0.0f, 0xF5C542, px::FxKind::Spark});
+    const px::UiState u = toPxState(ClientState{}, o);
+    REQUIRE(u.poses.size() == 1);
+    CHECK(u.poses[0].flipScale == doctest::Approx(0.25f));
+    CHECK(u.tenFlash == doctest::Approx(0.6f));
+    REQUIRE(u.particles.size() == 1);
+    CHECK(u.particles[0].kind == px::FxKind::Spark);
+    CHECK(u.particles[0].color == 0xF5C542);
+}
+
 TEST_CASE("px bridge: modals, toast, fade and history use the right source") {
     ClientState state;
     state.setMySeat(0);
