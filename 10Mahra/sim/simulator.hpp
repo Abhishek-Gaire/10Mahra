@@ -487,6 +487,68 @@ inline std::string format(const SmartComparison& cmp) {
     return out.str();
 }
 
+// ---- experiment (#42): mixed-team paired match. Candidate (diff,flags) vs
+// baseline. Each deal is played twice with the pairs swapped, so seat, picker
+// and dealer advantage cancel out. The AI RNG is seeded per deal, so a run is
+// exactly repeatable. Flags are Hard-AI feature bits (HARD_AI_OPTIMIZATION.md).
+struct MixedResult {
+    long long games = 0;
+    double score = 0, score2 = 0;      // per-deal score and its square (for CI)
+    long long candTens = 0, baseTens = 0;
+    long long candWins = 0, baseWins = 0;
+};
+
+inline MixedResult mixedMatch(int games, unsigned seed, AiDifficulty cd, unsigned cf,
+                              AiDifficulty bd, unsigned bf) {
+    if (games <= 0) throw std::runtime_error("mixed match: games must be positive");
+    const char* ctx = "mixed";
+    MixedResult res;
+    std::mt19937 rng{seed};
+    Rules base;
+    base.requireFaceCard = false;      // no redeals: both runs keep the same cards
+    base.matchTarget = 0;
+    for (int i = 0; i < games; ++i) {
+        std::vector<Card> deck = makeFullDeck();
+        shuffleDeck(deck, rng);
+        std::vector<Card> hands[4];
+        for (int n = 0; n < GameSession::kFirstDeal; ++n)
+            for (int seat = 0; seat < 4; ++seat) {
+                hands[seat].push_back(deck.front());
+                deck.erase(deck.begin());
+            }
+        const int dealer = i % 4, picker = (dealer + 1) % 4;
+        const Suit trump = ::nepali::chooseAiTrump(hands[picker]);   // same in both
+        double dealScore = 0;
+        for (int candTeam = 0; candTeam < 2; ++candTeam) {
+            GameSession g;
+            g.setRules(base);
+            // Same AI RNG seed for both seat assignments of a deal: repeatable.
+            g.setAiSeed(seed * 2654435761u + static_cast<unsigned>(i) + 1u);
+            SIM_ASSERT(g.fromJson(dealSnapshot(hands, deck, dealer, picker, base)),
+                       "snapshot rejected");
+            for (int seat = 0; seat < 4; ++seat)
+                if (seat % 2 == candTeam) g.setSeatDifficulty(seat, cd, cf);
+                else                      g.setSeatDifficulty(seat, bd, bf);
+            std::vector<nlohmann::json> ev;
+            SIM_ASSERT(g.pickTrump(picker, trump, ev) == GameSession::PickResult::Ok,
+                       "trump pick failed");
+            g.setHumanSeats({false, false, false, false});
+            const RoundState r = playRound(g, ev, ctx);
+            const bool w = !r.tie && r.winnerTeam == candTeam;
+            const bool l = !r.tie && r.winnerTeam != candTeam;
+            dealScore += w ? 1.0 : (l ? 0.0 : 0.5);
+            if (w) ++res.candWins;
+            if (l) ++res.baseWins;
+            res.candTens += r.tens[candTeam];
+            res.baseTens += r.tens[1 - candTeam];
+            ++res.games;
+        }
+        res.score += dealScore;
+        res.score2 += dealScore * dealScore;
+    }
+    return res;
+}
+
 #undef SIM_ASSERT
 
 }  // namespace sim
