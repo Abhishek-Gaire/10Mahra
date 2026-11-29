@@ -311,9 +311,15 @@ void Ui::home() {
         textTop(s, b, ox + 15, oTop + 7, act ? C(0x1A0A00) : C(g_pal.cream));
         hits.push_back({ "match-" + std::to_string(tv[i]), r, tv[i], true }); ox += widths[i] + 8; }
     // #12: the LAN address / join QR lives on its own Host screen, not on Home.
-    // version
-    TextStyle vs = TS(12.8f, false, 12.8f * .08f); std::string ver = "v1.0.0 \u00a0|\u00a0 © 2026 \u00a0|\u00a0 नेपाली तास";
-    float vtop = H - 14 - 12.8f - lh(ver, vs); textCenter(ver, vs, W / 2.f, vtop, C(0xC4A882));
+    // Latin part goes through the crisp font; only the Devanagari word uses the
+    // baked atlas (which has no "(c)" / nbsp glyphs and is downscaled to ~13 px).
+    TextStyle vs = TS(12.8f, false, 12.8f * .08f);
+    const std::string verLatin = "v1.0.0  |  \u00a9 2026  |  ", verDev = "नेपाली तास";
+    const float wLat = textWidth(verLatin, vs), wDev = textWidth(verDev, vs);
+    const float vtop = H - 14 - 12.8f - std::max(lh(verLatin, vs), lh(verDev, vs));
+    const float vx = W / 2.f - (wLat + wDev) / 2.f;
+    textTop(verLatin, vs, vx, vtop, C(0xC4A882));
+    textTop(verDev, vs, vx + wLat, vtop, C(0xC4A882));
 }
 
 // ───────────────────────────── small canvas widgets ─────────────────────────────

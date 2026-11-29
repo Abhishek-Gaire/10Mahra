@@ -298,8 +298,10 @@ double App::delayFor(const nlohmann::json& ev) const {
         return (ev.value("seat", -1) == state_.mySeat() ? 0.32 : 0.56) * f;
     if (type == "trick_complete") return 1.15 * f;
     if (type == "trick_clear") return 0.26;
-    if (type == "transition") return ev.value("duration", 160) / 1000.0 + 0.03;
-    if (type == "scene") return 0.06;
+    // Screen changes are instant (like the local Join screen): the host's
+    // transition events no longer hold the queue or drive a black fade.
+    if (type == "transition") return 0.0;
+    if (type == "scene") return 0.0;
     if (type == "deal_part") return 0.5 * f;
     if (type == "trump_picked") return 0.42 * f;
     if (type == "round_over" || type == "match_over") return 0.5 * f;
@@ -381,8 +383,8 @@ void App::applyQueued(float dt) {
     if (type == "welcome" || type == "settings")
         applyPxTheme(themeIndex(state_.settings().theme.c_str()));
     if (type == "welcome" || type == "deal_part") leaving_ = false;
-    if (type == "transition")
-        fadeTarget_ = (ev.value("phase", std::string()) == "out") ? 1.0f : 0.0f;
+    // "transition" events are intentionally ignored: no black fade between
+    // scenes. fadeTarget_ stays 0, so the overlay is never drawn.
     // The whole sound pack, scaled by the host's SFX / music settings.
     const float sfx = static_cast<float>(state_.settings().sfx);
     if (type == "welcome" || type == "settings")
@@ -541,9 +543,8 @@ void App::update(float dt) {
     // ease (dt * 9) never got there: ~97% after 0.38 s, so the scene swapped while
     // the old screen was still faintly visible. kFadeSeconds must stay below the
     // host's transition duration + 0.03 s (see delayFor), so the cover is complete
-    // before the queued "scene" event is applied. 0.16 s out + 0.06 s scene +
-    // 0.16 s in keeps the whole swap under half a second.
-    constexpr float kFadeSeconds = 0.13f;
+    // before the queued "scene" event is applied.
+    constexpr float kFadeSeconds = 0.30f;
     const float fadeStep = dt / kFadeSeconds;
     if (fade_ < fadeTarget_)      fade_ = std::min(fadeTarget_, fade_ + fadeStep);
     else if (fade_ > fadeTarget_) fade_ = std::max(fadeTarget_, fade_ - fadeStep);

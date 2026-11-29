@@ -1,6 +1,7 @@
 // client_rl/px_text_bridge.cpp — see px_text_bridge.hpp.
 #include "px_text_bridge.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <string>
 #include <vector>
@@ -119,15 +120,24 @@ bool shapedText(const std::string& text, float size, bool /*bold*/, px::TextTex&
         const int sw = static_cast<int>(std::ceil(s.w * scale));
         const int sh = static_cast<int>(std::ceil(s.h * scale));
         for (int y = 0; y < sh; ++y) for (int x = 0; x < sw; ++x) {
-            const int sx = s.x + static_cast<int>(x / scale);
-            const int sy = s.y + static_cast<int>(y / scale);
-            if (sx < 0 || sy < 0 || sx >= a.image.width || sy >= a.image.height) continue;
-            const unsigned char* src = a.pixels() + (sy * a.image.width + sx) * 4;
-            const float al = src[3] / 255.0f;
-            if (al <= 0) continue;
-            cv.over(ox + static_cast<int>(pen) + x, y,
-                    {src[0] / 255.0f * al, src[1] / 255.0f * al,
-                     src[2] / 255.0f * al, al});
+            // Box filter: average every source pixel this destination pixel
+            // covers (premultiplied). Nearest-neighbour sampling skipped ~3 of
+            // 4 source pixels at small sizes and shredded thin strokes.
+            const int sx0 = s.x + static_cast<int>(std::floor(x / scale));
+            const int sy0 = s.y + static_cast<int>(std::floor(y / scale));
+            const int sx1 = std::max(sx0 + 1, s.x + static_cast<int>(std::floor((x + 1) / scale)));
+            const int sy1 = std::max(sy0 + 1, s.y + static_cast<int>(std::floor((y + 1) / scale)));
+            float r = 0, g = 0, b = 0, al = 0; int n = 0;
+            for (int yy = sy0; yy < sy1; ++yy) for (int xx = sx0; xx < sx1; ++xx) {
+                if (xx < 0 || yy < 0 || xx >= a.image.width || yy >= a.image.height) continue;
+                const unsigned char* src = a.pixels() + (yy * a.image.width + xx) * 4;
+                const float pa = src[3] / 255.0f;
+                r += src[0] / 255.0f * pa; g += src[1] / 255.0f * pa;
+                b += src[2] / 255.0f * pa; al += pa; ++n;
+            }
+            if (n == 0 || al <= 0) continue;
+            const float inv = 1.0f / static_cast<float>(n);
+            cv.over(ox + static_cast<int>(pen) + x, y, {r * inv, g * inv, b * inv, al * inv});
         }
         pen += s.w * scale;
     }
