@@ -391,11 +391,17 @@ static void rangeInput(std::vector<HitRect>& hits, const std::string& id, float 
     DrawTexture(tx, snap(x), snap(y), WHITE);
     hits.push_back({ id, { (float)snap(x), (float)snap(y), 238, 16 }, -1, true });
 }
-static void checkbox(std::vector<HitRect>& hits, const std::string& id, float x, float y, bool on) {
+// Themed checkbox: dark well + brown border when off, gold fill + dark tick when on.
+// `area` (optional) is the clickable region, e.g. the whole settings row; it also
+// gets a faint hover highlight.
+static void checkbox(std::vector<HitRect>& hits, const std::string& id, float x, float y, bool on, Rectangle area = { 0, 0, 0, 0 }, Vector2 m = { -1, -1 }) {
     Texture2D& tx = cached(on ? "chk1" : "chk0", [&] { Canvas c(18, 18);
-        fillRR(c, 0, 0, 18, 18, 2, solid(on ? rgb(g_pal.gold) : rgb(0xFFFFFF))); if (!on) ringRR(c, 0, 0, 18, 18, 2, 1, rgb(0x767676));
-        if (on) { strokeSeg(c, 4.5f, 9.5f, 7.8f, 12.8f, 2.f, rgb(0xFFFFFF)); strokeSeg(c, 7.8f, 12.8f, 13.5f, 5.5f, 2.f, rgb(0xFFFFFF)); } return c; });
-    DrawTexture(tx, snap(x), snap(y), WHITE); hits.push_back({ id, { (float)snap(x), (float)snap(y), 18, 18 }, -1, true });
+        fillRR(c, 0, 0, 18, 18, 4, solid(on ? rgb(g_pal.gold) : rgb(0x1A0F07))); ringRR(c, 0, 0, 18, 18, 4, 1.5f, on ? rgb(g_pal.gold) : rgb(g_pal.border));
+        if (on) { strokeSeg(c, 4.5f, 9.5f, 7.8f, 12.8f, 2.2f, rgb(0x1A0A00)); strokeSeg(c, 7.8f, 12.8f, 13.5f, 5.5f, 2.2f, rgb(0x1A0A00)); } return c; });
+    const bool wide = area.width > 0.f;
+    if (wide && CheckCollisionPointRec(m, area)) DrawRectangleRounded(area, .25f, 6, C(g_pal.gold, .07f));
+    DrawTexture(tx, snap(x), snap(y), WHITE);
+    hits.push_back({ id, wide ? area : Rectangle{ (float)snap(x), (float)snap(y), 18, 18 }, -1, true });
 }
 
 // ───────────────────────────── SETTINGS ─────────────────────────────
@@ -474,8 +480,8 @@ void Ui::settings() {
         else if (k == "startingDealer") selectBox(hits, "dealer", cx0, cy - 21, colW, 42, dealers[S->startDealer], M);
         else if (k == "dealerRotation") selectBox(hits, "rotation", cx0, cy - 21, colW, 42, rots[S->rotation], M);
         else if (k == "tieRule") selectBox(hits, "tie", cx0, cy - 21, colW, 42, ties[S->tie], M);
-        else if (k == "mustHoldTrump") checkbox(hits, "must-hold", cx0 + colW - 18 - 3, cy - 9, S->mustHoldTrump);
-        else if (k == "requireFaceCard") checkbox(hits, "require-face", cx0 + colW - 18 - 3, cy - 9, S->requireFace);
+        else if (k == "mustHoldTrump") checkbox(hits, "must-hold", cx0 + colW - 18 - 3, cy - 9, S->mustHoldTrump, { x0 - 8, y - 4, inner + 16, r.h + 8 }, M);
+        else if (k == "requireFaceCard") checkbox(hits, "require-face", cx0 + colW - 18 - 3, cy - 9, S->requireFace, { x0 - 8, y - 4, inner + 16, r.h + 8 }, M);
         else if (k == "aiDifficulty") selectBox(hits, "difficulty", cx0, cy - 21, colW, 42, diffs[S->difficulty], M);
         else if (k == "aiMemory") selectBox(hits, "memory", cx0, cy - 21, colW, 42,
                                             std::to_string(S->aiMemoryTricks) + " " + t("tricks"), M);
