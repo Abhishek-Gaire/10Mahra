@@ -220,8 +220,8 @@ static Canvas textShadowCanvas(const std::string& txt, const TextStyle& ts, floa
 // #47-layout: one small decorative hand fan, rasterised once into its own
 // texture. It is blitted into each corner of Home instead of the centre, so
 // the match-length label and picker stay readable.
-static Texture2D& cornerFanTex(float cw, float ch) {
-    return cached("cornerfan" + std::to_string(snap(cw)) + "x" + std::to_string(snap(ch)), [=] {
+static Texture2D& cornerFanTex(float cw, float ch, char suit) {
+    return cached("cornerfan" + std::string(1, suit) + std::to_string(snap(cw)) + "x" + std::to_string(snap(ch)), [=] {
         const int pad = 36;  // room for the rotated cards and their group shadow
         const int fw = (int)std::ceil(cw + ch * 1.2f) + 2 * pad;
         const int fh = (int)std::ceil(ch * 1.4f) + 2 * pad;
@@ -231,7 +231,7 @@ static Texture2D& cornerFanTex(float cw, float ch) {
         const std::vector<int> order = { 0, 1, 3, 4, 2 };  // front card has z-index 3
         for (int i : order) {
             CardLook l; l.w = cw; l.h = ch; l.radius = 7; l.back = !ds[i].front;
-            l.border = ds[i].front ? 1.5f : 2.f; l.label = "A"; l.suit = 'H';
+            l.border = ds[i].front ? 1.5f : 2.f; l.label = "A"; l.suit = suit; l.black = !isRed(suit);
             l.outer = { { 2, 3, 10, 0, rgb(0, .5f) } };
             const Canvas card = makeCard(l);
             const float vx = 0.f, vy = -ch / 2.f + ds[i].ty;
@@ -259,16 +259,16 @@ void Ui::home() {
     // title, menu, match label and picker (#47-layout).
     {
         const float cw = clampf(W * .045f, 40, 66), ch = cw * 1.42f;
-        Texture2D& fan = cornerFanTex(cw, ch);
-        const float fw = (float)fan.width, fh = (float)fan.height;
-        auto fanAt = [&](float cx, float cy, float deg) {
+        auto fanAt = [&](float cx, float cy, float deg, char suit) {
+            Texture2D& fan = cornerFanTex(cw, ch, suit);
+            const float fw = (float)fan.width, fh = (float)fan.height;
             DrawTexturePro(fan, { 0, 0, fw, fh }, { cx, cy, fw, fh },
                            { fw / 2.f, fh / 2.f }, deg, C(0xFFFFFF, .72f));
         };
-        fanAt(72, 152, 180.f);             // top-left
-        fanAt(W - 72, 152, 180.f);         // top-right
-        fanAt(72, H - 118, 0.f);           // bottom-left
-        fanAt(W - 72, H - 118, 0.f);       // bottom-right
+        fanAt(72, 152, 180.f, 'S');        // top-left
+        fanAt(W - 72, 152, 180.f, 'H');    // top-right
+        fanAt(72, H - 118, 0.f, 'D');      // bottom-left
+        fanAt(W - 72, H - 118, 0.f, 'C');  // bottom-right
     }
 
     // title
