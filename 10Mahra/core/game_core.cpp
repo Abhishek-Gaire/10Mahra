@@ -819,8 +819,10 @@ Card GameSession::chooseAiCardFor(int seat, std::mt19937& rng) const {
             }
             if (best) return *best;
         }
-        // H6 (64): lead the highest master card, not just the highest card.
-        if (diff == AiDifficulty::Hard && (fl & 64u)) {
+        // H6 (baked in): lead the highest master card — a card whose higher
+        // ranks are all in hand or already played cannot be beaten in its suit.
+        // Fall through to the old highest-card rule when there is no master.
+        if (diff == AiDifficulty::Hard) {
             const Card* best = nullptr;
             for (const Card& cc : pool)
                 if (isMaster(cc) && (!best || cc.strength() > best->strength())) best = &cc;

@@ -617,6 +617,24 @@ TEST_CASE("F5 Hard leads a master ten unless an opponent is known void") {
     CHECK(firstAiPlay(snap) == Card::fromId("H2"));
 }
 
+TEST_CASE("H6 Hard leads the highest master card, not the highest card") {
+    Rules r;
+    r.aiDifficulty = AiDifficulty::Hard;
+
+    // Trump is Clubs. ♠K is the highest non-trump but ♠A is still out there,
+    // so it is not a master. ♥Q is a master: ♥A and ♥K were already played.
+    auto snap = playSnapshot(r, 0, Suit::Clubs, handOf({"S13", "H12"}), {});
+    nlohmann::json recent = nlohmann::json::array();
+    for (const char* id : {"H13", "H14"})
+        recent.push_back({{"seat", 1}, {"card", id}, {"trick", 1}});
+    snap["aiMemory"] = {{"recent", recent}, {"window", 13}};
+    CHECK(firstAiPlay(snap) == Card::fromId("H12"));
+
+    // No remembered plays: neither card is a master, so the old rule stands.
+    const auto plain = playSnapshot(r, 0, Suit::Clubs, handOf({"S13", "H12"}), {});
+    CHECK(firstAiPlay(plain) == Card::fromId("S13"));
+}
+
 TEST_CASE("#16 Hard keeps trumps when it cannot win the trick") {
     const std::vector<std::pair<int, Card>> trick = {
         {3, Card(Suit::Hearts, Rank::King)},
