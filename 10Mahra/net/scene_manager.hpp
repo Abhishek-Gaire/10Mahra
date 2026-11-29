@@ -20,7 +20,7 @@ public:
     // Emits: transition(out) -> scene -> transition(in). The browser's event
     // queue serializes them, so the scene switches exactly while the screen
     // is black.
-    void loadScene(const std::string& name, float fadeSeconds = 0.35f) {
+    void loadScene(const std::string& name, float fadeSeconds = 0.16f) {
         if (name == current_) return;  // already there
         int ms = static_cast<int>(fadeSeconds * 1000.0f);
         emit_({{"type", "transition"}, {"phase", "out"}, {"duration", ms}});

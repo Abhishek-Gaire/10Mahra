@@ -298,7 +298,7 @@ double App::delayFor(const nlohmann::json& ev) const {
         return (ev.value("seat", -1) == state_.mySeat() ? 0.32 : 0.56) * f;
     if (type == "trick_complete") return 1.15 * f;
     if (type == "trick_clear") return 0.26;
-    if (type == "transition") return ev.value("duration", 350) / 1000.0 + 0.03;
+    if (type == "transition") return ev.value("duration", 160) / 1000.0 + 0.03;
     if (type == "scene") return 0.06;
     if (type == "deal_part") return 0.5 * f;
     if (type == "trump_picked") return 0.42 * f;
@@ -541,8 +541,9 @@ void App::update(float dt) {
     // ease (dt * 9) never got there: ~97% after 0.38 s, so the scene swapped while
     // the old screen was still faintly visible. kFadeSeconds must stay below the
     // host's transition duration + 0.03 s (see delayFor), so the cover is complete
-    // before the queued "scene" event is applied.
-    constexpr float kFadeSeconds = 0.30f;
+    // before the queued "scene" event is applied. 0.16 s out + 0.06 s scene +
+    // 0.16 s in keeps the whole swap under half a second.
+    constexpr float kFadeSeconds = 0.13f;
     const float fadeStep = dt / kFadeSeconds;
     if (fade_ < fadeTarget_)      fade_ = std::min(fadeTarget_, fade_ + fadeStep);
     else if (fade_ > fadeTarget_) fade_ = std::max(fadeTarget_, fade_ - fadeStep);

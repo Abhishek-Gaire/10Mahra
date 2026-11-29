@@ -1309,7 +1309,7 @@ function showScene(name) {
 }
 function fade(phase, duration) {
   const el = $('fade');
-  const ms = duration || 350;
+  const ms = duration || 160;
   el.style.transition = `opacity ${ms}ms ease`;
   el.style.opacity = phase === 'out' ? 1 : 0;
   el.style.pointerEvents = phase === 'out' ? 'auto' : 'none';

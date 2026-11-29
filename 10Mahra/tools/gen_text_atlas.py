@@ -75,6 +75,14 @@ def collect_strings(names_path):
         if s and s not in seen:
             seen.add(s)
             out.append(s)
+    # The Home version line mixes Latin, ©/NBSP and Devanagari in one text run.
+    # shapedText() switches to the atlas on any Devanagari, so this whole line
+    # (and its words) must be baked — otherwise ©, NBSP and "तास" are dropped.
+    footer = "v1.0.0 \u00a0|\u00a0 © 2026 \u00a0|\u00a0 नेपाली तास"
+    for s in [footer] + footer.split():
+        if s and s not in seen:
+            seen.add(s)
+            out.append(s)
     return out
 
 

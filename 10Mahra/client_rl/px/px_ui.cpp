@@ -154,7 +154,7 @@ static Canvas woodCanvas(float w, float h, int variant /*0 normal 1 hover 2 acti
     return c;
 }
 static void woodButton(const std::string& id, std::vector<HitRect>& hits, float x, float y, float w, float h, const std::string& label, const TextStyle& ts,
-                       float padY, Vector2 m, bool down, bool enabled = true) {
+                       Vector2 m, bool down, bool enabled = true) {
     Rectangle r{ (float)snap(x), (float)snap(y), (float)(snap(x + w) - snap(x)), (float)(snap(y + h) - snap(y)) };
     bool hov = enabled && CheckCollisionPointRec(m, r), act = hov && down;
     Texture2D& tex = cached("wood" + std::to_string((int)r.width) + "x" + std::to_string((int)r.height) + "v" + std::to_string(act ? 2 : hov ? 1 : 0),
@@ -162,7 +162,12 @@ static void woodButton(const std::string& id, std::vector<HitRect>& hits, float 
     float off = act ? 4.f : 0.f;
     DrawTexture(tex, (int)(r.x - 14 + off), (int)(r.y - 14 + off), WHITE);
     float tw = textWidth(label, ts);
-    textTop(label, ts, r.x + off + (r.width - tw) / 2.f, r.y + off + 2 + padY, C(g_pal.buttonText));
+    // The browser vertically centres button text (UA flex/button layout). Derive
+    // the top from the real line box instead of a per-call padY guess: the button
+    // heights are computed independently at each call site, so a fixed padding
+    // drifts as soon as a height changes.
+    const float labelTop = r.y + off + (r.height - lh(label, ts)) * 0.5f;
+    textTop(label, ts, r.x + off + (r.width - tw) / 2.f, labelTop, C(g_pal.buttonText));
     hits.push_back({ id, r, -1, enabled });
 }
 
@@ -287,7 +292,7 @@ void Ui::home() {
     const int count = S->btAvailable ? 7 : 6;  // #35: Bluetooth host on Android only
     for (int i = 0; i < count; ++i) {
         float w = std::max(bw, textWidth(t(keys[i]), bs) + 4 + 88);
-        woodButton(ids[i], hits, (W - w) / 2, by0, w, bh, t(keys[i]), bs, 14, M, Down); by0 += bh + gap; }
+        woodButton(ids[i], hits, (W - w) / 2, by0, w, bh, t(keys[i]), bs, M, Down); by0 += bh + gap; }
     // match length picker
     float mTop = by0 - gap + 12; TextStyle ms = TS(clampf(W * .015f, 12.8f, 15.2f));
     std::string lab = t("matchLength"); textCenter(lab, ms, W / 2.f, mTop, C(0xE8C98A));
@@ -450,7 +455,7 @@ void Ui::settings() {
         y += r.h + gap;
     }
     TextStyle rs = TS(16, false, 16 * .08f); float rw = textWidth(t("reset"), rs) + 56 + 4;
-    woodButton("btn-reset", hits, (W - rw) / 2.f, y, rw, btnH, t("reset"), rs, 10, M, Down);
+    woodButton("btn-reset", hits, (W - rw) / 2.f, y, rw, btnH, t("reset"), rs, M, Down);
     EndScissorMode();
 }
 
@@ -502,7 +507,7 @@ void Ui::stats() {
         drawDashRow(x0, ly + 5 + hl + 5, inner, rgb(g_pal.border, .35f)); ly += 5 + hl + 5 + 1;
     }
     EndScissorMode(); y += listH + 14;
-    float bw = textWidth(t("resetStats"), bs) + 44 + 4; woodButton("btn-reset-stats", hits, (W - bw) / 2.f, y, bw, btnH, t("resetStats"), bs, 8, M, Down);
+    float bw = textWidth(t("resetStats"), bs) + 44 + 4; woodButton("btn-reset-stats", hits, (W - bw) / 2.f, y, bw, btnH, t("resetStats"), bs, M, Down);
 }
 
 // ───────────────────────────── HOW TO PLAY (#9) ─────────────────────────────
@@ -723,9 +728,9 @@ void Ui::join() {
     const float bh = 4 + 18 + lh("CONNECT", hint);
     const std::string connect = t("joinConnect"), back = t("back");
     const float bw = std::max(150.f, textWidth(connect, hint) + 48);
-    woodButton("btn-join-connect", hits, cx - bw - 10, yy, bw, bh, connect, hint, 12, M, Down);
+    woodButton("btn-join-connect", hits, cx - bw - 10, yy, bw, bh, connect, hint, M, Down);
     const float bw2 = std::max(150.f, textWidth(back, hint) + 48);
-    woodButton("btn-join-back", hits, cx + 10, yy, bw2, bh, back, hint, 12, M, Down);
+    woodButton("btn-join-back", hits, cx + 10, yy, bw2, bh, back, hint, M, Down);
 
     // #33: tables heard over UDP, tap one to join without typing an address.
     yy += bh + 18;
@@ -856,7 +861,7 @@ void Ui::lobby() {
     y += cardH + 12;
     textCenter(status, ps, W / 2.f, y, C(g_pal.cream, .66f)); y += lh(status, ps) + 16;
     TextStyle bs = TS(16, false, 1.28f); float bw = textWidth(t("startGame"), bs) + 56 + 4;
-    woodButton("btn-start", hits, (W - bw) / 2.f, y, bw, btnH, t("startGame"), bs, 10, M, Down);
+    woodButton("btn-start", hits, (W - bw) / 2.f, y, bw, btnH, t("startGame"), bs, M, Down);
 }
 
 // ───────────────────────────── GAMEPLAY ─────────────────────────────
@@ -1345,7 +1350,7 @@ void Ui::modalConfirm() {
     Rectangle r = modalBox(W, H, contentW, contentH, std::min(360.f, W * .8f)); drawModalBox(r);
     float cx = r.x + r.width / 2, y = r.y + 28;
     textCenter(title, h3, cx, y, C(0xE8C98A)); y += lh(title, h3) + 10; textCenter(body, ps, cx, y, C(g_pal.cream, .82f)); y += lh(body, ps) + 20;
-    woodButton("btn-leave-yes", hits, cx - row / 2, y, wa, bh, a, bs, 10, M, Down); woodButton("btn-leave-no", hits, cx - row / 2 + wa + 14, y, wb, bh, b, bs, 10, M, Down);
+    woodButton("btn-leave-yes", hits, cx - row / 2, y, wa, bh, a, bs, M, Down); woodButton("btn-leave-no", hits, cx - row / 2 + wa + 14, y, wb, bh, b, bs, M, Down);
 }
 void Ui::modalRound() {
     DrawRectangle(0, 0, W, H, C(0, .58f));
@@ -1363,7 +1368,7 @@ void Ui::modalRound() {
     textCenter(title, h3, cx, y, S->ro.tie ? C(0xE8C98A) : S->ro.mine ? C(g_pal.cyan) : C(0xE8C98A)); y += lh(title, h3) + 14;
     float inner = r.width - 72;
     for (size_t i = 0; i < lines.size(); ++i) { textTop(lines[i], ls, lx + 4, y + 6, C(0xE8C98A)); if (i + 1 < lines.size()) drawDashRow(lx, y + 6 + lh("A", ls) + 6, inner, rgb(g_pal.border, .4f)); y += liH; }
-    y += 20 - 1 + 0; woodButton("btn-again", hits, cx - row / 2, y, wa, bh, a, bs, 10, M, Down); woodButton("btn-home", hits, cx - row / 2 + wa + 14, y, wb, bh, b, bs, 10, M, Down);
+    y += 20 - 1 + 0; woodButton("btn-again", hits, cx - row / 2, y, wa, bh, a, bs, M, Down); woodButton("btn-home", hits, cx - row / 2 + wa + 14, y, wb, bh, b, bs, M, Down);
 }
 void Ui::modalMatch() {
     DrawRectangle(0, 0, W, H, C(0, .58f));
@@ -1375,7 +1380,7 @@ void Ui::modalMatch() {
     Rectangle r = modalBox(W, H, contentW, contentH, std::min(360.f, W * .8f)); drawModalBox(r);
     float cx = r.x + r.width / 2, y = r.y + 28;
     textCenter(title, h3, cx, y, S->matchOverMine ? C(g_pal.cyan) : C(0xE8C98A)); y += lh(title, h3) + 10; textCenter(body, ps, cx, y, C(g_pal.cream, .82f)); y += lh(body, ps) + 20;
-    woodButton("btn-newmatch", hits, cx - row / 2, y, wa, bh, a, bs, 10, M, Down); woodButton("btn-match-home", hits, cx - row / 2 + wa + 14, y, wb, bh, b, bs, 10, M, Down);
+    woodButton("btn-newmatch", hits, cx - row / 2, y, wa, bh, a, bs, M, Down); woodButton("btn-match-home", hits, cx - row / 2 + wa + 14, y, wb, bh, b, bs, M, Down);
 }
 
 // #19: scrollable in-game log, built from public host events only.
@@ -1433,7 +1438,7 @@ void Ui::modalLog() {
     y += listH + 16;
     float bw = textWidth(closeLab, bs) + 56 + 4;
     woodButton("btn-log-close", hits, cx - bw / 2.f, y, bw, 2 + 20 + lh(closeLab, bs),
-               closeLab, bs, 10, M, Down);
+               closeLab, bs, M, Down);
 }
 
 void setAssetDir(const std::string& d) { g_assetDir = d; }
