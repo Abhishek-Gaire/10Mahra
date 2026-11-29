@@ -263,7 +263,7 @@ void Ui::home() {
         fanAt(72, 152, 180.f);             // top-left
         fanAt(W - 72, 152, 180.f);         // top-right
         fanAt(72, H - 118, 0.f);           // bottom-left
-        fanAt(W - 72, H - 118, 0.f);       // bottom-right (host panel paints over it)
+        fanAt(W - 72, H - 118, 0.f);       // bottom-right
     }
 
     // title
@@ -277,19 +277,19 @@ void Ui::home() {
     TextStyle tg = TS(clampf(W * .0135f, 9.6f, 13.6f), false, clampf(W * .0135f, 9.6f, 13.6f) * .34f);
     const std::string tag = upper("Nepali Card Game · 2v2 · Three Tens Win");
     float tgTop = titleBottom + 10; textCenter(tag, tg, W / 2.f, tgTop, C(g_pal.cream, .62f));
-    float menuTop = tgTop + lh(tag, tg) + clampf(H * .07f, 36, 76), gap = clampf(H * .020f, 10, 18);
-    // wood buttons: play / join (#24) / settings / stats / how-to
+    float menuTop = tgTop + lh(tag, tg) + clampf(H * .05f, 24, 52), gap = clampf(H * .012f, 6, 10);
+    // wood buttons: play / join (#24) / settings / stats / how-to / host info
     TextStyle bs = TS(clampf(W * .022f, 15.2f, 24.f), false, clampf(W * .022f, 15.2f, 24.f) * .08f);
-    float bw = std::max(clampf(W * .30f, 210, 330), 0.f), bh = 4 + 22 + lh("PLAY", bs), by0 = menuTop;
-    const char* ids[6] = { "btn-play", "btn-join", "btn-settings", "btn-stats", "btn-howto",
-                          "btn-bt-host" };
-    const char* keys[6] = { "play", "join", "settings", "stats", "howTo", "btHost" };
-    const int count = S->btAvailable ? 6 : 5;  // #35: Bluetooth host on Android only
+    float bw = std::max(clampf(W * .30f, 210, 330), 0.f), bh = 14 + lh("PLAY", bs), by0 = menuTop;
+    const char* ids[7] = { "btn-play", "btn-join", "btn-settings", "btn-stats", "btn-howto",
+                          "btn-host", "btn-bt-host" };
+    const char* keys[7] = { "play", "join", "settings", "stats", "howTo", "host", "btHost" };
+    const int count = S->btAvailable ? 7 : 6;  // #35: Bluetooth host on Android only
     for (int i = 0; i < count; ++i) {
         float w = std::max(bw, textWidth(t(keys[i]), bs) + 4 + 88);
         woodButton(ids[i], hits, (W - w) / 2, by0, w, bh, t(keys[i]), bs, 14, M, Down); by0 += bh + gap; }
     // match length picker
-    float mTop = by0 - gap + 18; TextStyle ms = TS(clampf(W * .015f, 12.8f, 15.2f));
+    float mTop = by0 - gap + 12; TextStyle ms = TS(clampf(W * .015f, 12.8f, 15.2f));
     std::string lab = t("matchLength"); textCenter(lab, ms, W / 2.f, mTop, C(0xE8C98A));
     float oTop = mTop + lh(lab, ms) + 8; // values match the host's Rules.matchTarget cycle (#13)
     const char* tg2[4] = { "unlimited", "3", "5", "7" }; int tv[4] = { 0, 3, 5, 7 };
@@ -305,7 +305,7 @@ void Ui::home() {
         DrawTexture(tx, (int)r.x, (int)r.y, WHITE);
         textTop(s, b, ox + 15, oTop + 7, act ? C(0x1A0A00) : C(g_pal.cream));
         hits.push_back({ "match-" + std::to_string(tv[i]), r, tv[i], true }); ox += widths[i] + 8; }
-    hostPanel();  // #12: LAN address + join QR, drawn on the right of Home
+    // #12: the LAN address / join QR lives on its own Host screen, not on Home.
     // version
     TextStyle vs = TS(12.8f, false, 12.8f * .08f); std::string ver = "v1.0.0 \u00a0|\u00a0 © 2026 \u00a0|\u00a0 नेपाली तास";
     float vtop = H - 14 - 12.8f - lh(ver, vs); textCenter(ver, vs, W / 2.f, vtop, C(0xC4A882));
@@ -572,19 +572,36 @@ void Ui::howTo() {
     textCenter(t("howToTip"), ps, W / 2.f, y, C(0xC4A882));
 }
 
-// ───────────────────────── HOST CARD (#12) ────────────────────────────
-void Ui::hostPanel() {
-    if (W < 980 || H < 560) return;  // keep narrow layouts uncluttered
-    const float pw = clampf(W * .22f, 220, 300);
-    TextStyle hs = TS(15, true, 1.5f), ips = TS(clampf(W * .012f, 10.5f, 13.f)),
-              small = TS(clampf(W * .0105f, 9.f, 11.f));
+// ───────────────────────── HOST SCREEN (#12) ──────────────────────────
+void Ui::hostScreen() {
+    DrawTexture(homeBg(W, H, false, true), 0, 0, WHITE);
+    {  // back button (top-left), same control as the other secondary screens
+        TextStyle bs = TS(16.8f); std::string lab = t("back");
+        float w = textWidth(lab, bs) + 34, h = lh(lab, bs) + 18;
+        Rectangle r{ 18, 18, (float)snap(18 + w) - 18, (float)snap(18 + h) - 18 };
+        bool hov = CheckCollisionPointRec(M, r);
+        DrawTexture(boxTex(std::string("back") + (hov ? "h" : "n") + std::to_string((int)r.width) + "x" + std::to_string((int)r.height), r.width, r.height, 8,
+                           rgb(0, hov ? .5f : .25f), rgb(g_pal.gold, .4f), 1), 18, 18, WHITE);
+        textTop(lab, bs, 35, 27, C(g_pal.cream)); hits.push_back({ "btn-back", r, -1, true });
+    }
+    const float pw = std::min(460.f, W * .88f);
+    const float maxQr = std::min(280.f, H * .40f);
+    hostPanel((W - pw) / 2.f, std::max(70.f, H * .115f), pw, maxQr);
+}
+
+void Ui::hostPanel(float x, float y, float pw, float maxQr) {
+    TextStyle hs = TS(clampf(pw * .055f, 15, 22), true, 1.5f),
+              ips = TS(clampf(pw * .032f, 10.5f, 15.f)),
+              small = TS(clampf(pw * .026f, 9.f, 12.f));
     nepali::QrCode qr;
     const bool ok = S->hasHost && nepali::encodeQr(S->hostUrl, qr);
     const int quiet = 3;
     int scale = 2, texSize = 0;
     if (ok) {
-        scale = std::max(2, static_cast<int>((pw - 36) / (qr.size + 2 * quiet)));
-        texSize = (qr.size + 2 * quiet) * scale;
+        const int cells = qr.size + 2 * quiet;
+        scale = std::max(2, std::min(static_cast<int>((pw - 36) / cells),
+                                     static_cast<int>(maxQr / cells)));
+        texSize = cells * scale;
     }
     // #34: hotspot status and setup steps share the card with the QR. App
     // rechecks the AP interface every second, so a live toggle is reflected.
@@ -605,7 +622,6 @@ void Ui::hostPanel() {
         for (const auto& line : wrapLines(s, small, pw - 20)) hotLines.push_back(line);
     const float ph = 44 + (ok ? static_cast<float>(texSize) : 30.f) + 92.f
                    + (hotLines.empty() ? 0.f : 12.f + hotLines.size() * lh("A", small));
-    const float x = W - pw - 26, y = H * .26f;
     Rectangle pr{ (float)snap(x), (float)snap(y), (float)snap(pw), (float)snap(ph) };
     Texture2D& panel = cached("hostpanel" + std::to_string((int)pr.width) + "x" + std::to_string((int)pr.height), [&] {
         Canvas c((int)pr.width + 40, (int)pr.height + 40); float ox = 20, oy = 20;
@@ -1425,7 +1441,7 @@ void Ui::scene() {
     if (S->scene == "join") join();
     else if (S->scene == "home") home(); else if (S->scene == "lobby") lobby();
     else if (S->scene == "settings") settings(); else if (S->scene == "stats") stats();
-    else if (S->scene == "howto") howTo(); else gameplay();
+    else if (S->scene == "howto") howTo(); else if (S->scene == "host") hostScreen(); else gameplay();
 }
 void Ui::overlays() {
     if (S->scene == "gameplay") {

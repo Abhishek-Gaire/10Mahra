@@ -45,6 +45,13 @@ TEST_CASE("px bridge: the #9 how-to scene reaches the px renderer") {
     CHECK(toPxState(state).scene == "howto");
 }
 
+TEST_CASE("px bridge: the Host screen reaches the px renderer") {
+    ClientState state;
+    REQUIRE(state.apply({{"type", "scene"}, {"name", "host"}}));
+    CHECK(state.scene() == Scene::Host);
+    CHECK(toPxState(state).scene == "host");
+}
+
 TEST_CASE("px bridge: the #23 lobby sees real seat occupancy, not invented seats") {
     ClientState state;
     state.setMySeat(2);

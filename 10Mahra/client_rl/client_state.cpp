@@ -60,6 +60,7 @@ Scene sceneFrom(const std::string& name) {
     if (name == "settings") return Scene::Settings;
     if (name == "stats") return Scene::Stats;
     if (name == "howto") return Scene::HowTo;
+    if (name == "host") return Scene::Host;
     if (name == "gameplay") return Scene::Gameplay;
     return Scene::Home;
 }

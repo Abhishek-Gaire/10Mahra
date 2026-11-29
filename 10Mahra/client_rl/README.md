@@ -87,6 +87,8 @@ are themeable but the wood grain itself is fixed. Android build steps live in
   fall back to the CPU-rasterised versions when GLSL cannot compile), and draws
   a card-back wipe for scene transitions. Headless maths tests live in
   `tests/test_fx.cpp` and `tests/test_anim.cpp`.
+- The LAN address and join QR (#12) live on their own `host` scene, reached by
+  the Home button `btn-host`; `hostPanel()` is shared by that screen only.
 - `input.hpp` — the single input seam (`PointerTracker` for mouse/touch press
   and drag, `ActionTracker` for arrows/WASD/D-pad/stick + Enter/A/Esc/B).
   `theme.hpp` holds the #7 palettes (Emerald / Midnight / Crimson) applied to

@@ -58,17 +58,19 @@ TEST_CASE("px hits: home buttons and match picker send host commands") {
     f.dispatch(f.hit("btn-settings"));
     f.dispatch(f.hit("btn-stats"));
     f.dispatch(f.hit("btn-howto"));           // #9
+    f.dispatch(f.hit("btn-host"));
     f.dispatch(f.hit("btn-howto-back"));
     f.dispatch(f.hit("match-3", 3));
-    REQUIRE(f.sent.size() == 6);
+    REQUIRE(f.sent.size() == 7);
     // #23: Play opens the lobby; Start there is what actually deals.
     CHECK(f.sent[0] == nlohmann::json({{"type", "goto_scene"}, {"scene", "lobby"}}));
     CHECK(f.sent[1] == nlohmann::json({{"type", "goto_scene"}, {"scene", "settings"}}));
     CHECK(f.sent[2] == nlohmann::json({{"type", "goto_scene"}, {"scene", "stats"}}));
     CHECK(f.sent[3] == nlohmann::json({{"type", "goto_scene"}, {"scene", "howto"}}));
-    CHECK(f.sent[4] == nlohmann::json({{"type", "goto_scene"}, {"scene", "home"}}));
-    CHECK(f.sent[5]["type"] == "set_rules");
-    CHECK(f.sent[5]["rules"]["matchTarget"] == 3);
+    CHECK(f.sent[4] == nlohmann::json({{"type", "goto_scene"}, {"scene", "host"}}));
+    CHECK(f.sent[5] == nlohmann::json({{"type", "goto_scene"}, {"scene", "home"}}));
+    CHECK(f.sent[6]["type"] == "set_rules");
+    CHECK(f.sent[6]["rules"]["matchTarget"] == 3);
 }
 
 TEST_CASE("px hits: lobby seat cards, start and back send host commands (#23)") {

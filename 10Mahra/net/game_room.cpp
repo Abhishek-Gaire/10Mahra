@@ -358,7 +358,8 @@ void GameRoom::processMessage(PeerId peer, const nlohmann::json& msg) {
     } else if (type == "goto_scene") {
         const std::string scene = msg.value("scene", std::string("home"));
         if (scene != "home" && scene != "lobby" && scene != "settings" &&
-            scene != "gameplay" && scene != "stats" && scene != "howto") return;
+            scene != "gameplay" && scene != "stats" && scene != "howto" &&
+            scene != "host") return;
         if (scene != "gameplay") session_.reset();
         scenes_.loadScene(scene);
         snapshotDirty_ = true;

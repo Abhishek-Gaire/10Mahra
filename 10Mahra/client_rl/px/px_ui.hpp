@@ -135,7 +135,8 @@ public:
 private:
     int W, H;
     const UiState* S = nullptr; Vector2 M{}; bool Down = false;
-    void home(); void hostPanel(); void join(); void lobby(); void settings(); void stats(); void howTo(); void gameplay();
+    void home(); void hostScreen(); void hostPanel(float x, float y, float pw, float maxQr);
+    void join(); void lobby(); void settings(); void stats(); void howTo(); void gameplay();
     void modalTrump(); void modalConfirm(); void modalRound(); void modalMatch(); void modalLog();
     void statusDot(); void toastLayer();
     void scene(); void overlays();

@@ -74,9 +74,11 @@ bool dispatchPxHit(const px::HitRect& hit, PxHitContext& ctx, const PxSend& send
         // #23: taking an empty seat is a host command; it never picks cards.
         if (hit.index >= 0 && hit.index < 4)
             send(ClientState::takeSeat(hit.index));
-    } else if (id == "btn-settings" || id == "btn-stats" || id == "btn-howto") {
+    } else if (id == "btn-settings" || id == "btn-stats" || id == "btn-howto" ||
+               id == "btn-host") {
         const char* scene = id == "btn-settings" ? "settings"
                           : id == "btn-stats"   ? "stats"
+                          : id == "btn-host"    ? "host"
                                                 : "howto";
         send({{"type", "goto_scene"}, {"scene", scene}});
     } else if (id == "btn-back" || id == "btn-stats-back" || id == "btn-howto-back") {

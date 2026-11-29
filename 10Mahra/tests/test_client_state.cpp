@@ -67,6 +67,14 @@ TEST_CASE("client state: welcome carries seat, scene, settings and stats") {
     CHECK(state.settings().theme == "Midnight");
 }
 
+TEST_CASE("client state: the Host screen is a regular scene") {
+    ClientState state;
+    CHECK(state.apply({{"type", "scene"}, {"name", "host"}}));
+    CHECK(state.scene() == Scene::Host);
+    CHECK(state.apply({{"type", "scene"}, {"name", "home"}}));
+    CHECK(state.scene() == Scene::Home);
+}
+
 TEST_CASE("client state: private events only apply to our seat") {
     ClientState state;
     state.setMySeat(1);

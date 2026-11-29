@@ -208,7 +208,8 @@ rl_stop
   a click must be held for several frames (`rl_click` does this).
 - Click targets are px hit ids handled in `px_hits.cpp`: `btn-play`,
   `btn-start` (lobby), `btn-lobby-back`, `btn-settings`, `btn-stats`,
-  `btn-howto`, `btn-back`, `btn-stats-back`, `btn-howto-back`, `btn-hint`,
+  `btn-howto`, `btn-host` (LAN address / QR screen), `btn-back`,
+  `btn-stats-back`, `btn-howto-back`, `btn-hint`,
   `btn-leave` (then `btn-leave-yes` / `btn-leave-no`), `btn-log`,
   `btn-log-close`, `trump-btn` (four suit buttons), `btn-again`, `btn-home`,
   `btn-match-home`, `btn-newmatch`, `btn-reset`, `btn-reset-stats`. Cards in the

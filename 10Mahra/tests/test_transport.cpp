@@ -277,7 +277,7 @@ TEST_CASE("a fifth peer is a spectator until it joins a freed seat (#23)") {
     CHECK(findSeatDeal(sent, seated[0], 2) == nullptr);  // never broadcast a hand
 }
 
-TEST_CASE("the host routes the lobby scene but rejects unknown scenes (#23)") {
+TEST_CASE("the host routes lobby and host scenes but rejects unknown scenes (#23)") {
     LoopbackTransport net;
     GameRoom room(net, "", "");
     PeerId host = net.connect();
@@ -290,6 +290,14 @@ TEST_CASE("the host routes the lobby scene but rejects unknown scenes (#23)") {
     const auto* scene = findFor(sent, host, "scene");
     REQUIRE(scene != nullptr);
     CHECK((*scene)["name"] == "lobby");
+
+    net.clearSent();
+    room.enqueueMessage(host, nlohmann::json{{"type", "goto_scene"}, {"scene", "host"}});
+    room.pump();
+    const auto hostSent = net.sent();  // keep the vector alive for findFor's pointer
+    const auto* hostScene = findFor(hostSent, host, "scene");
+    REQUIRE(hostScene != nullptr);
+    CHECK((*hostScene)["name"] == "host");
 
     net.clearSent();
     room.enqueueMessage(host, nlohmann::json{{"type", "goto_scene"}, {"scene", "bogus"}});
