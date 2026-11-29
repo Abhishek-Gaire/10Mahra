@@ -726,7 +726,6 @@ Card GameSession::chooseAiCardFor(int seat, std::mt19937& rng) const {
     // #42 experiment seam: an explicit per-seat override wins over the global
     // rule so paired matches can put two policies on the same deal.
     const AiDifficulty diff = seatDiffSet_[seat] ? seatDiff_[seat] : rules_.aiDifficulty;
-    const unsigned fl = seatDiffSet_[seat] ? seatFlags_[seat] : 0u;
     auto byStrength = [](const Card& a, const Card& b) { return a.strength() < b.strength(); };
 
     std::vector<Card> legal;
@@ -795,30 +794,6 @@ Card GameSession::chooseAiCardFor(int seat, std::mt19937& rng) const {
                 }
             }
         }
-        // H4 (256): lead trump when we hold a clear trump majority.
-        if (diff == AiDifficulty::Hard && (fl & 256u)) {
-            int myTrump = 0;
-            for (const Card& cc : hand) if (cc.suit == trump_) ++myTrump;
-            const int unseenTrump = aiMemory_.unseen(seat, trump_, hand);
-            bool haveTrumpLegal = false;
-            for (const Card& cc : legal) if (cc.suit == trump_) haveTrumpLegal = true;
-            if (haveTrumpLegal && myTrump >= 4 && myTrump > unseenTrump) {
-                const Card* t = nullptr;
-                for (const Card& cc : legal)
-                    if (cc.suit == trump_ && (!t || cc.strength() > t->strength())) t = &cc;
-                if (t) return *t;
-            }
-        }
-        // H3 (32): lead high cards of a suit where we hold the ten.
-        if (diff == AiDifficulty::Hard && (fl & 32u)) {
-            const Card* best = nullptr;
-            for (const Card& cc : pool) {
-                bool hasTen = false;
-                for (const Card& t : hand) if (t.rank == Rank::Ten && t.suit == cc.suit) hasTen = true;
-                if (hasTen && cc.strength() >= 11 && (!best || cc.strength() > best->strength())) best = &cc;
-            }
-            if (best) return *best;
-        }
         // H6 (baked in): lead the highest master card — a card whose higher
         // ranks are all in hand or already played cannot be beaten in its suit.
         // Fall through to the old highest-card rule when there is no master.
@@ -827,18 +802,6 @@ Card GameSession::chooseAiCardFor(int seat, std::mt19937& rng) const {
             for (const Card& cc : pool)
                 if (isMaster(cc) && (!best || cc.strength() > best->strength())) best = &cc;
             if (best) return *best;
-        }
-        // 512: with no master, lead from the suit opponents most likely follow.
-        if (diff == AiDifficulty::Hard && (fl & 512u)) {
-            const Card* pick = nullptr; int bestUnseen = -1;
-            for (const Card& cc : pool) {
-                if (cc.rank == Rank::Ten) continue;
-                const int u = aiMemory_.unseen(seat, cc.suit, hand);
-                if (u > bestUnseen || (u == bestUnseen && pick && cc.strength() > pick->strength())) {
-                    bestUnseen = u; pick = &cc;
-                }
-            }
-            if (pick) return *pick;
         }
         return *std::max_element(pool.begin(), pool.end(), byStrength);
     }
@@ -963,10 +926,6 @@ Card GameSession::chooseAiCardFor(int seat, std::mt19937& rng) const {
                 for (const Card& c : legal)
                     if (c.rank == Rank::Ten && c.suit == partnerCard.suit) return c;
         }
-        // F4 (8): overtake with a ten on the table when we are not last.
-        if ((fl & 8u) && tenInTrick && !last)
-            for (const Card& c : legal)
-                if (score(c) > currentBest) return c;
         return dumpCard();
     }
 
@@ -986,18 +945,13 @@ Card GameSession::chooseAiCardFor(int seat, std::mt19937& rng) const {
                           aiMemory_.knownVoid((seat + 1) % 4, trump_);
 
     // Opponent winning and a ten is in the trick: cut with the cheapest trump.
-    // Flag 1024 disables this branch (measured behaviour-identical, doc §6).
-    if (!(fl & 1024u) && tenInTrick && !opponentTrumped && (last || earlyCut))
+    // (Phase 6 removes this branch — it picks the same card as the loop below.)
+    if (tenInTrick && !opponentTrumped && (last || earlyCut))
         for (const Card& c : legal)
             if (c.suit == trump_ && score(c) > currentBest) return c;
 
-    for (const Card& c : legal) {                    // cheapest card that wins
-        if (score(c) > currentBest) {
-            // H1 (16): do not trump a trick with no ten. Measured harmful.
-            if ((fl & 16u) && !tenInTrick && c.suit == trump_ && led != trump_) continue;
-            return c;
-        }
-    }
+    for (const Card& c : legal)                      // cheapest card that wins
+        if (score(c) > currentBest) return c;
     return dumpCard();
 }
 

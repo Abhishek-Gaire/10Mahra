@@ -501,6 +501,10 @@ struct MixedResult {
 inline MixedResult mixedMatch(int games, unsigned seed, AiDifficulty cd, unsigned cf,
                               AiDifficulty bd, unsigned bf) {
     if (games <= 0) throw std::runtime_error("mixed match: games must be positive");
+    // Flag arguments are kept so the documented `match` commands still parse,
+    // but the Hard feature flags were retired in Phase 5.
+    (void)cf;
+    (void)bf;
     const char* ctx = "mixed";
     MixedResult res;
     std::mt19937 rng{seed};
@@ -527,8 +531,8 @@ inline MixedResult mixedMatch(int games, unsigned seed, AiDifficulty cd, unsigne
             SIM_ASSERT(g.fromJson(dealSnapshot(hands, deck, dealer, picker, base)),
                        "snapshot rejected");
             for (int seat = 0; seat < 4; ++seat)
-                if (seat % 2 == candTeam) g.setSeatDifficulty(seat, cd, cf);
-                else                      g.setSeatDifficulty(seat, bd, bf);
+                if (seat % 2 == candTeam) g.setSeatDifficulty(seat, cd);
+                else                      g.setSeatDifficulty(seat, bd);
             std::vector<nlohmann::json> ev;
             SIM_ASSERT(g.pickTrump(picker, trump, ev) == GameSession::PickResult::Ok,
                        "trump pick failed");

@@ -83,12 +83,11 @@ public:
     const Rules& rules() const { return rules_; }
     // #16: seed the Easy AI's random legal-card picks so tests/sim are repeatable.
     void setAiSeed(unsigned seed) { aiRng_.seed(seed); }
-    // Experiment seam: per-seat difficulty override + Hard feature flags.
-    // Flags are a bitmask (see HARD_AI_OPTIMIZATION.md §3); 0 = today's Hard.
-    void setSeatDifficulty(int seat, AiDifficulty d, unsigned flags = 0) {
+    // Experiment seam: per-seat difficulty override, used by paired matches.
+    // The Hard feature flags were retired after the winning rules were baked in.
+    void setSeatDifficulty(int seat, AiDifficulty d) {
         if (seat < 0 || seat > 3) return;
         seatDiff_[seat] = d;
-        seatFlags_[seat] = flags;
         seatDiffSet_[seat] = true;
     }
     int matchWins(int team) const { return matchWins_[team]; }
@@ -201,9 +200,8 @@ private:
     int redealCount_ = 0;    // face-card rule retries within the current round
     std::vector<RoundRecord> history_;   // #5, newest last, bounded
     AiMemory aiMemory_;                  // #39: public-play memory, per round
-    // Experiment seam (#42): per-seat overrides for the Hard-AI flag harness.
+    // Experiment seam (#42): per-seat overrides for paired matches.
     std::array<AiDifficulty, 4> seatDiff_{};
-    std::array<unsigned, 4> seatFlags_{};
     std::array<bool, 4> seatDiffSet_{};
     std::mt19937 aiRng_{std::random_device{}()};  // #16: Easy-mode legal picks
 };
