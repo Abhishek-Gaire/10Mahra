@@ -832,19 +832,9 @@ Card GameSession::chooseAiCardFor(int seat, std::mt19937& rng) const {
     const int myTeam = teamOf(seat);
     const bool last = trick_.size() == 3;
     bool opponentTrumped = false;
-    bool tenInTrick = false;
-    for (const auto& pc : trick_) {
+    for (const auto& pc : trick_)
         if (pc.card.suit == trump_ && teamOf(pc.seat) != myTeam) opponentTrumped = true;
-        if (pc.card.rank == Rank::Ten) tenInTrick = true;
-    }
     const bool partnerWinning = bestSeat >= 0 && teamOf(bestSeat) == myTeam;
-
-    // #39: tally the tens our memory says each team has captured. One more ten
-    // decides the round, so dumping a ten becomes unacceptable.
-    int captured[2] = {0, 0};
-    for (const auto& t : aiMemory_.tens)
-        if (t.played && (t.captorTeam == 0 || t.captorTeam == 1))
-            ++captured[t.captorTeam];
 
     // Dump the lowest legal card from the most used-up suit: an exhausted suit
     // can never win a later trick, so that card has the least future value.
@@ -929,27 +919,9 @@ Card GameSession::chooseAiCardFor(int seat, std::mt19937& rng) const {
         return dumpCard();
     }
 
-    // #39: the per-ten records say who played each ten and which team captured
-    // it. If the opponents are one ten from winning and the ten in this trick is
-    // theirs, cutting early is worth it when the next opponent cannot overtrump.
-    bool opponentTenInTrick = false;
-    for (const auto& pc : trick_)
-        if (pc.card.rank == Rank::Ten) {
-            const auto& t = aiMemory_.tens[static_cast<int>(pc.card.suit)];
-            if (t.played && t.playedSeat >= 0 &&
-                teamOf(t.playedSeat) != myTeam)
-                opponentTenInTrick = true;
-        }
-    const bool earlyCut = !last && trick_.size() == 1 && opponentTenInTrick &&
-                          captured[1 - myTeam] >= 2 &&
-                          aiMemory_.knownVoid((seat + 1) % 4, trump_);
-
-    // Opponent winning and a ten is in the trick: cut with the cheapest trump.
-    // (Phase 6 removes this branch — it picks the same card as the loop below.)
-    if (tenInTrick && !opponentTrumped && (last || earlyCut))
-        for (const Card& c : legal)
-            if (c.suit == trump_ && score(c) > currentBest) return c;
-
+    // Phase 6: the old "cut with the cheapest trump" branch is gone. It always
+    // picked the same card as this loop (legal is sorted low -> high, and only
+    // trumps can win when the cut conditions applied). See HARD_AI_OPTIMIZATION.md §6.
     for (const Card& c : legal)                      // cheapest card that wins
         if (score(c) > currentBest) return c;
     return dumpCard();
