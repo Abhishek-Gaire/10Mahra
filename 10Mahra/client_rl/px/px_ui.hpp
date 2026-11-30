@@ -132,6 +132,10 @@ public:
     void drawDragCard(char suit, int rank, Vector2 center, float w, float h,
                       float rotation);
     ~Ui();
+    // Full render-canvas rectangle in design coordinates. Backgrounds and dim
+    // overlays fill this instead of 0,0,W,H (set per frame by the app).
+    Rectangle bg{0, 0, 1280, 720};
+    void drawBg(const Texture2D& t);
     std::vector<HitRect> hits;                                   // rebuilt every draw()
     float settingsScrollMax = 0;                                 // set by settings(): real scroll limit
     Rectangle settingsView{ 0, 0, 0, 0 };                        // set by settings(): scrolling rows viewport

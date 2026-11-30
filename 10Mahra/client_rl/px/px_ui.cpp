@@ -261,7 +261,7 @@ static void goldButton(const std::string& id, std::vector<HitRect>& hits, float 
 static void backButton(std::vector<HitRect>& hits, const std::string& id, Vector2 m);   // defined below (shared polish helpers)
 
 void Ui::home() {
-    DrawTexture(homeBg(W, H, true, false), 0, 0, WHITE);
+    drawBg(homeBg(W, H, true, false));
     // decorative fans in all four corners; the centre is left clear for the
     // title, menu, match label and picker (#47-layout).
     {
@@ -441,7 +441,7 @@ static void checkbox(std::vector<HitRect>& hits, const std::string& id, float x,
 
 // ───────────────────────────── SETTINGS ─────────────────────────────
 void Ui::settings() {
-    DrawTexture(homeBg(W, H, false, true), 0, 0, WHITE);
+    drawBg(homeBg(W, H, false, true));
     backButton(hits, "btn-back", M);
     const bool twoCol = W >= 1000;   // wide windows: two columns, no scrolling at 1280x720
     float gap = clampf(H * .017f, 10, 18); const float pad = clampf(W * .022f, 14, 26), pw = twoCol ? std::min(1020.f, W * .94f) : std::min(560.f, W * .92f), maxH = H * .94f;
@@ -639,7 +639,7 @@ static void goldButton(const std::string& id, std::vector<HitRect>& hits, float 
 }
 
 void Ui::stats() {
-    DrawTexture(homeBg(W, H, false, true), 0, 0, WHITE);
+    drawBg(homeBg(W, H, false, true));
     backButton(hits, "btn-stats-back", M);
     const float pad = clampf(W * .03f, 16, 30), pw = std::min(680.f, W * .94f), maxH = H * .92f, inner = pw - 4 - 2 * pad;
     // Bigger, higher-contrast type: a stat is a big number with a readable caption under it.
@@ -734,7 +734,7 @@ std::vector<std::string> wrapLines(const std::string& text, const TextStyle& s,
 } // namespace
 
 void Ui::howTo() {
-    DrawTexture(homeBg(W, H, false, true), 0, 0, WHITE);
+    drawBg(homeBg(W, H, false, true));
     backButton(hits, "btn-howto-back", M);
     const float pad = clampf(W * .03f, 16, 30), pw = std::min(960.f, W * .92f), maxH = H * .92f, inner = pw - 4 - 2 * pad;
     struct Item { const char* title; const char* body; };
@@ -792,7 +792,7 @@ void Ui::howTo() {
 
 // ───────────────────────── HOST SCREEN (#12) ──────────────────────────
 void Ui::hostScreen() {
-    DrawTexture(homeBg(W, H, false, true), 0, 0, WHITE);
+    drawBg(homeBg(W, H, false, true));
     backButton(hits, "btn-back", M);   // same control as the other secondary screens
     const float pw = std::min(520.f, W * .90f);
     const float maxQr = std::min(240.f, H * .34f);
@@ -919,7 +919,7 @@ void Ui::join() {
                radialGradient(W * .5f, H * .42f, W * .7f, H * .8f,
                               {{rgb(g_pal.feltDark), 0}, {rgb(g_pal.feltDeep), 1}}));
         return c; });
-    DrawTexture(bgTex, 0, 0, WHITE);
+    drawBg(bgTex);
 
     const float pw = clampf(W * .46f, 380, 640);
     TextStyle hs = TS(clampf(W * .026f, 20.f, 31.f), true, 1.5f),
@@ -1029,7 +1029,7 @@ void Ui::join() {
 
 // ───────────────────────────── LOBBY (#23) ─────────────────────────────
 void Ui::lobby() {
-    DrawTexture(homeBg(W, H, false, true), 0, 0, WHITE);
+    drawBg(homeBg(W, H, false, true));
     { // back button (top-left), same widget idiom as settings / how-to
         TextStyle bs = TS(16.8f); std::string lab = t("back"); float w = textWidth(lab, bs) + 34, h = lh(lab, bs) + 18;
         Rectangle r{ 18, 18, (float)snap(18 + w) - 18, (float)snap(18 + h) - 18 };
@@ -1161,6 +1161,12 @@ Texture2D& miniTex(bool vertical, float w, float h) {
         ringRR(c, x, y, w, h, 3, 1, rgb(0xE8D7A8)); return c; });
 }
 } // namespace
+
+// Stretch a W x H background texture over the whole render canvas (`bg`), so the
+// side bands of a wide phone screen are painted instead of left black.
+void Ui::drawBg(const Texture2D& t) {
+    DrawTexturePro(t, {0, 0, (float)t.width, (float)t.height}, bg, {0, 0}, 0.0f, WHITE);
+}
 
 void Ui::drawDragCard(char suit, int rank, Vector2 center, float w, float h,
                       float rotation) {
@@ -1336,15 +1342,15 @@ void Ui::transitionLayer() {
     // rasteriser are un-antialiased, and they read as scratches over a half-dark frame.
     const float f = clampf(S->fade, 0.f, 1.f);
     const float a = f * f * (3.f - 2.f * f);
-    DrawRectangle(0, 0, W, H, C(0, a));
+    DrawRectangleRec(bg, C(0, a));
 }
 
 void Ui::gameplay() {
     const float pulse = 0.5f + 0.5f * std::sin(S->time * 3.2f);  // #1 breathing
     const float breath = 0.6f + 0.4f * pulse;
-    DrawTexture(cached("gpbg" + std::to_string(W), [&] {
+    drawBg(cached("gpbg" + std::to_string(W), [&] {
         Canvas c(W, H); float cx = W * .5f, cy = H * .3f, rad = std::hypot(std::max(cx, W - cx), std::max(cy, H - cy));
-        fillRR(c, 0, 0, (float)W, (float)H, 0, radialGradient(cx, cy, rad, rad, { { rgb(g_pal.feltDark), 0 }, { rgb(g_pal.feltMid), .7f }, { rgb(g_pal.feltDeep), 1 } })); return c; }), 0, 0, WHITE);
+        fillRR(c, 0, 0, (float)W, (float)H, 0, radialGradient(cx, cy, rad, rad, { { rgb(g_pal.feltDark), 0 }, { rgb(g_pal.feltMid), .7f }, { rgb(g_pal.feltDeep), 1 } })); return c; }));
     const float tw = std::min(W * .96f, H * .94f * 1.6f), th = tw / 1.6f, tx = (W - tw) / 2.f, ty = (H - th) / 2.f;
     const float ix = tx + 2, iy = ty + 2, iw = tw - 4, ih = th - 4, cwid = clampf(W * .046f, 44, 64), chei = cwid * 1.42f, hcw = clampf(W * .062f, 52, 84), hch = hcw * 1.42f;
     // static table
@@ -1558,7 +1564,7 @@ void drawModalBox(Rectangle r) {
 }
 
 void Ui::modalTrump() {
-    DrawRectangle(0, 0, W, H, C(0, .12f));
+    DrawRectangleRec(bg, C(0, .12f));
     TextStyle h3 = TS(20, true, 2.f), ps = TS(16); std::string title = t("pickTrump"), body = t("pickTrumpBody");
     int n = (int)S->hand.size(); float cw = 60, ch = cw * 1.42f, handW = n * cw + std::max(0, n - 1) * 8.f, btnRow = 4 * 64 + 3 * 16.f;
     float contentW = std::max({ textWidth(title, h3), textWidth(body, ps), handW, btnRow });
@@ -1582,7 +1588,7 @@ void Ui::modalTrump() {
     }
 }
 void Ui::modalConfirm() {
-    DrawRectangle(0, 0, W, H, C(0, .58f));
+    DrawRectangleRec(bg, C(0, .58f));
     TextStyle h3 = TS(20, true, 2.f), ps = TS(16), bs = TS(16, false, 1.28f);
     std::string title = t("leaveTitle"), body = t("leaveBody"), a = t("yes"), b = t("no");
     float bh = 2 + 20 + lh(a, bs), wa = textWidth(a, bs) + 56, wb = textWidth(b, bs) + 56, row = wa + wb + 14;
@@ -1593,7 +1599,7 @@ void Ui::modalConfirm() {
     woodButton("btn-leave-yes", hits, cx - row / 2, y, wa, bh, a, bs, M, Down); woodButton("btn-leave-no", hits, cx - row / 2 + wa + 14, y, wb, bh, b, bs, M, Down);
 }
 void Ui::modalRound() {
-    DrawRectangle(0, 0, W, H, C(0, .58f));
+    DrawRectangleRec(bg, C(0, .58f));
     TextStyle h3 = TS(20, true, 2.f), ls = TS(15.2f), bs = TS(16, false, 1.28f);
     std::string title = S->ro.tie ? t("tie") : S->ro.mine ? t("yourTeamWins") : t("opponentsWin");
     std::vector<std::string> lines;
@@ -1611,7 +1617,7 @@ void Ui::modalRound() {
     y += 20 - 1 + 0; woodButton("btn-again", hits, cx - row / 2, y, wa, bh, a, bs, M, Down); woodButton("btn-home", hits, cx - row / 2 + wa + 14, y, wb, bh, b, bs, M, Down);
 }
 void Ui::modalMatch() {
-    DrawRectangle(0, 0, W, H, C(0, .58f));
+    DrawRectangleRec(bg, C(0, .58f));
     TextStyle h3 = TS(20, true, 2.f), ps = TS(16), bs = TS(16, false, 1.28f);
     std::string title = S->matchOverMine ? t("youWonMatch") : t("opponentsWonMatch");
     std::string body = g_ne ? t("matchOver") : "Rounds won — You " + std::to_string(S->matchWins[0]) + " : " + std::to_string(S->matchWins[1]) + " Opponents · first to " + std::to_string(S->matchTarget);
@@ -1625,7 +1631,7 @@ void Ui::modalMatch() {
 
 // #19: scrollable in-game log, built from public host events only.
 void Ui::modalLog() {
-    DrawRectangle(0, 0, W, H, C(0, .58f));
+    DrawRectangleRec(bg, C(0, .58f));
     TextStyle h3 = TS(20, true, 2.f), ls = TS(clampf(W * .0125f, 11.f, 14.f)), bs = TS(16, false, 1.28f);
     const std::string title = t("gameLog");
     const float lineH = lh("Ag", ls) + 10, listH = clampf(H * .5f, 180, 360);

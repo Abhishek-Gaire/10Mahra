@@ -617,7 +617,10 @@ void App::render() {
                       -(GetScreenHeight() - h) / (2.0f * scale)};
     const Pointer p = pointerTracker_.sample(pointerScale_, pointerOffset_);
 
+    pxUi_.bg = canvasRect();  // backgrounds/overlays cover the whole canvas
+
     BeginTextureMode(target_);
+    ClearBackground({0x06, 0x0F, 0x0B, 255});  // felt-deep: never show transparent/black bands
     rlPushMatrix();
     rlTranslatef(canvasOffsetX(), 0, 0);
     drawPxScene(p);
