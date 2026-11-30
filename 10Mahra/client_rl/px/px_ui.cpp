@@ -370,11 +370,21 @@ static Texture2D* logoTex() {
     return t.id != 0 ? &t : nullptr;
 }
 // Logo watermark inside a panel: call right after the panel's fill is drawn and before its text,
-// so the order is panel colour -> logo -> text.
-static void drawPanelLogo(Rectangle r) {
+// so the order is panel colour -> logo -> text. Dense panels use `corner`: a larger, partly
+// cropped bleed at the bottom-right edge that frames the panel instead of sitting under text.
+static void drawPanelLogo(Ui& ui, Rectangle r, bool corner = false) {
     Texture2D* wm = logoTex(); if (!wm) return;
-    const float d = clampf(std::min(r.width, r.height) * .78f, 120.f, 440.f), cx = r.x + r.width / 2, cy = r.y + r.height / 2;
-    DrawTexturePro(*wm, { 0, 0, (float)wm->width, (float)wm->height }, { std::round(cx - d / 2), std::round(cy - d / 2), d, d }, { 0, 0 }, 0.f, C(g_pal.cream, .10f));
+    float d, cx, cy, alpha;
+    if (corner) {
+        d = clampf(std::max(r.width, r.height) * .95f, 260.f, 640.f);
+        cx = r.x + r.width + d * .16f; cy = r.y + r.height + d * .16f; alpha = .07f;
+        ui.beginClip(r.x, r.y, r.width, r.height);
+    } else {
+        d = clampf(std::min(r.width, r.height) * .78f, 120.f, 440.f);
+        cx = r.x + r.width / 2; cy = r.y + r.height / 2; alpha = .10f;
+    }
+    DrawTexturePro(*wm, { 0, 0, (float)wm->width, (float)wm->height }, { std::round(cx - d / 2), std::round(cy - d / 2), d, d }, { 0, 0 }, 0.f, C(g_pal.cream, alpha));
+    if (corner) EndScissorMode();
 }
 // 1px dashed border (3 on / 2 off) at a fractional y: coverage is split between two pixel rows like the browser does
 static void drawDashRow(float x, float y, float w, P col) {
@@ -505,7 +515,7 @@ void Ui::settings() {
         shadowRR(c, x, y, pr.width, pr.height, 14, 0, 1, 0, 0, rgb(g_pal.highlight, .1f), true, x + 2, y + 2, pr.width - 4, pr.height - 4, 12);
         ringRR(c, x, y, pr.width, pr.height, 14, 2, rgb(g_pal.border)); return c; });
     DrawTexture(panel, (int)pr.x - 80, (int)pr.y - 60, WHITE);
-    drawPanelLogo(pr);
+    drawPanelLogo(*this, pr);
     // The title stays pinned; only the rows below it scroll. The scroll limit is
     // derived from the real content height instead of a hard-coded constant.
     const float sTop = py + 2 + pad + h2h + 6;                         // top of the scrolling viewport
@@ -687,7 +697,7 @@ void Ui::stats() {
         shadowRR(c, x, y, pr.width, pr.height, 14, 0, 20, 50, 0, rgb(0, .5f), false, x, y, pr.width, pr.height, 14);
         fillRR(c, x, y, pr.width, pr.height, 14, solid(rgb(g_pal.panel, .97f))); ringRR(c, x, y, pr.width, pr.height, 14, 2, rgb(g_pal.border)); return c; });
     DrawTexture(panel, (int)pr.x - 80, (int)pr.y - 60, WHITE);
-    drawPanelLogo(pr);
+    drawPanelLogo(*this, pr);
     float x0 = px_ + 2 + pad, y = py + 2 + pad;
     textCenter(t("statsTitle"), h2, W / 2.f, y, C(0xE8C98A)); y += lh(t("statsTitle"), h2) + 18;
     // 3 x 2 grid of stat cards
@@ -787,7 +797,7 @@ void Ui::howTo() {
         shadowRR(c, x, y, pr.width, pr.height, 14, 0, 1, 0, 0, rgb(g_pal.highlight, .1f), true, x + 2, y + 2, pr.width - 4, pr.height - 4, 12);
         ringRR(c, x, y, pr.width, pr.height, 14, 2, rgb(g_pal.border)); return c; });
     DrawTexture(panel, (int)pr.x - 80, (int)pr.y - 60, WHITE);
-    drawPanelLogo(pr);
+    drawPanelLogo(*this, pr);
     float x0 = px_ + 2 + pad, y = py + 2 + pad;
     textCenter(t("howTo"), L.h2, W / 2.f, y, C(0xE8C98A)); y += lh(t("howTo"), L.h2) + 8;
     DrawRectangle((int)(W / 2.f - 36), (int)y, 72, 2, C(g_pal.gold, .7f)); y += 16;
@@ -874,7 +884,7 @@ void Ui::hostPanel(float x, float y, float pw, float maxQr) {
         fillRR(c, ox, oy, pr.width, pr.height, 12, solid(rgb(g_pal.panel, .97f)));
         ringRR(c, ox, oy, pr.width, pr.height, 12, 2, rgb(g_pal.border)); return c; });
     DrawTexture(panel, snap(x) - 20, snap(y) - 20, WHITE);
-    drawPanelLogo(pr);
+    drawPanelLogo(*this, pr, true);
     float cx = x + pw / 2.f, yy = y + 14;
     textCenter(t("host"), hs, cx, yy, C(g_pal.gold)); yy += lh(t("host"), hs) + 10;
     if (!ok) {
@@ -970,7 +980,7 @@ void Ui::join() {
         fillRR(c, ox, oy, pw, ph, 14, solid(rgb(g_pal.panel, .97f)));
         ringRR(c, ox, oy, pw, ph, 14, 2, rgb(g_pal.border)); return c; });
     DrawTexture(panel, snap(x) - 20, snap(y) - 20, WHITE);
-    drawPanelLogo({ (float)snap(x), (float)snap(y), pw, ph });
+    drawPanelLogo(*this, { (float)snap(x), (float)snap(y), pw, ph }, true);
 
     const float cx = W / 2.f;
     float yy = y + 24;
@@ -1085,7 +1095,7 @@ void Ui::lobby() {
         shadowRR(c, x, y, pr.width, pr.height, 14, 0, 1, 0, 0, rgb(g_pal.highlight, .1f), true, x + 2, y + 2, pr.width - 4, pr.height - 4, 12);
         ringRR(c, x, y, pr.width, pr.height, 14, 2, rgb(g_pal.border)); return c; });
     DrawTexture(panel, (int)pr.x - 80, (int)pr.y - 60, WHITE);
-    drawPanelLogo(pr);
+    drawPanelLogo(*this, pr, true);
 
     float x0 = px_ + 2 + pad, y = py + 2 + pad;
     textCenter(t("lobby"), h2, W / 2.f, y, C(0xE8C98A)); y += lh(t("lobby"), h2) + 10;
