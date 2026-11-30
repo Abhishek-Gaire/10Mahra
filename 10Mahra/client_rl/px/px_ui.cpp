@@ -376,11 +376,17 @@ static void selectBox(std::vector<HitRect>& hits, const std::string& id, float x
     hits.push_back({ id + "-prev", prev, -1, true });
     hits.push_back({ id, r, -1, true });
 }
-static void textInput(std::vector<HitRect>& hits, const std::string& id, float x, float y, float w, float h, const std::string& text, bool focus) {
+static void textInput(std::vector<HitRect>& hits, const std::string& id, float x, float y, float w, float h, const std::string& text, bool focus, int maxLen = 0, float time = 0.f) {
     Rectangle r{ (float)snap(x), (float)snap(y), (float)(snap(x + w) - snap(x)), (float)(snap(y + h) - snap(y)) };
-    DrawTexture(boxTex("txt" + std::to_string((int)r.width) + "x" + std::to_string((int)r.height), r.width, r.height, 6, rgb(g_pal.panel), rgb(g_pal.border), 1), (int)r.x, (int)r.y, WHITE);
+    DrawTexture(boxTex(std::string(focus ? "txtf" : "txt") + std::to_string((int)r.width) + "x" + std::to_string((int)r.height), r.width, r.height, 6,
+                       focus ? rgb(0x1A0F07) : rgb(g_pal.panel), focus ? rgb(g_pal.gold) : rgb(g_pal.border), focus ? 2.f : 1.f), (int)r.x, (int)r.y, WHITE);
     TextStyle ts = TS(16); float tw = textTop(text, ts, r.x + 11, r.y + (r.height - lh(text, ts)) / 2.f, C(g_pal.cream));
-    if (focus) DrawRectangle((int)(r.x + 11 + tw), (int)(r.y + 10), 1, 20, C(g_pal.cream));
+    if (focus && std::fmod(time, 1.f) < .6f) DrawRectangle((int)(r.x + 11 + tw), (int)(r.y + 10), 1, (int)r.height - 20, C(g_pal.cream));   // blinking caret
+    if (focus && maxLen > 0) {
+        const std::string cnt = std::to_string((int)text.size()) + "/" + std::to_string(maxLen);
+        TextStyle cs = TS(11.f); const float cw = textWidth(cnt, cs);
+        textTop(cnt, cs, r.x + r.width - cw - 8, r.y + (r.height - lh(cnt, cs)) / 2.f, C(g_pal.cream, text.size() >= (size_t)maxLen ? .95f : .45f));
+    }
     hits.push_back({ id, r, -1, true });
 }
 // Slider of width `w` (box height 20): 8px track, 19px gold thumb with a dark rim.
@@ -423,8 +429,10 @@ void Ui::settings() {
                            rgb(0, hov ? .5f : .25f), rgb(g_pal.gold, .4f), 1), 18, 18, WHITE);
         textTop(lab, bs, 18 + 17, 18 + 9, C(g_pal.cream)); hits.push_back({ "btn-back", r, -1, true });
     }
-    const float gap = clampf(H * .022f, 12, 22), pad = clampf(W * .03f, 16, 34), pw = std::min(560.f, W * .92f), maxH = H * .92f;
-    const float inner = pw - 4 - 2 * pad, colW = (inner - 12) / 2, rowFS = clampf(W * .016f, 13.6f, 16.f);
+    const bool twoCol = W >= 1000;   // wide windows: two columns, no scrolling at 1280x720
+    const float gap = clampf(H * .022f, 12, 22), pad = clampf(W * .03f, 16, 34), pw = twoCol ? std::min(1020.f, W * .94f) : std::min(560.f, W * .92f), maxH = H * .92f;
+    const float gutter = 32.f, inner = pw - 4 - 2 * pad, colInner = twoCol ? (inner - gutter) / 2 : inner;
+    const float colW = (colInner - 12) / 2, rowFS = clampf(W * .016f, 13.6f, 16.f);
     TextStyle rl = TS(rowFS);
     struct Row { std::string key; float h; };
     auto labelH = [&](const std::string& s) { float w = textWidth(s, rl); return w > colW ? 2 * lh(s, rl) : lh(s, rl); };
@@ -434,13 +442,19 @@ void Ui::settings() {
         {"#secPlayers", 0}, {"yourName", 40}, {"westName", 40}, {"northName", 40}, {"eastName", 40},
         {"#secRules", 0}, {"startingDealer", 42}, {"dealerRotation", 42}, {"tieRule", 42}, {"matchLength", 0}, {"mustHoldTrump", 24}, {"requireFaceCard", 0},
         {"#secAI", 0}, {"aiDifficulty", 42}, {"aiMemory", 42} };
+    size_t splitIdx = rows.size();   // first row of the right-hand column
+    for (size_t i = 0; i < rows.size(); ++i) if (rows[i].key == "#secRules") splitIdx = i;
     TextStyle secS = TS(12.f, true, 12.f * .18f);
     const float secH = (float)lh("A", secS) + 6.f;
     TextStyle h2s = TS(clampf(W * .026f, 19.2f, 27.2f), true, clampf(W * .026f, 19.2f, 27.2f) * .14f);
     float h2h = (float)lh(t("settings"), h2s), content = h2h + 6 + gap;
+    float colH[2] = { 0.f, 0.f };   // per-column content height
     for (size_t i = 0; i < rows.size(); ++i) { Row& r = rows[i];
-        if (r.key[0] == '#') { r.h = secH + (i ? gap * .7f : 0.f); content += r.h + 6.f; continue; }   // header: extra air above all but the first
-        float lhh = labelH(t(r.key)); if (r.h == 0) r.h = std::max(lhh, (r.key == "matchLength" ? 42.f : 24.f)); else r.h = std::max(r.h, lhh); content += r.h + gap; }
+        const int cc = (twoCol && i >= splitIdx) ? 1 : 0;
+        const bool colTop = i == 0 || (twoCol && i == splitIdx);
+        if (r.key[0] == '#') { r.h = secH + (colTop ? 0.f : gap * .7f); colH[cc] += r.h + 6.f; continue; }   // header: extra air above all but a column's first
+        float lhh = labelH(t(r.key)); if (r.h == 0) r.h = std::max(lhh, (r.key == "matchLength" ? 42.f : 24.f)); else r.h = std::max(r.h, lhh); colH[cc] += r.h + gap; }
+    content += twoCol ? std::max(colH[0], colH[1]) : colH[0] + colH[1];
     float btnH = 2 + 20 + lh(t("reset"), TS(16, false, 1.28f));
     const float askH = (float)lh(t("resetAsk"), TS(16)) + 10.f;   // always reserved, so the panel never jumps
     content += btnH + askH;
@@ -464,20 +478,24 @@ void Ui::settings() {
     settingsView = view;
     textCenter(t("settings"), h2s, W / 2.f, py + 2 + pad, C(0xE8C98A));
     BeginScissorMode((int)view.x, (int)view.y, (int)view.width, (int)view.height);
-    float x0 = px_ + 2 + pad, y = sTop + gap - scroll;
+    const float xBase = px_ + 2 + pad;
+    float y = sTop + gap - scroll;
+    float yc[2] = { y, y };          // running y of the left / right column
     const size_t hitStart = hits.size();
     const char* speeds[] = { "Slow", "Normal", "Fast" }; const char* speedIcons[] = { "turtle", "walk", "run" }; const char* dealers[] = { "South", "West", "North", "East" };
     const char* rots[] = { "House", "Clockwise", "Anti-clockwise", "None" };
     std::string diffs[] = { t("easy"), t("normal"), t("hard") }, ties[] = { t("sameDealer"), t("rotateDealer") };
     std::string mlen = S->matchSelect == 0 ? t("unlimited") : std::to_string(S->matchSelect);
-    float cx0 = x0 + colW + 12;
     for (size_t i = 0; i < rows.size(); ++i) {
         const Row& r = rows[i];
+        const bool rightCol = twoCol && i >= splitIdx;
+        float& y = yc[rightCol ? 1 : 0];                                   // this row's column cursor
+        const float x0 = xBase + (rightCol ? colInner + gutter : 0.f), cx0 = x0 + colW + 12;
         if (r.key[0] == '#') {   // section header: small gold caps + hairline to the right edge
             const std::string sec = upper(t(r.key.substr(1)));
             const float sy = y + r.h - secH, tw = textWidth(sec, secS);
             textTop(sec, secS, x0, sy + 3.f, C(g_pal.gold, .85f));
-            DrawRectangle((int)(x0 + tw + 10), (int)(sy + secH / 2.f), std::max(0, (int)(inner - tw - 10)), 1, C(g_pal.border, .7f));
+            DrawRectangle((int)(x0 + tw + 10), (int)(sy + secH / 2.f), std::max(0, (int)(colInner - tw - 10)), 1, C(g_pal.border, .7f));
             y += r.h + 6.f; continue;
         }
         std::string lab = t(r.key); int lines = textWidth(lab, rl) > colW ? 2 : 1;
@@ -502,18 +520,19 @@ void Ui::settings() {
             btn("lang-en", xE, wE, en, "English"); btn("lang-ne", xN, wN, !en, "नेपाली");
         }
         else if (k == "yourName" || k == "westName" || k == "northName" || k == "eastName") { int ni = k == "yourName" ? 0 : k == "westName" ? 1 : k == "northName" ? 2 : 3;
-            textInput(hits, "name-" + std::to_string(ni), cx0, cy - 20, colW, 40, S->names[ni], S->focusName == ni); }
+            textInput(hits, "name-" + std::to_string(ni), cx0, cy - 20, colW, 40, S->names[ni], S->focusName == ni, 20, S->time); }
         else if (k == "startingDealer") selectBox(hits, "dealer", cx0, cy - 21, colW, 42, dealers[S->startDealer], M);
         else if (k == "dealerRotation") selectBox(hits, "rotation", cx0, cy - 21, colW, 42, rots[S->rotation], M);
         else if (k == "tieRule") selectBox(hits, "tie", cx0, cy - 21, colW, 42, ties[S->tie], M);
-        else if (k == "mustHoldTrump") checkbox(hits, "must-hold", cx0 + colW - 18 - 3, cy - 9, S->mustHoldTrump, { x0 - 8, y - 4, inner + 16, r.h + 8 }, M);
-        else if (k == "requireFaceCard") checkbox(hits, "require-face", cx0 + colW - 18 - 3, cy - 9, S->requireFace, { x0 - 8, y - 4, inner + 16, r.h + 8 }, M);
+        else if (k == "mustHoldTrump") checkbox(hits, "must-hold", cx0 + colW - 18 - 3, cy - 9, S->mustHoldTrump, { x0 - 8, y - 4, colInner + 16, r.h + 8 }, M);
+        else if (k == "requireFaceCard") checkbox(hits, "require-face", cx0 + colW - 18 - 3, cy - 9, S->requireFace, { x0 - 8, y - 4, colInner + 16, r.h + 8 }, M);
         else if (k == "aiDifficulty") selectBox(hits, "difficulty", cx0, cy - 21, colW, 42, diffs[S->difficulty], M);
         else if (k == "aiMemory") selectBox(hits, "memory", cx0, cy - 21, colW, 42,
                                             std::to_string(S->aiMemoryTricks) + " " + t("tricks"), M);
         else if (k == "matchLength") selectBox(hits, "match", cx0, cy - 21, colW, 42, mlen, M);
         y += r.h + gap;
     }
+    y = std::max(yc[0], yc[1]);   // the Reset block sits below both columns
     // Reset is a quiet secondary button and asks before wiping anything.
     auto smallBtn = [&](const std::string& hid, float bx, float by, float bw, float bh2, const std::string& label, P fill, P hoverFill, P border) {
         Rectangle rr{ (float)snap(bx), (float)snap(by), (float)(snap(bx + bw) - snap(bx)), (float)(snap(by + bh2) - snap(by)) };
