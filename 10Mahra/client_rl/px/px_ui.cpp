@@ -49,7 +49,7 @@ const Dict EN = {
     {"match","MATCH"},{"firstTo","first to"},{"matchOver","Match Over"},{"newMatch","New Match"},{"youWonMatch","You won the match!"},
     {"opponentsWonMatch","Opponents won the match"},{"statsTitle","Statistics"},{"roundsPlayed","Rounds played"},{"yourWins","Your wins"},
     {"opponentWins","Opponent wins"},{"winRate","Your win rate"},{"ties","Ties"},{"sweeps","Sweeps"},{"matchesWon","Matches won (you : opponents)"},
-    {"recentRounds","Recent rounds"},{"resetStats","Reset Stats"},{"yourTeam","Your team"},{"opponents","Opponents"},{"tens","Tens"},{"sweepShort","sweep"},
+    {"recentRounds","Recent rounds"},{"noRounds","No rounds played yet"},{"resetStats","Reset Stats"},{"yourTeam","Your team"},{"opponents","Opponents"},{"tens","Tens"},{"sweepShort","sweep"},
     {"you","You"},{"p1","Player 1"},{"p2","Player 2"},{"p3","Player 3"},
     {"roundLabel","ROUND"},{"trickArea","TRICK AREA"},
     {"teamVs","Your Team vs Opponents · dealer:"},{"trump","TRUMP"},
@@ -583,53 +583,118 @@ void Ui::settings() {
 }
 
 // ───────────────────────────── STATS ─────────────────────────────
+// ───────────────────────── shared polish helpers (secondary screens) ─────────────────────────
+using Segs = std::vector<std::pair<std::string, Color>>;
+// Text pieces drawn one after another. Keeping Devanagari and ASCII (digits,
+// addresses) in separate draw calls matters: the #38 atlas only knows whole
+// baked strings, so a mixed string would lose its ASCII part.
+static float segWidth(const Segs& segs, const TextStyle& s) {
+    float w = 0; for (const auto& g : segs) w += textWidth(g.first, s); return w; }
+static void segDraw(const Segs& segs, const TextStyle& s, float x, float top) {
+    for (const auto& g : segs) x += textTop(g.first, s, x, top, g.second); }
+
+// Back button shared by stats / how-to / host: bigger target, clearer border.
+static void backButton(std::vector<HitRect>& hits, const std::string& id, Vector2 m) {
+    TextStyle bs = TS(18.f, true, .4f); const std::string lab = t("back");
+    const float w = textWidth(lab, bs) + 40, h = lh(lab, bs) + 20;
+    Rectangle r{ 18, 18, (float)snap(18 + w) - 18, (float)snap(18 + h) - 18 };
+    const bool hov = CheckCollisionPointRec(m, r);
+    DrawTexture(boxTex(std::string("back2") + (hov ? "h" : "n") + std::to_string((int)r.width) + "x" + std::to_string((int)r.height),
+                       r.width, r.height, 10, rgb(0, hov ? .55f : .38f), rgb(g_pal.gold, hov ? .9f : .6f), 1.5f), (int)r.x, (int)r.y, WHITE);
+    textTop(lab, bs, r.x + (r.width - textWidth(lab, bs)) / 2.f, r.y + (r.height - lh(lab, bs)) / 2.f, C(hov ? g_pal.highlight : g_pal.cream));
+    hits.push_back({ id, r, -1, true });
+}
+
+// Primary call-to-action (gold) so the main button is obvious next to the wooden ones.
+static void goldButton(const std::string& id, std::vector<HitRect>& hits, float x, float y, float w, float h, const std::string& label,
+                       const TextStyle& ts, Vector2 m, bool down) {
+    Rectangle r{ (float)snap(x), (float)snap(y), (float)(snap(x + w) - snap(x)), (float)(snap(y + h) - snap(y)) };
+    const bool hov = CheckCollisionPointRec(m, r), act = hov && down;
+    const int v = act ? 2 : hov ? 1 : 0;
+    Texture2D& tex = cached("gold" + std::to_string((int)r.width) + "x" + std::to_string((int)r.height) + "v" + std::to_string(v), [&] {
+        const int pad = 14; Canvas c((int)r.width + 2 * pad, (int)r.height + 2 * pad);
+        const float bx = pad, by = pad, bw = r.width, bh = r.height;
+        if (act) shadowRR(c, bx, by, bw, bh, 10, 2, 3, 0, 0, rgb(0, .35f), false, bx, by, bw, bh, 10);
+        else shadowRR(c, bx, by, bw, bh, 10, 5, 7, 0, 0, rgb(0, .35f), false, bx, by, bw, bh, 10);
+        fillRR(c, bx, by, bw, bh, 10, linearGradient(160, bw, bh, { { rgb(v == 1 ? 0xF8DC92 : 0xF0CB70), 0 }, { rgb(v == 1 ? 0xD8A63C : 0xC08F2E), 1 } }));
+        shadowRR(c, bx, by, bw, bh, 10, 0, 1, 0, 0, rgb(0xFFFFFF, .35f), true, bx + 2, by + 2, bw - 4, bh - 4, 8);
+        ringRR(c, bx, by, bw, bh, 10, 2, rgb(0x7A5420));
+        return c; });
+    const float off = act ? 3.f : 0.f;
+    DrawTexture(tex, (int)(r.x - 14 + off), (int)(r.y - 14 + off), WHITE);
+    textTop(label, ts, r.x + off + (r.width - textWidth(label, ts)) / 2.f, r.y + off + (r.height - lh(label, ts)) * .5f, C(0x2A1A0E));
+    hits.push_back({ id, r, -1, true });
+}
+
 void Ui::stats() {
     DrawTexture(homeBg(W, H, false, true), 0, 0, WHITE);
-    { TextStyle bs = TS(16.8f); std::string lab = t("back"); float w = textWidth(lab, bs) + 34, h = lh(lab, bs) + 18;
-      Rectangle r{ 18, 18, (float)snap(18 + w) - 18, (float)snap(18 + h) - 18 }; bool hov = CheckCollisionPointRec(M, r);
-      DrawTexture(boxTex(std::string("back") + (hov ? "h" : "n") + std::to_string((int)r.width) + "x" + std::to_string((int)r.height), r.width, r.height, 8, rgb(0, hov ? .5f : .25f), rgb(g_pal.gold, .4f), 1), 18, 18, WHITE);
-      textTop(lab, bs, 35, 27, C(g_pal.cream)); hits.push_back({ "btn-stats-back", r, -1, true }); }
-    const float pad = clampf(W * .03f, 16, 30), pw = std::min(620.f, W * .92f), maxH = H * .86f, inner = pw - 4 - 2 * pad;
-    TextStyle h2 = TS(24, true, 2.4f), h3 = TS(18.72f, true, 1.872f), gs = TS(clampf(W * .016f, 12.8f, 15.2f)), hs = TS(clampf(W * .015f, 12.f, 14.4f)), bs = TS(24, false, 1.92f);
-    const int gl = lh("Ag", gs), hl = lh("Ag", hs);
+    backButton(hits, "btn-stats-back", M);
+    const float pad = clampf(W * .03f, 16, 30), pw = std::min(680.f, W * .94f), maxH = H * .92f, inner = pw - 4 - 2 * pad;
+    // Bigger, higher-contrast type: a stat is a big number with a readable caption under it.
+    TextStyle h2 = TS(28, true, 2.8f), h3 = TS(19, true, 1.9f), cap = TS(clampf(W * .0115f, 13.5f, 15.5f)),
+              big = TS(32, true), wide = TS(24, true), rowTs = TS(clampf(W * .0125f, 14.f, 16.f)), rowB = TS(clampf(W * .0125f, 14.f, 16.f), true),
+              bs = TS(17, true, 1.2f);
+    const int rowL = lh("Ag", rowTs);
     float decided = (float)(S->stWin0 + S->stWin1);
     std::string rate = decided > 0 ? std::to_string((int)std::lround(100.f * S->stWin0 / decided)) + "%" : "–";
-    std::vector<std::pair<std::string, std::string>> items = {
-        { t("roundsPlayed"), std::to_string(S->stRounds) }, { t("yourWins"), std::to_string(S->stWin0) }, { t("opponentWins"), std::to_string(S->stWin1) },
-        { t("winRate"), rate }, { t("ties"), std::to_string(S->stTies) }, { t("sweeps"), std::to_string(S->stSweeps) },
-        { t("matchesWon"), std::to_string(S->stMatch0) + " : " + std::to_string(S->stMatch1) } };
-    int gridRows = ((int)items.size() + 1) / 2; float cell = 5 + gl + 5 + 1, gridH = gridRows * cell + (gridRows - 1) * 8;
-    float listMax = H * .30f, listH = std::min(listMax, (float)S->history.size() * (5 + hl + 5 + 1));
-    float btnH = 4 + 16 + lh(t("resetStats"), bs);
-    float content = lh(t("statsTitle"), h2) + 12 + gridH + 14 + lh(t("recentRounds"), h3) + 12 + listH + 14 + btnH;
+    struct Stat { std::string label, value; uint32_t col; };
+    const std::vector<Stat> tiles = {
+        { t("roundsPlayed"), std::to_string(S->stRounds), g_pal.cream }, { t("yourWins"), std::to_string(S->stWin0), g_pal.cyan },
+        { t("opponentWins"), std::to_string(S->stWin1), 0xE8C98A },      { t("winRate"), rate, g_pal.cyan },
+        { t("ties"), std::to_string(S->stTies), 0xC4A882 },              { t("sweeps"), std::to_string(S->stSweeps), g_pal.gold } };
+    const std::string matchLab = t("matchesWon"), matchVal = std::to_string(S->stMatch0) + " : " + std::to_string(S->stMatch1);
+    const float gap = 12.f, cw = (inner - 2 * gap) / 3.f, cardH = 10 + lh("0", big) + 2 + lh("Ag", cap) + 12, wideH = 14 + lh("0", wide) + 14;
+    const float rowH = rowL + 14.f, listMax = H * .26f;
+    const int nRows = std::min<int>((int)S->history.size(), std::max(1, (int)(listMax / rowH)));
+    const float listH = S->history.empty() ? rowH + 4 : nRows * rowH;
+    const float btnH = 4 + 14 + lh(t("resetStats"), bs);
+    float content = lh(t("statsTitle"), h2) + 18 + 2 * cardH + gap + gap + wideH + 22 + lh(t("recentRounds"), h3) + 10 + listH + 20 + btnH;
     float ph = std::min(maxH, content + 4 + 2 * pad), px_ = (W - pw) / 2.f, py = (H - ph) / 2.f;
     Rectangle pr{ (float)snap(px_), (float)snap(py), (float)(snap(px_ + pw) - snap(px_)), (float)(snap(py + ph) - snap(py)) };
     Texture2D& panel = cached("stpanel" + std::to_string((int)pr.width) + "x" + std::to_string((int)pr.height), [&] {
-        Canvas c((int)pr.width + 160, (int)pr.height + 200); float x = 80, y = 60;       // stats-panel has no outer shadow
-        fillRR(c, x, y, pr.width, pr.height, 14, solid(rgb(g_pal.panel, .96f))); ringRR(c, x, y, pr.width, pr.height, 14, 2, rgb(g_pal.border)); return c; });
+        Canvas c((int)pr.width + 160, (int)pr.height + 200); float x = 80, y = 60;
+        shadowRR(c, x, y, pr.width, pr.height, 14, 0, 20, 50, 0, rgb(0, .5f), false, x, y, pr.width, pr.height, 14);
+        fillRR(c, x, y, pr.width, pr.height, 14, solid(rgb(g_pal.panel, .97f))); ringRR(c, x, y, pr.width, pr.height, 14, 2, rgb(g_pal.border)); return c; });
     DrawTexture(panel, (int)pr.x - 80, (int)pr.y - 60, WHITE);
-    float x0 = px_ + 2 + pad, y = py + 2 + pad; Color cream = C(g_pal.cream);
-    textCenter(t("statsTitle"), h2, W / 2.f, y, C(0xE8C98A)); y += lh(t("statsTitle"), h2) + 12;
-    float cw = (inner - 18) / 2.f;
-    for (size_t i = 0; i < items.size(); ++i) {
-        int col = (int)(i % 2), row = (int)(i / 2); float x = x0 + col * (cw + 18), yy = y + row * (cell + 8);
-        textTop(items[i].first, gs, x + 2, yy + 5, cream); float vw = textWidth(items[i].second, TS(gs.size, true));
-        textTop(items[i].second, TS(gs.size, true), x + cw - 2 - vw, yy + 5, C(g_pal.cyan));
-        drawDashRow(x, yy + cell - 1, cw, rgb(g_pal.border, .4f));
+    float x0 = px_ + 2 + pad, y = py + 2 + pad;
+    textCenter(t("statsTitle"), h2, W / 2.f, y, C(0xE8C98A)); y += lh(t("statsTitle"), h2) + 18;
+    // 3 x 2 grid of stat cards
+    for (size_t i = 0; i < tiles.size(); ++i) {
+        const int col = (int)(i % 3), row = (int)(i / 3);
+        const float x = x0 + col * (cw + gap), yy = y + row * (cardH + gap);
+        DrawTexture(boxTex("stcard" + std::to_string((int)cw) + "x" + std::to_string((int)cardH), cw, cardH, 10, rgb(0, .30f), rgb(g_pal.border, .6f), 1),
+                    snap(x), snap(yy), WHITE);
+        const float vw = textWidth(tiles[i].value, big);
+        textTop(tiles[i].value, big, x + (cw - vw) / 2.f, yy + 10, C(tiles[i].col));
+        TextStyle cs = cap; const float lw = textWidth(tiles[i].label, cs);
+        if (lw > cw - 12) cs.size = std::max(11.f, cs.size * (cw - 12) / lw);      // long Nepali captions shrink instead of overflowing
+        textTop(tiles[i].label, cs, x + (cw - textWidth(tiles[i].label, cs)) / 2.f, yy + 10 + lh("0", big) + 2, C(g_pal.cream, .92f));
     }
-    y += gridH + 14; textCenter(t("recentRounds"), h3, W / 2.f, y, C(0xE8C98A)); y += lh(t("recentRounds"), h3) + 12;
-    BeginScissorMode((int)x0, (int)y, (int)inner, (int)std::max(listH, 1.f));
-    float ly = y;
-    for (int k = (int)S->history.size() - 1; k >= 0; --k) {
-        const auto& r = S->history[k]; std::string lab = r.winnerTeam == -1 ? t("tie") : r.winnerTeam == 0 ? t("yourTeam") : t("opponents");
-        Color lc = r.winnerTeam == -1 ? C(0xC4A882) : r.winnerTeam == 0 ? C(g_pal.cyan) : C(0xE8C98A);
-        std::string left = "R" + std::to_string(r.round) + " · ";
-        float w1 = textTop(left, hs, x0 + 4, ly + 5, cream); textTop(lab, hs, x0 + 4 + w1, ly + 5, lc);
-        std::string det = t("tens") + " " + std::to_string(r.tens0) + ":" + std::to_string(r.tens1) + (r.sweep ? " · " + t("sweepShort") : "");
-        float dw = textWidth(det, hs); textTop(det, hs, x0 + inner - 4 - dw, ly + 5, cream);
-        drawDashRow(x0, ly + 5 + hl + 5, inner, rgb(g_pal.border, .35f)); ly += 5 + hl + 5 + 1;
+    y += 2 * cardH + gap + gap;
+    // full-width "matches won" card: caption left, score right
+    DrawTexture(boxTex("stwide" + std::to_string((int)inner) + "x" + std::to_string((int)wideH), inner, wideH, 10, rgb(0, .30f), rgb(g_pal.border, .6f), 1),
+                snap(x0), snap(y), WHITE);
+    textTop(matchLab, cap, x0 + 16, y + (wideH - lh(matchLab, cap)) / 2.f, C(g_pal.cream, .92f));
+    textTop(matchVal, wide, x0 + inner - 16 - textWidth(matchVal, wide), y + (wideH - lh(matchVal, wide)) / 2.f, C(g_pal.cyan));
+    y += wideH + 22;
+    textCenter(t("recentRounds"), h3, W / 2.f, y, C(0xE8C98A)); y += lh(t("recentRounds"), h3) + 10;
+    if (S->history.empty()) {
+        textCenter(t("noRounds"), rowTs, W / 2.f, y + (listH - lh(t("noRounds"), rowTs)) / 2.f, C(g_pal.cream, .7f));
+    } else {
+        for (int i = 0; i < nRows; ++i) {                       // newest first
+            const auto& r = S->history[S->history.size() - 1 - i]; const float ly = y + i * rowH;
+            if (i % 2 == 0) DrawRectangleRounded({ x0, ly, inner, rowH }, .25f, 4, C(0, .22f));
+            const std::string lab = r.winnerTeam == -1 ? t("tie") : r.winnerTeam == 0 ? t("yourTeam") : t("opponents");
+            const uint32_t lc = r.winnerTeam == -1 ? 0xC4A882 : r.winnerTeam == 0 ? g_pal.cyan : 0xE8C98A;
+            const float ty = ly + (rowH - rowL) / 2.f;
+            const std::string rn = "R" + std::to_string(r.round);
+            textTop(rn, rowB, x0 + 12, ty, C(g_pal.cream, .75f)); textTop(lab, rowB, x0 + 12 + 48, ty, C(lc));
+            Segs det = { { t("tens"), C(g_pal.cream, .85f) }, { " " + std::to_string(r.tens0) + " : " + std::to_string(r.tens1), C(g_pal.cream) } };
+            if (r.sweep) { det.push_back({ "  ·  ", C(g_pal.cream, .6f) }); det.push_back({ t("sweepShort"), C(g_pal.gold) }); }
+            segDraw(det, rowTs, x0 + inner - 12 - segWidth(det, rowTs), ty);
+        }
     }
-    EndScissorMode(); y += listH + 14;
+    y += listH + 20;
     float bw = textWidth(t("resetStats"), bs) + 44 + 4; woodButton("btn-reset-stats", hits, (W - bw) / 2.f, y, bw, btnH, t("resetStats"), bs, M, Down);
 }
 
@@ -658,69 +723,76 @@ std::vector<std::string> wrapLines(const std::string& text, const TextStyle& s,
 
 void Ui::howTo() {
     DrawTexture(homeBg(W, H, false, true), 0, 0, WHITE);
-    { // back button (top-left), same widget idiom as settings and stats
-        TextStyle bs = TS(16.8f); std::string lab = t("back"); float w = textWidth(lab, bs) + 34, h = lh(lab, bs) + 18;
-        Rectangle r{ 18, 18, (float)snap(18 + w) - 18, (float)snap(18 + h) - 18 }; bool hov = CheckCollisionPointRec(M, r);
-        DrawTexture(boxTex(std::string("back") + (hov ? "h" : "n") + std::to_string((int)r.width) + "x" + std::to_string((int)r.height), r.width, r.height, 8,
-                           rgb(0, hov ? .5f : .25f), rgb(g_pal.gold, .4f), 1), 18, 18, WHITE);
-        textTop(lab, bs, 35, 27, C(g_pal.cream)); hits.push_back({ "btn-howto-back", r, -1, true }); }
-    const float pad = clampf(W * .03f, 16, 30), pw = std::min(960.f, W * .92f), maxH = H * .88f, inner = pw - 4 - 2 * pad;
-    TextStyle h2 = TS(clampf(W * .022f, 19.2f, 26.f), true, 2.6f), h3 = TS(clampf(W * .015f, 14.f, 17.f), true, 1.7f),
-               ps = TS(clampf(W * .0135f, 12.f, 15.2f));
+    backButton(hits, "btn-howto-back", M);
+    const float pad = clampf(W * .03f, 16, 30), pw = std::min(960.f, W * .92f), maxH = H * .92f, inner = pw - 4 - 2 * pad;
     struct Item { const char* title; const char* body; };
     const Item items[] = {
         { "howToGoal", "howToGoalBody" }, { "howToTeams", "howToTeamsBody" },
         { "howToDeal", "howToDealBody" }, { "howToPlay", "howToPlayBody" },
         { "howToWin", "howToWinBody" }, { "howToMatch", "howToMatchBody" } };
-    std::vector<std::vector<std::string>> wrapped;
-    float content = lh(t("howTo"), h2) + 14, lineH = lh("Ag", ps);
-    for (const Item& it : items) {
-        std::vector<std::string> lines = wrapLines(t(it.body), ps, inner - 20);
-        wrapped.push_back(lines);
-        content += lh(t(it.title), h3) + 5 + static_cast<float>(lines.size()) * lineH + 10;
-    }
-    content += lh(t("howToTip"), ps) + 12;
-    float ph = std::min(maxH, content + 4 + 2 * pad), px_ = (W - pw) / 2.f, py = (H - ph) / 2.f;
+    const float badge = 26.f, indent = badge + 12.f;
+    // Layout at a given body size; the loop below steps the size down until it fits the window.
+    struct Layout { TextStyle h2, h3, ps; std::vector<std::vector<std::string>> wrapped; float lineH = 0, content = 0; };
+    auto build = [&](float body) {
+        Layout L; L.h2 = TS(body + 10, true, 2.6f); L.h3 = TS(body + 2.5f, true, 1.5f); L.ps = TS(body);
+        L.lineH = lh("Ag", L.ps) + 4.f;
+        L.content = lh(t("howTo"), L.h2) + 24;
+        for (const Item& it : items) {
+            L.wrapped.push_back(wrapLines(t(it.body), L.ps, inner - indent - 8));
+            L.content += std::max((float)lh(t(it.title), L.h3), badge) + 6 + L.wrapped.back().size() * L.lineH + 16;
+        }
+        L.content += lh(t("howToTip"), L.ps) + 14 + 4;
+        return L; };
+    float body = clampf(W * .0145f, 13.f, 18.5f);
+    Layout L = build(body);
+    while (L.content + 4 + 2 * pad > maxH && body > 13.f) { body = std::max(13.f, body - .5f); L = build(body); }
+    float ph = std::min(maxH, L.content + 4 + 2 * pad), px_ = (W - pw) / 2.f, py = (H - ph) / 2.f;
     Rectangle pr{ (float)snap(px_), (float)snap(py), (float)(snap(px_ + pw) - snap(px_)), (float)(snap(py + ph) - snap(py)) };
     Texture2D& panel = cached("htpanel" + std::to_string((int)pr.width) + "x" + std::to_string((int)pr.height), [&] {
         Canvas c((int)pr.width + 160, (int)pr.height + 200); float x = 80, y = 60;
         shadowRR(c, x, y, pr.width, pr.height, 14, 0, 24, 60, 0, rgb(0, .55f), false, x, y, pr.width, pr.height, 14);
-        fillRR(c, x, y, pr.width, pr.height, 14, solid(rgb(g_pal.panel, .96f)));
+        fillRR(c, x, y, pr.width, pr.height, 14, solid(rgb(g_pal.panel, .97f)));
         shadowRR(c, x, y, pr.width, pr.height, 14, 0, 1, 0, 0, rgb(g_pal.highlight, .1f), true, x + 2, y + 2, pr.width - 4, pr.height - 4, 12);
         ringRR(c, x, y, pr.width, pr.height, 14, 2, rgb(g_pal.border)); return c; });
     DrawTexture(panel, (int)pr.x - 80, (int)pr.y - 60, WHITE);
     float x0 = px_ + 2 + pad, y = py + 2 + pad;
-    textCenter(t("howTo"), h2, W / 2.f, y, C(0xE8C98A)); y += lh(t("howTo"), h2) + 14;
+    textCenter(t("howTo"), L.h2, W / 2.f, y, C(0xE8C98A)); y += lh(t("howTo"), L.h2) + 8;
+    DrawRectangle((int)(W / 2.f - 36), (int)y, 72, 2, C(g_pal.gold, .7f)); y += 16;
+    Texture2D& dot = boxTex("htbadge", badge, badge, badge / 2, rgb(g_pal.gold), rgb(g_pal.border), 0);
+    TextStyle ns = TS(15, true);
     for (size_t i = 0; i < 6; ++i) {
         const std::string title = t(items[i].title);
-        textTop(title, h3, x0, y, C(g_pal.gold)); y += lh(title, h3) + 5;
-        for (const std::string& line : wrapped[i]) { textTop(line, ps, x0 + 16, y, C(g_pal.cream, .95f)); y += lineH; }
-        drawDashRow(x0, y + 4, inner, rgb(g_pal.border, .35f)); y += 10;
+        const float titleH = std::max((float)lh(title, L.h3), badge);
+        DrawTexture(dot, snap(x0), snap(y + (titleH - badge) / 2.f), WHITE);                        // numbered badge: reading order at a glance
+        const std::string n = std::to_string(i + 1);
+        textTop(n, ns, x0 + (badge - textWidth(n, ns)) / 2.f, y + (titleH - lh(n, ns)) / 2.f, C(0x2A1A0E));
+        textTop(title, L.h3, x0 + indent, y + (titleH - lh(title, L.h3)) / 2.f, C(g_pal.gold)); y += titleH + 6;
+        for (const std::string& line : L.wrapped[i]) { textTop(line, L.ps, x0 + indent, y, C(g_pal.cream)); y += L.lineH; }
+        if (i + 1 < 6) drawDashRow(x0, y + 6, inner, rgb(g_pal.border, .4f));
+        y += 16;
     }
-    textCenter(t("howToTip"), ps, W / 2.f, y, C(0xC4A882));
+    const std::string tip = t("howToTip");
+    const float tw = textWidth(tip, L.ps) + 40, th = lh(tip, L.ps) + 14;
+    DrawTexture(boxTex("httip" + std::to_string((int)tw) + "x" + std::to_string((int)th), tw, th, th / 2, rgb(g_pal.gold, .12f), rgb(g_pal.gold, .5f), 1),
+                snap(W / 2.f - tw / 2.f), snap(y - 2), WHITE);                                       // closing tip as a pill
+    textCenter(tip, L.ps, W / 2.f, y - 2 + (th - lh(tip, L.ps)) / 2.f, C(0xE8C98A));
 }
 
 // ───────────────────────── HOST SCREEN (#12) ──────────────────────────
 void Ui::hostScreen() {
     DrawTexture(homeBg(W, H, false, true), 0, 0, WHITE);
-    {  // back button (top-left), same control as the other secondary screens
-        TextStyle bs = TS(16.8f); std::string lab = t("back");
-        float w = textWidth(lab, bs) + 34, h = lh(lab, bs) + 18;
-        Rectangle r{ 18, 18, (float)snap(18 + w) - 18, (float)snap(18 + h) - 18 };
-        bool hov = CheckCollisionPointRec(M, r);
-        DrawTexture(boxTex(std::string("back") + (hov ? "h" : "n") + std::to_string((int)r.width) + "x" + std::to_string((int)r.height), r.width, r.height, 8,
-                           rgb(0, hov ? .5f : .25f), rgb(g_pal.gold, .4f), 1), 18, 18, WHITE);
-        textTop(lab, bs, 35, 27, C(g_pal.cream)); hits.push_back({ "btn-back", r, -1, true });
-    }
-    const float pw = std::min(460.f, W * .88f);
-    const float maxQr = std::min(280.f, H * .40f);
-    hostPanel((W - pw) / 2.f, std::max(70.f, H * .115f), pw, maxQr);
+    backButton(hits, "btn-back", M);   // same control as the other secondary screens
+    const float pw = std::min(520.f, W * .90f);
+    const float maxQr = std::min(240.f, H * .34f);
+    hostPanel((W - pw) / 2.f, std::max(56.f, H * .07f), pw, maxQr);
 }
 
 void Ui::hostPanel(float x, float y, float pw, float maxQr) {
-    TextStyle hs = TS(clampf(pw * .055f, 15, 22), true, 1.5f),
-              ips = TS(clampf(pw * .032f, 10.5f, 15.f)),
-              small = TS(clampf(pw * .026f, 9.f, 12.f));
+    // Floor of 13px (was 9px): every line on this card has to be readable at arm's length.
+    TextStyle hs = TS(clampf(pw * .05f, 18, 26), true, 2.f),
+              ips = TS(clampf(pw * .048f, 18, 24), true),
+              small = TS(clampf(pw * .03f, 13.f, 15.f)),
+              smallB = TS(clampf(pw * .03f, 13.f, 15.f), true);
     nepali::QrCode qr;
     const bool ok = S->hasHost && nepali::encodeQr(S->hostUrl, qr);
     const int quiet = 3;
@@ -731,43 +803,55 @@ void Ui::hostPanel(float x, float y, float pw, float maxQr) {
                                      static_cast<int>(maxQr / cells)));
         texSize = cells * scale;
     }
-    // #34: hotspot status and setup steps share the card with the QR. App
-    // rechecks the AP interface every second, so a live toggle is reflected.
-    std::vector<std::string> hot;
+    // #34: hotspot status / setup steps. kind: 0 heading, 1 step or info, 2 warning.
+    struct HRow { std::string text, value; int kind; std::vector<std::string> lines; float h = 0; };
+    std::vector<HRow> rows;
     if (S->hotspotActive) {
-        hot.push_back(t("hotspotOn"));
+        rows.push_back({ t("hotspotOn"), "", 0, {}, 0 });
         const std::string ip = S->hotspotIp.empty() ? S->hostIp : S->hotspotIp;
-        if (!ip.empty()) hot.push_back(t("hotspotIp") + " " + ip);
+        if (!ip.empty()) rows.push_back({ t("hotspotIp"), ip, 1, {}, 0 });
     } else {
-        hot.push_back(t("hotspotOff"));
-        hot.push_back(t("hotspotStep1"));
-        hot.push_back(t("hotspotStep2"));
-        hot.push_back(t("hotspotStep3"));
+        rows.push_back({ t("hotspotOff"), "", 0, {}, 0 });
+        rows.push_back({ t("hotspotStep1"), "", 1, {}, 0 });
+        rows.push_back({ t("hotspotStep2"), "", 1, {}, 0 });
+        rows.push_back({ t("hotspotStep3"), "", 1, {}, 0 });
     }
-    hot.push_back(t("hotspotWarn"));
-    std::vector<std::string> hotLines;
-    for (const auto& s : hot)
-        for (const auto& line : wrapLines(s, small, pw - 20)) hotLines.push_back(line);
-    const float ph = 44 + (ok ? static_cast<float>(texSize) : 30.f) + 92.f
-                   + (hotLines.empty() ? 0.f : 12.f + hotLines.size() * lh("A", small));
+    rows.push_back({ t("hotspotWarn"), "", 2, {}, 0 });
+    const float stepX = 28.f;
+    float hotH = 0;
+    for (auto& r : rows) {
+        const float wrapW = r.kind == 1 ? pw - 2 * stepX : r.kind == 2 ? pw - 24 - 28 : pw - 28;
+        r.lines = wrapLines(r.text, r.kind == 0 ? smallB : small, wrapW);
+        const float lineH = lh("Ag", small) + (r.kind == 1 ? 4.f : 1.f);
+        r.h = r.kind == 2 ? 12.f + r.lines.size() * lineH + 12.f + 10.f      // amber box + gap above it
+            : r.kind == 0 ? r.lines.size() * lineH + 6.f
+            : r.lines.size() * lineH;
+        hotH += r.h;
+    }
+    const std::string tcpLab = upper(t("nativeTcp")), tcpVal = S->hostIp + ":" + std::to_string(S->hostTcpPort);
+    float ph = 14 + lh(t("host"), hs) + 10;
+    if (ok) ph += lh(S->hostIp, ips) + 4 + (float)wrapLines(S->hostUrl, small, pw - 24).size() * lh("Ag", small) + 10 + texSize + 10
+                  + lh("Ag", small) + 6 + lh("Ag", small);
+    else    ph += lh(t("noLan"), ips) + 8;
+    ph += 12 + 1 + 12 + hotH + 20;
     Rectangle pr{ (float)snap(x), (float)snap(y), (float)snap(pw), (float)snap(ph) };
     Texture2D& panel = cached("hostpanel" + std::to_string((int)pr.width) + "x" + std::to_string((int)pr.height), [&] {
         Canvas c((int)pr.width + 40, (int)pr.height + 40); float ox = 20, oy = 20;
         shadowRR(c, ox, oy, pr.width, pr.height, 12, 0, 16, 44, 0, rgb(0, .55f), false, ox, oy, pr.width, pr.height, 12);
-        fillRR(c, ox, oy, pr.width, pr.height, 12, solid(rgb(g_pal.panel, .96f)));
+        fillRR(c, ox, oy, pr.width, pr.height, 12, solid(rgb(g_pal.panel, .97f)));
         ringRR(c, ox, oy, pr.width, pr.height, 12, 2, rgb(g_pal.border)); return c; });
     DrawTexture(panel, snap(x) - 20, snap(y) - 20, WHITE);
-    float cx = x + pw / 2.f, yy = y + 12;
-    textCenter(t("host"), hs, cx, yy, C(g_pal.gold)); yy += lh(t("host"), hs) + 8;
+    float cx = x + pw / 2.f, yy = y + 14;
+    textCenter(t("host"), hs, cx, yy, C(g_pal.gold)); yy += lh(t("host"), hs) + 10;
     if (!ok) {
-        textCenter(t("noLan"), ips, cx, yy, C(g_pal.cream, .7f));
+        textCenter(t("noLan"), ips, cx, yy, C(g_pal.cream, .85f));
         yy += lh(t("noLan"), ips) + 8;
     } else {
-        textCenter(S->hostIp, ips, cx, yy, C(g_pal.cyan)); yy += lh(S->hostIp, ips) + 2;
+        textCenter(S->hostIp, ips, cx, yy, C(g_pal.cyan)); yy += lh(S->hostIp, ips) + 4;
         for (const std::string& line : wrapLines(S->hostUrl, small, pw - 24)) {
-            textCenter(line, small, cx, yy, C(g_pal.cream, .8f)); yy += lh(line, small);
+            textCenter(line, small, cx, yy, C(g_pal.cream, .92f)); yy += lh("Ag", small);
         }
-        yy += 8;
+        yy += 10;
         Texture2D& qrt = cached("qr" + S->hostUrl + "_" + std::to_string(scale), [&] {
             Canvas c(texSize, texSize);
             fillRR(c, 0, 0, (float)texSize, (float)texSize, 0, solid(rgb(0xFFFFFF)));
@@ -778,20 +862,38 @@ void Ui::hostPanel(float x, float y, float pw, float maxQr) {
                                (float)scale, (float)scale, 0, solid(rgb(0x000000)));
             return c; });
         DrawTexture(qrt, snap(cx - texSize / 2.f), snap(yy), WHITE);
-        yy += texSize + 8;
-        textCenter(t("scanToJoin"), small, cx, yy, C(g_pal.cream, .7f));
-        yy += lh(t("scanToJoin"), small) + 4;
-        const std::string tcp = upper(t("nativeTcp")) + " " + S->hostIp + ":" + std::to_string(S->hostTcpPort);
-        textCenter(tcp, small, cx, yy, C(g_pal.cream, .55f));
+        yy += texSize + 10;
+        textCenter(t("scanToJoin"), small, cx, yy, C(g_pal.cream, .92f));
+        yy += lh("Ag", small) + 6;
+        const Segs tcp = { { tcpLab + " ", C(g_pal.cream, .8f) }, { tcpVal, C(g_pal.cyan, .95f) } };   // label dim, address highlighted
+        segDraw(tcp, small, cx - segWidth(tcp, small) / 2.f, yy);
+        yy += lh("Ag", small);
     }
-    yy += 8;
-    drawDashRow(x + 12, yy, pw - 24, rgb(g_pal.border, .4f));
-    yy += 8;
-    for (std::size_t i = 0; i < hotLines.size(); ++i) {
-        const bool warn = i + 1 == hotLines.size();
-        const uint32_t col = warn ? 0xE8A05A : (S->hotspotActive ? g_pal.cyan : g_pal.cream);
-        textCenter(hotLines[i], small, cx, yy, C(col, warn ? .95f : .8f));
-        yy += lh(hotLines[i], small);
+    yy += 12;
+    drawDashRow(x + 12, yy, pw - 24, rgb(g_pal.border, .5f));
+    yy += 1 + 12;
+    for (const auto& r : rows) {
+        if (r.kind == 2) {                                              // warning: amber callout box instead of tiny orange text
+            yy += 10;
+            const float bh = r.h - 10.f;
+            DrawTexture(boxTex("hostwarn" + std::to_string((int)(pw - 24)) + "x" + std::to_string((int)bh), pw - 24, bh, 8,
+                               rgb(0xE8A05A, .13f), rgb(0xE8A05A, .55f), 1), snap(x + 12), snap(yy), WHITE);
+            float ly = yy + 12;
+            for (const auto& l : r.lines) { textCenter(l, small, cx, ly, C(0xF2B87A)); ly += lh("Ag", small) + 1; }
+            yy += bh;
+        } else if (r.kind == 0) {
+            float ly = yy;
+            for (const auto& l : r.lines) { textCenter(l, smallB, cx, ly, C(S->hotspotActive ? g_pal.cyan : g_pal.cream)); ly += lh("Ag", small) + 1; }
+            yy += r.h;
+        } else {                                                        // steps: left-aligned so they read as a list
+            float ly = yy;
+            for (const auto& l : r.lines) { textTop(l, small, x + stepX, ly, C(g_pal.cream, .95f)); ly += lh("Ag", small) + 4; }
+            if (!r.value.empty()) {                                     // "IP  192.168.x.x" on one line, value highlighted
+                const float lw = textWidth(r.text, small) + 8;
+                textTop(r.value, smallB, x + stepX + lw, yy, C(g_pal.cyan));
+            }
+            yy += r.h;
+        }
     }
 }
 
@@ -799,7 +901,6 @@ void Ui::hostPanel(float x, float y, float pw, float maxQr) {
 // Local-only screen: it never sends a scene command to the host. The app owns
 // the typed text and switches its NetLink to TcpLink on CONNECT.
 void Ui::join() {
-    TextStyle bg = TS(clampf(W * .012f, 10.f, 14.f));
     Texture2D& bgTex = cached("joinbg" + std::to_string(W), [&] {
         Canvas c(W, H);
         fillRR(c, 0, 0, (float)W, (float)H, 0,
@@ -808,11 +909,26 @@ void Ui::join() {
         return c; });
     DrawTexture(bgTex, 0, 0, WHITE);
 
-    // #35: grow the panel for the paired-device list when Bluetooth exists.
-    const int shownRows = std::min(3, (int)S->tables.size()) +
-                          (S->btAvailable ? (S->btDevices.empty() ? 1 : std::min(3, (int)S->btDevices.size())) : 0);
-    const float pw = clampf(W * .46f, 360, 620),
-                ph = clampf(H * .50f + shownRows * 38.f, 360, 640);
+    const float pw = clampf(W * .46f, 380, 640);
+    TextStyle hs = TS(clampf(W * .026f, 20.f, 31.f), true, 1.5f),
+               hint = TS(clampf(W * .0145f, 13.f, 17.f)),
+               lab = TS(clampf(W * .0165f, 14.f, 19.f), true, .8f),
+               sec = TS(clampf(W * .0145f, 13.f, 16.5f), true, .8f),
+               rowTs = TS(clampf(W * .0145f, 13.5f, 16.5f)),
+               field = TS(clampf(W * .021f, 17.f, 26.f)),
+               btn = TS(clampf(W * .0155f, 14.f, 18.f), true, 1.f);
+    const std::vector<std::string> hintLines = wrapLines(t("joinHint"), hint, pw - 56);
+    const float fh = 22 + lh("A", field), bh = 22 + lh("CONNECT", btn), rowH = 36.f, rowGap = 6.f;
+    // Section boxes ("tables on your network", "bluetooth devices") size themselves.
+    auto boxH = [&](const std::string& head, int n, const std::string& empty) {
+        return 14.f + lh(head, sec) + 10.f + (n > 0 ? n * (rowH + rowGap) - rowGap : (float)lh(empty, hint)) + 14.f; };
+    const int nT = std::min<int>(3, (int)S->tables.size());
+    const int nB = std::min<int>(3, (int)S->btDevices.size());
+    const float tablesH = boxH(t("tablesTitle"), nT, t("scanning"));
+    const float btH = S->btAvailable ? boxH(t("btDevices"), nB, t("btNone")) : 0.f;
+    const float needed = 24 + lh(t("joinTitle"), hs) + 12 + hintLines.size() * lh("Ag", hint) + 16 + lh(t("joinAddress"), lab) + 8 + fh + 20 + bh
+                       + 20 + tablesH + (S->btAvailable ? 12 + btH : 0.f) + 24;
+    const float ph = clampf(needed, 360, H * .96f);
     const float x = (W - pw) / 2.f, y = (H - ph) / 2.f;
     Texture2D& panel = cached("joinpanel" + std::to_string((int)pw) + "x" + std::to_string((int)ph), [&] {
         Canvas c((int)pw + 40, (int)ph + 40); float ox = 20, oy = 20;
@@ -821,89 +937,81 @@ void Ui::join() {
         ringRR(c, ox, oy, pw, ph, 14, 2, rgb(g_pal.border)); return c; });
     DrawTexture(panel, snap(x) - 20, snap(y) - 20, WHITE);
 
-    TextStyle hs = TS(clampf(W * .026f, 20.f, 31.f), true, 1.5f),
-               hint = TS(clampf(W * .0135f, 11.f, 16.f)),
-               lab = TS(clampf(W * .016f, 13.f, 19.f), true),
-               field = TS(clampf(W * .021f, 16.f, 25.f));
     const float cx = W / 2.f;
-    float yy = y + 22;
+    float yy = y + 24;
     textCenter(t("joinTitle"), hs, cx, yy, C(g_pal.gold)); yy += lh(t("joinTitle"), hs) + 12;
-    for (const auto& line : wrapLines(t("joinHint"), hint, pw - 48)) {
-        textCenter(line, hint, cx, yy, C(g_pal.cream, .78f)); yy += lh(line, hint);
+    for (const auto& line : hintLines) {
+        textCenter(line, hint, cx, yy, C(g_pal.cream, .92f)); yy += lh("Ag", hint);
     }
-    yy += 14;
-    textTop(t("joinAddress"), lab, x + 28, yy, C(0xE8C98A)); yy += lh(t("joinAddress"), lab) + 6;
+    yy += 16;
+    textTop(t("joinAddress"), lab, x + 28, yy, C(0xE8C98A)); yy += lh(t("joinAddress"), lab) + 8;
 
-    const float fw = pw - 56, fh = 4 + 18 + lh("A", field);
+    // Address field. Empty = dim "e.g." placeholder with the caret in front of it,
+    // so it no longer looks like an already-typed address.
+    const float fw = pw - 56;
     Rectangle fr{ (float)snap(x + 28), (float)snap(yy), (float)snap(fw), (float)snap(fh) };
-    Texture2D& box = boxTex("joinfield" + std::to_string((int)fr.width) + "x" + std::to_string((int)fr.height),
-                            fr.width, fr.height, 8, rgb(0x140A04, .95f),
-                            rgb(S->joinFocus ? g_pal.cyan : g_pal.border), S->joinFocus ? 2.5f : 1.5f);
-    DrawTexture(box, (int)fr.x, (int)fr.y, WHITE);
+    DrawTexture(boxTex("joinfield" + std::to_string((int)fr.width) + "x" + std::to_string((int)fr.height) + (S->joinFocus ? "f" : "n"),
+                       fr.width, fr.height, 8, rgb(0x140A04, .95f),
+                       rgb(S->joinFocus ? g_pal.cyan : g_pal.border), S->joinFocus ? 2.5f : 1.5f), (int)fr.x, (int)fr.y, WHITE);
     hits.push_back({ "join-field", fr, 0, true });
-    const std::string shown = S->joinText.empty() ? std::string("192.168.1.4") : S->joinText;
-    const uint32_t col = S->joinText.empty() ? 0x8B7459 : g_pal.cream;
-    std::string view = shown;
-    if (S->joinFocus) view += "|";
-    textTop(view, field, fr.x + 12, fr.y + 5, C(col));
-    yy += fh + 18;
+    const bool empty = S->joinText.empty();
+    const std::string shown = empty ? std::string("e.g. 192.168.1.4") : S->joinText;
+    const float tx = fr.x + 14, ty = fr.y + (fr.height - lh("A", field)) / 2.f;
+    const float phGap = empty ? 8.f : 0.f;                          // placeholder sits right of the caret, not under it
+    const float tw = textTop(shown, field, tx + phGap, ty, empty ? C(0x9C8668) : C(g_pal.cream));
+    if (S->joinFocus && std::fmod(S->time, 1.f) < .6f)
+        DrawRectangle((int)(empty ? tx : tx + tw + 2), (int)(fr.y + 9), 2, (int)fr.height - 18, C(g_pal.cyan));
+    yy += fh + 20;
 
-    const float bh = 4 + 18 + lh("CONNECT", hint);
+    // CONNECT is the primary action (gold); Back stays wooden.
     const std::string connect = t("joinConnect"), back = t("back");
-    const float bw = std::max(150.f, textWidth(connect, hint) + 48);
-    woodButton("btn-join-connect", hits, cx - bw - 10, yy, bw, bh, connect, hint, M, Down);
-    const float bw2 = std::max(150.f, textWidth(back, hint) + 48);
-    woodButton("btn-join-back", hits, cx + 10, yy, bw2, bh, back, hint, M, Down);
+    const float bw = std::max(160.f, textWidth(connect, btn) + 56), bw2 = std::max(160.f, textWidth(back, btn) + 56);
+    goldButton("btn-join-connect", hits, cx - bw - 10, yy, bw, bh, connect, btn, M, Down);
+    woodButton("btn-join-back", hits, cx + 10, yy, bw2, bh, back, btn, M, Down);
+    yy += bh + 20;
 
-    // #33: tables heard over UDP, tap one to join without typing an address.
-    yy += bh + 18;
-    textTop(t("tablesTitle"), hint, x + 28, yy, C(g_pal.gold));
-    yy += lh(t("tablesTitle"), hint) + 8;
-    if (S->tables.empty()) {
-        textTop(t("scanning"), hint, x + 28, yy, C(g_pal.cream, .6f));
-    } else {
-        for (std::size_t i = 0; i < S->tables.size() && i < 3; ++i) {
-            const auto& tb = S->tables[i];
-            const std::string label = tb.label + "  ·  " + tb.host + ":" + std::to_string(tb.port);
-            Rectangle r{ (float)snap(x + 28), (float)snap(yy),
-                         (float)snap(pw - 56), (float)snap(32) };
-            const bool hov = CheckCollisionPointRec(M, r);
-            DrawTexture(boxTex("jointable" + std::to_string(i) + (hov ? "h" : "n") +
-                               std::to_string((int)r.width) + "x" + std::to_string((int)r.height),
-                               r.width, r.height, 8,
-                               rgb(hov ? g_pal.cyan : g_pal.panel, .65f),
-                               rgb(g_pal.border), 1), (int)r.x, (int)r.y, WHITE);
-            textTop(label, hint, r.x + 10, r.y + 8, C(g_pal.cream));
-            hits.push_back({ "join-table-" + std::to_string(i), r, (int)i, true });
-            yy += 38;
-        }
-    }
-
-    // #35: paired Bluetooth devices on Android; tap one to join over RFCOMM.
-    if (S->btAvailable) {
-        yy += 10;
-        const std::string head = t("btDevices");
-        textTop(head, hint, x + 28, yy, C(g_pal.gold));
-        yy += lh(head, hint) + 8;
-        if (S->btDevices.empty()) {
-            textTop(t("btNone"), hint, x + 28, yy, C(g_pal.cream, .6f));
+    // One list section: framed box, gold heading, tappable rows. `rowsFn(i)` draws row i.
+    auto section = [&](const std::string& head, int n, const std::string& emptyText, bool scanning, const std::string& idPrefix,
+                       const std::function<std::pair<std::string, std::string>(int)>& rowText) {
+        const float h = boxH(head, n, emptyText), bx = x + 20, bwid = pw - 40;
+        DrawTexture(boxTex("joinsec" + std::to_string((int)bwid) + "x" + std::to_string((int)h), bwid, h, 10, rgb(0, .26f), rgb(g_pal.border, .6f), 1),
+                    snap(bx), snap(yy), WHITE);
+        float ry = yy + 14;
+        textTop(head, sec, bx + 16, ry, C(g_pal.gold)); ry += lh(head, sec) + 10;
+        if (n == 0) {
+            float tx0 = bx + 16;
+            if (scanning) {                                              // three pulsing dots = "still looking"
+                for (int d = 0; d < 3; ++d)
+                    DrawCircle((int)(tx0 + 4 + d * 11), (int)(ry + lh(emptyText, hint) / 2.f), 3.5f,
+                               C(g_pal.cyan, .55f + .45f * (.5f + .5f * std::sin(S->time * 4.f - d * .8f))));
+                tx0 += 40;
+            }
+            textTop(emptyText, hint, tx0, ry, C(g_pal.cream, .78f));
         } else {
-            for (std::size_t i = 0; i < S->btDevices.size() && i < 3; ++i) {
-                const auto& dev = S->btDevices[i];
-                const std::string label = dev.label + "  ·  " + dev.host;
-                Rectangle r{ (float)snap(x + 28), (float)snap(yy),
-                             (float)snap(pw - 56), (float)snap(32) };
+            for (int i = 0; i < n; ++i) {
+                Rectangle r{ (float)snap(bx + 12), (float)snap(ry), (float)snap(bwid - 24), (float)snap(rowH) };
                 const bool hov = CheckCollisionPointRec(M, r);
-                DrawTexture(boxTex("btjoin" + std::to_string(i) + (hov ? "h" : "n") +
-                                   std::to_string((int)r.width) + "x" + std::to_string((int)r.height),
-                                   r.width, r.height, 8,
-                                   rgb(hov ? g_pal.cyan : g_pal.panel, .65f),
-                                   rgb(g_pal.border), 1), (int)r.x, (int)r.y, WHITE);
-                textTop(label, hint, r.x + 10, r.y + 8, C(g_pal.cream));
-                hits.push_back({ "join-bt-" + std::to_string(i), r, (int)i, true });
-                yy += 38;
+                DrawTexture(boxTex(idPrefix + (hov ? "h" : "n") + std::to_string((int)r.width) + "x" + std::to_string((int)r.height), r.width, r.height, 8,
+                                   rgb(hov ? g_pal.cyan : g_pal.woodDark, hov ? .22f : .55f), rgb(hov ? g_pal.cyan : g_pal.border, hov ? .9f : .7f), 1),
+                            (int)r.x, (int)r.y, WHITE);
+                const auto txt = rowText(i);                             // {name, address}
+                const float ty2 = r.y + (r.height - lh("Ag", rowTs)) / 2.f;
+                textTop(txt.first, rowTs, r.x + 12, ty2, C(g_pal.cream));
+                textTop(txt.second, rowTs, r.x + r.width - 12 - textWidth(txt.second, rowTs), ty2, C(g_pal.cyan, .95f));
+                hits.push_back({ idPrefix == "jt" ? "join-table-" + std::to_string(i) : "join-bt-" + std::to_string(i), r, i, true });
+                ry += rowH + rowGap;
             }
         }
+        yy += h;
+    };
+    // #33: tables heard over UDP, tap one to join without typing an address.
+    section(t("tablesTitle"), nT, t("scanning"), true, "jt", [&](int i) {
+        return std::make_pair(S->tables[i].label, S->tables[i].host + ":" + std::to_string(S->tables[i].port)); });
+    // #35: paired Bluetooth devices on Android; tap one to join over RFCOMM.
+    if (S->btAvailable) {
+        yy += 12;
+        section(t("btDevices"), nB, t("btNone"), false, "jb", [&](int i) {
+            return std::make_pair(S->btDevices[i].label, S->btDevices[i].host); });
     }
 }
 

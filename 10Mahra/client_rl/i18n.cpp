@@ -39,7 +39,7 @@ const Table kEnglish = {
     {"opponentWins", "Opponent wins"}, {"winRate", "Your win rate"},
     {"ties", "Ties"}, {"sweeps", "Sweeps"},
     {"matchesWon", "Matches won (you : opponents)"},
-    {"recentRounds", "Recent rounds"}, {"resetStats", "Reset Stats"},
+    {"recentRounds", "Recent rounds"}, {"noRounds", "No rounds played yet"}, {"resetStats", "Reset Stats"},
     {"yourTeam", "Your team"}, {"opponents", "Opponents"}, {"tens", "Tens"},
     {"sweepShort", "sweep"}, {"connected", "Connected"},
     {"disconnected", "Connecting... - start the host with --tcp-port"},
