@@ -746,3 +746,49 @@ TEST_CASE("#41: a heartbeat ping gets a pong without touching the game") {
     room.pump();
     CHECK(wire.sent().empty());      // a pong is not echoed back
 }
+
+namespace {
+int countType(const LoopbackTransport& net, const char* type) {
+    int n = 0;
+    for (const auto& s : net.sent())
+        if (s.msg.value("type", "") == type) ++n;
+    return n;
+}
+}  // namespace
+
+TEST_CASE("paced AI plays one card per deadline and never blocks pump()") {
+    LoopbackTransport net;
+    GameRoom room(net, "", "");
+    room.setAiPacing(40, 40);
+    CHECK(room.aiPaced());
+
+    const PeerId peer = net.connect();
+    room.pump();                                   // seat 0 = the only human
+    net.clearSent();
+    room.enqueueMessage(peer, nlohmann::json{{"type", "start_game"}});
+    room.pump();
+    pickUntilPlaying(room, net, peer);
+    REQUIRE(room.session().phase() == Phase::Playing);
+
+    // Nothing is auto-played in the burst: AI seats before the human wait.
+    CHECK(countType(net, "card_played") == 0);
+
+    // Drive the host for ~2 s of wall clock. pump() must return promptly and
+    // each AI card must arrive on its own pump, never several at once.
+    int total = 0;
+    const auto start = std::chrono::steady_clock::now();
+    while (std::chrono::steady_clock::now() - start < std::chrono::milliseconds(1500) &&
+           !(room.session().turn() == 0 && room.session().phase() == Phase::Playing &&
+             total >= 1)) {
+        net.clearSent();
+        const auto t0 = std::chrono::steady_clock::now();
+        room.pump();
+        CHECK(std::chrono::steady_clock::now() - t0 < std::chrono::milliseconds(30));
+        const int played = countType(net, "card_played");
+        CHECK(played <= 1);
+        total += played;
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    // The human is either on the move or the AI seats before them have played.
+    CHECK((room.session().turn() == 0 || total >= 1));
+}

@@ -1,7 +1,10 @@
 // net/game_room.cpp — host logic lifted out of the WebSocket server (#36).
 #include "game_room.hpp"
 
+#include <algorithm>
 #include <array>
+#include <cstdio>
+#include <cstdlib>
 #include <utility>
 #include <vector>
 
@@ -30,6 +33,13 @@ GameRoom::GameRoom(Transport& transport, std::string snapshotPath,
     if (snapshots_.load(saved) && session_.fromJson(saved) &&
         session_.phase() != Phase::Idle)
         scenes_.loadScene("gameplay", 0.f);
+
+    // Optional pacing for every host (server, --local, threaded, Bluetooth)
+    // without plumbing: NEPALI_AI_DELAY_MS="2000,5000" (min,max in ms).
+    if (const char* env = std::getenv("NEPALI_AI_DELAY_MS")) {
+        int lo = 0, hi = 0;
+        if (std::sscanf(env, "%d,%d", &lo, &hi) == 2) setAiPacing(lo, hi);
+    }
 
     // One place turns transport events into host events, for every transport
     // (loopback, TCP, Bluetooth relay). Callbacks may come from other threads;
@@ -93,6 +103,16 @@ void GameRoom::pump() {
         driveAi();
         snapshots_.save(session_.toJson());
     }
+    if (aiPaced_) stepPacedAi();
+}
+
+void GameRoom::setAiPacing(int minMs, int maxMs) {
+    aiPaced_ = maxMs > 0;
+    aiMinMs_ = std::max(0, std::min(minMs, maxMs));
+    aiMaxMs_ = std::max(0, maxMs);
+    aiArmed_ = false;
+    // Paced: the core must not auto-play the following AI seats itself.
+    session_.setAiAutoRun(!aiPaced_);
 }
 
 void GameRoom::checkHeartbeat() {
@@ -107,7 +127,33 @@ void GameRoom::checkHeartbeat() {
     }
 }
 
+// Non-blocking: never sleeps. The first pump() that sees a pending AI step
+// arms a random deadline; a later pump() past it plays exactly one step.
+// Arming on observation covers round start, resume-from-snapshot, a human's
+// play, and a seat flipping to/from AI without touching those code paths.
+void GameRoom::stepPacedAi() {
+    if (!session_.aiTurnPending()) {
+        aiArmed_ = false;               // human's turn / idle / round over
+        return;
+    }
+    const auto now = std::chrono::steady_clock::now();
+    if (!aiArmed_) {
+        std::uniform_int_distribution<int> pick(aiMinMs_, aiMaxMs_);
+        aiDueAt_ = now + std::chrono::milliseconds(pick(aiRng_));
+        aiArmed_ = true;
+        return;
+    }
+    if (now < aiDueAt_) return;
+
+    std::vector<nlohmann::json> events;
+    session_.playAiTurn(events);        // exactly one step (auto-run is off)
+    for (const auto& ev : events) emit(ev);
+    snapshots_.save(session_.toJson());
+    aiArmed_ = false;                   // re-armed next pump if more AI is due
+}
+
 void GameRoom::driveAi() {
+    if (aiPaced_) return;               // stepPacedAi() owns the AI when paced
     std::vector<nlohmann::json> events;
     while (session_.playAiTurn(events)) {}
     for (const auto& ev : events) emit(ev);

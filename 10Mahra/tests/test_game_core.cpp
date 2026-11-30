@@ -1157,3 +1157,23 @@ TEST_CASE("F3 ten memory: a ten is withheld regardless of the captured-ten tally
     CHECK(pick(false) == Card::fromId("D2"));
     CHECK(pick(true) == Card::fromId("D2"));
 }
+
+TEST_CASE("aiAutoRun off: playAiTurn plays exactly one AI step") {
+    GameSession s;
+    s.setAiAutoRun(false);
+    s.setHumanSeats({false, false, false, false});
+    std::vector<nlohmann::json> ev;
+    s.newGame(ev);
+    int guard = 0;
+    while (s.phase() == Phase::TrumpSelection && guard++ < 25) {
+        ev.clear();
+        s.playAiTurn(ev);
+    }
+    REQUIRE(s.phase() == Phase::Playing);
+    REQUIRE(s.aiTurnPending());
+    ev.clear();
+    REQUIRE(s.playAiTurn(ev));
+    int cards = 0;
+    for (const auto& e : ev) if (e.value("type", "") == "card_played") ++cards;
+    CHECK(cards == 1);
+}

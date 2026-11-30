@@ -24,6 +24,9 @@ namespace nepali {
 
 class GameServer : public Transport {
 public:
+    // AI thinking-time range in ms (see GameRoom::setAiPacing); 0 = off.
+    void setAiPacing(int minMs, int maxMs) { room_.setAiPacing(minMs, maxMs); }
+
     GameServer(int port, std::string html, int tcpPort = 0,
                std::string snapshotPath = "snapshot.json",
                std::string statsPath = "stats.json");

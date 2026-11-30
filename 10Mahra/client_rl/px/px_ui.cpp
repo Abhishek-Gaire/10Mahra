@@ -1442,13 +1442,50 @@ void Ui::gameplay() {
                               : C(g_pal.cream, .66f);
     };
     auto glow = [&](int s, float cx, float cy, float w, float h) {
-        if (!(S->phase == "playing" && S->turn == s && !S->busy && S->connected)) return;
+        if (!(S->phase == "playing" && S->turn == s && (s != 0 || !S->busy) && S->connected)) return;
         drawGlow(cx - w / 2.f, cy - h / 2.f, w, h,
                  C(g_pal.cyan, .55f + .45f * pulse));  // #47: shader halo + pulse
     };
+    // The live client supplies opponent hands as poses, so derive the halo
+    // bounds from those same coordinates. This also keeps the cue under the
+    // hand while cards are animating; the formulas are a fallback for px demos.
+    auto glowPoseHand = [&](int s) {
+        const std::string prefix = "back:" + std::to_string(s) + ":";
+        float left = 0.f, top = 0.f, right = 0.f, bottom = 0.f;
+        bool found = false;
+        for (const auto& pose : S->poses) {
+            if (!pose.faceDown || pose.id.compare(0, prefix.size(), prefix) != 0) continue;
+            const float angle = pose.rotation * 3.14159265f / 180.f;
+            const float c = std::fabs(std::cos(angle)), sn = std::fabs(std::sin(angle));
+            const float w = c * pose.w + sn * pose.h, h = sn * pose.w + c * pose.h;
+            const float l = pose.x - w / 2.f, t = pose.y - h / 2.f;
+            const float r = pose.x + w / 2.f, b = pose.y + h / 2.f;
+            if (!found) { left = l; top = t; right = r; bottom = b; found = true; }
+            else { left = std::min(left, l); top = std::min(top, t);
+                   right = std::max(right, r); bottom = std::max(bottom, b); }
+        }
+        if (found) glow(s, (left + right) / 2.f, (top + bottom) / 2.f,
+                        right - left + 64.f, bottom - top + 64.f);
+        return found;
+    };
+    for (int s : {1, 2, 3}) {
+        if (!S->poses.empty() && glowPoseHand(s)) continue;
+        if (s == 2) {
+            int n = S->counts[2];
+            float lt = iy + ih * .045f, pw_ = n * 13.4375f + std::max(0, n - 1) * 3.f;
+            glow(2, W / 2.f, lt + 10.f, pw_ + 30.f, 46.f);
+        } else {
+            int n = S->counts[s];
+            float ph_ = n * 7.f + std::max(0, n - 1) * 1.f, pw_ = 26.875f;
+            std::string lab = zoneLabel(s);
+            float lw = textWidth(lab, zl), lhh = (float)lh("A", zl);
+            float zh = std::max(lw, ph_), zw = lhh + 7 + pw_, zt = iy + ih * .5f - zh / 2;
+            float zx = s == 1 ? ix + iw * .026f : ix + iw - iw * .026f - zw;
+            glow(s, zx + zw / 2.f, zt + zh / 2.f, zw + 20.f, zh + 20.f);
+        }
+    }
     // north
     if (S->poses.empty()) { int n = S->counts[2]; float lt = iy + ih * .045f, lw = textWidth(zoneLabel(2), zl), lhh = (float)lh("A", zl), pw_ = n * 13.4375f + std::max(0, n - 1) * 3.f;
-      glow(2, W / 2.f, lt + 10.f, pw_ + 30.f, 46.f);   // active-turn halo behind the North hand
       textTop(zoneLabel(2), zl, W / 2.f - lw / 2, lt, zcol(2));
       float py = lt + lhh + 7; float x = W / 2.f - pw_ / 2; int ty0 = snap(py), th0 = snap(py + 20.46875f) - ty0;
       beginClip(snap(x), ty0, (int)std::ceil(pw_), th0);
@@ -1459,7 +1496,6 @@ void Ui::gameplay() {
         int n = S->counts[s]; float ph_ = n * 7.f + std::max(0, n - 1) * 1.f, pw_ = 26.875f; std::string lab = zoneLabel(s);
         float lw = textWidth(lab, zl), lhh = (float)lh("A", zl), zh = std::max(lw, ph_), zw = lhh + 7 + pw_, zt = iy + ih * .5f - zh / 2;
         float zx = s == 1 ? ix + iw * .026f : ix + iw - iw * .026f - zw;
-        glow(s, zx + zw / 2.f, zt + zh / 2.f, zw + 20.f, zh + 20.f);   // active-turn halo behind the side hand
         float labX = s == 1 ? zx : zx + pw_ + 7, prvX = s == 1 ? zx + lhh + 7 : zx;
         // vertical-rl label, glyph tops to the right
         TextTex& tt = getText(lab, zl); float baseX = labX + lhh - lineAsc(lab, zl), top = zt + (zh - lw) / 2;

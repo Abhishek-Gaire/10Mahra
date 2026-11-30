@@ -27,6 +27,8 @@ int main(int argc, char** argv) {
     int port = 8080;
     int tcpPort = 0;  // #36/#29: opt-in native TCP (length-prefixed JSON)
     int simulateGames = 0;
+    int aiDelayMinMs = 1000, aiDelayMaxMs = 3000;  // AI thinking time; --ai-delay 0 0 = off
+    bool aiDelaySpecified = false;
     std::string htmlPath;  // optional override; default: ui/game.html next to cwd
     std::string snapshotPath = "snapshot.json";  // #15 save/resume file
     std::string statsPath = "stats.json";        // #20 lifetime statistics
@@ -40,6 +42,11 @@ int main(int argc, char** argv) {
             snapshotPath = argv[++i];
         else if (std::string(argv[i]) == "--stats" && i + 1 < argc)
             statsPath = argv[++i];
+        else if (std::string(argv[i]) == "--ai-delay" && i + 2 < argc) {
+            aiDelaySpecified = true;
+            aiDelayMinMs = std::atoi(argv[++i]);  // e.g. --ai-delay 500 1500
+            aiDelayMaxMs = std::atoi(argv[++i]);
+        }
         else if (std::string(argv[i]) == "--simulate" && i + 1 < argc)
             simulateGames = std::atoi(argv[++i]);
     }
@@ -69,6 +76,10 @@ int main(int argc, char** argv) {
         if (html.empty()) html = readFile("game.html");
     }
     nepali::GameServer server(port, std::move(html), tcpPort, snapshotPath, statsPath);
+    // GameRoom applies NEPALI_AI_DELAY_MS during construction. Keep that value
+    // unless the CLI explicitly overrides it; an explicit 0 0 disables pacing.
+    if (aiDelaySpecified || !std::getenv("NEPALI_AI_DELAY_MS"))
+        server.setAiPacing(aiDelayMinMs, aiDelayMaxMs);
 
     // #33: advertise the native TCP table so phones can find it without typing
     // an IP. Stops with the server; only public name/port go over UDP.

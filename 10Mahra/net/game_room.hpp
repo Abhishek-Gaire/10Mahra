@@ -10,6 +10,7 @@
 #include <deque>
 #include <map>
 #include <mutex>
+#include <random>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -42,6 +43,13 @@ public:
     // Called by the host/render loop: processes all queued events in order.
     void pump();
 
+    // Server-side AI "thinking time". Each AI action (trump pick or card)
+    // is played no sooner than a random delay in [minMs, maxMs] after it
+    // became the next action. Never blocks: pump() just checks a deadline.
+    // maxMs <= 0 disables pacing (default; AI plays in one burst as before).
+    void setAiPacing(int minMs, int maxMs);
+    bool aiPaced() const { return aiPaced_; }
+
     bool gameActive() const;
     const GameSession& session() const { return session_; }
     std::size_t peerCount() const;
@@ -68,6 +76,9 @@ private:
     // #15: after a reconnect/AI takeover, let the AI finish any pending turn
     // and emit the resulting events before persisting the new state.
     void driveAi();
+
+    // Paced mode: play at most ONE pending AI step once its deadline passed.
+    void stepPacedAi();
 
     // #15: any non-idle phase can be handed to a reconnecting client.
     bool resumable() const;
@@ -99,6 +110,16 @@ private:
     StatsStore stats_;
     bool seatsDirty_ = false;
     bool snapshotDirty_ = false;
+
+    // AI pacing (see setAiPacing). aiArmed_ == a deadline is running for the
+    // currently pending AI step; it is cleared when that step is played or
+    // when no AI step is pending any more (human's turn, round over, reset).
+    bool aiPaced_ = false;
+    bool aiArmed_ = false;
+    int aiMinMs_ = 0;
+    int aiMaxMs_ = 0;
+    std::chrono::steady_clock::time_point aiDueAt_{};
+    std::mt19937 aiRng_{std::random_device{}()};
 };
 
 }  // namespace nepali

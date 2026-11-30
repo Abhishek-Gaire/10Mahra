@@ -8,6 +8,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <cstdlib>
 #include <memory>
 #include <string>
 #include <thread>
@@ -58,6 +59,12 @@ private:
     ClientTransport link_;
 };
 
+// Default AI thinking time for in-process hosts (1-3 s). NEPALI_AI_DELAY_MS
+// ("min,max" ms, "0,0" = off) is read by GameRoom itself and wins over this.
+inline void applyDefaultAiPacing(GameRoom& room) {
+    if (!std::getenv("NEPALI_AI_DELAY_MS")) room.setAiPacing(1000, 3000);
+}
+
 class LocalLink : public NetLink {
 public:
     LocalLink() = default;
@@ -66,6 +73,7 @@ public:
         // GameRoom registers its handler in the constructor, so create it
         // before connecting the loopback peer (otherwise `welcome` is lost).
         room_ = std::make_unique<GameRoom>(wire_, "snapshot.json", "stats.json");
+        applyDefaultAiPacing(*room_);
         peer_ = wire_.connect();
         room_->pump();
         started_ = true;
@@ -88,6 +96,7 @@ public:
     }
 
     std::vector<TransportEvent> drain() override {
+        if (started_) room_->pump();   // lets paced AI deadlines fire per frame
         std::vector<TransportEvent> out;
         for (const auto& sent : wire_.sent())
             out.push_back({TransportEventKind::Message, kHostPeer, sent.msg.dump()});
@@ -119,6 +128,7 @@ public:
         // GameRoom registers its handler in the constructor, so create it
         // before connecting the loopback peer (otherwise `welcome` is lost).
         room_ = std::make_unique<GameRoom>(wire_, snapshot_, stats_);
+        applyDefaultAiPacing(*room_);   // before the worker thread starts
         peer_ = wire_.connect();
         started_ = true;
         stopping_ = false;
@@ -241,6 +251,7 @@ public:
     bool start() override {
         if (started_) return true;
         if (!android::bluetoothStartServer()) return false;
+        applyDefaultAiPacing(room_);    // before the worker thread starts
         localPeer_ = relay_.connect();
         room_.pump();
         started_ = true;

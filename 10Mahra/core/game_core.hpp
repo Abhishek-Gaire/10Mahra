@@ -128,6 +128,20 @@ public:
     // Returns true if it made a trump pick or a card play.
     bool playAiTurn(std::vector<nlohmann::json>& events);
 
+    // Host pacing seam: by default (true) an AI play is followed by every
+    // other AI seat up to the next human, in one call. A host that wants to
+    // pace the AI (e.g. a 2-5 s "thinking" delay) turns this off so each
+    // playAiTurn() call plays exactly ONE AI step. Not part of the snapshot.
+    void setAiAutoRun(bool on) { aiAutoRun_ = on; }
+    bool aiAutoRun() const { return aiAutoRun_; }
+
+    // True when the next action belongs to an AI seat (AI trump pick, or an
+    // AI seat to play a card), i.e. playAiTurn() would do something.
+    bool aiTurnPending() const {
+        if (phase_ == Phase::TrumpSelection) return !isHumanSeat(picker_);
+        return phase_ == Phase::Playing && turn_ >= 0 && !isHumanSeat(turn_);
+    }
+
     // Legality is public so tests/simulator can assert it directly.
     bool cardPlayable(int seat, const Card& card) const;
 
@@ -192,6 +206,7 @@ private:
 
     // #25: true = a client plays this seat, false = AI fills it.
     std::array<bool, 4> humanSeats_{true, false, false, false};
+    bool aiAutoRun_ = true;  // false: hosts drive the AI one step at a time
 
     // #13/#14: match score and configurable rules.
     std::array<int, 2> matchWins_{0, 0};

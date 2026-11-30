@@ -526,6 +526,7 @@ void GameSession::beginPlay(std::vector<nlohmann::json>& events) {
 
 // #25: AI fills every seat without a client, not just seats 1-3.
 void GameSession::runAiTurns(std::vector<nlohmann::json>& events) {
+    if (!aiAutoRun_) return;   // paced host: it calls playAiTurn() per step
     while (phase_ == Phase::Playing && !isHumanSeat(turn_))
         playCard(turn_, chooseAiCard(turn_), events);
 }
