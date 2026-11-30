@@ -369,7 +369,15 @@ static void selectBox(std::vector<HitRect>& hits, const std::string& id, float x
     if (CheckCollisionPointRec(m, prev)) DrawRectangleRounded(prev, .3f, 4, C(g_pal.gold, .16f));
     else if (CheckCollisionPointRec(m, next)) DrawRectangleRounded(next, .3f, 4, C(g_pal.gold, .16f));
     TextStyle ts = TS(16);
-    const float iconW = icon ? 19.97f + textWidth(" ", ts) : 0.f, tw = iconW + textWidth(text, ts);
+    // Long labels (e.g. "Same dealer deals again") must fit between the arrows,
+    // not overlap the right one. Shrink just this label when needed.
+    const float avail = r.width - 2.f * zone - 6.f;
+    float iconW = icon ? 19.97f + textWidth(" ", ts) : 0.f, tw = iconW + textWidth(text, ts);
+    if (tw > avail && tw > 0.f) {
+        ts.size = std::max(11.f, ts.size * avail / tw);
+        iconW = icon ? 19.97f + textWidth(" ", ts) : 0.f;
+        tw = iconW + textWidth(text, ts);
+    }
     float tx0 = std::max(r.x + zone, r.x + (r.width - tw) / 2.f);   // centred between the arrows
     if (icon) { if (Texture2D* e = emojiTex(icon)) DrawTexture(*e, (int)tx0, (int)(r.y + (r.height - 19) / 2.f + 1), WHITE); tx0 += iconW; }
     textTop(text, ts, tx0, r.y + (r.height - lh(text, ts)) / 2.f, C(g_pal.cream));
