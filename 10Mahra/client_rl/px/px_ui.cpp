@@ -117,6 +117,32 @@ P cA(uint32_t hex, float a) { return rgb(hex, a); }
 
 } // namespace
 
+// ───────────────────────── raster-scale aware texture helpers ─────────────────────────
+static std::string rasterKey() { return "s" + std::to_string((int)std::lround(shapeScale() * 100)); }
+// Large panels are capped at 2×: a 3× padded panel would cost too much texture
+// memory, and 2× already covers the common HiDPI/fullscreen window sizes.
+static float panelScale() { return std::min(shapeScale(), 2.f); }
+// Canvas texture rasterised at the current shape scale; draw it with drawScaledTex.
+static Texture2D& boxTex(const std::string& key, float w, float h, float r, P bg, P border, float bw) {
+    const float s = shapeScale();
+    return cached(key + "_" + rasterKey(), [=] {
+        const float W = std::max(1.f, std::round(w * s)), H = std::max(1.f, std::round(h * s));
+        Canvas c((int)W, (int)H);
+        fillRR(c, 0, 0, W, H, r * s, solid(bg));
+        if (bw > 0) ringRR(c, 0, 0, W, H, r * s, bw * s, border);
+        return c; });
+}
+// Draw a scaled canvas texture (e.g. boxTex) at its design-space size.
+static void drawScaledTex(Texture2D& t, float x, float y, float w, float h, Color tint = WHITE) {
+    DrawTexturePro(t, { 0, 0, (float)t.width, (float)t.height },
+                   { std::round(x), std::round(y), w, h }, { 0, 0 }, 0.f, tint);
+}
+// boxTex + draw in one call.
+static void drawBox(const std::string& key, float x, float y, float w, float h, float r,
+                    P bg, P border, float bw, Color tint = WHITE) {
+    drawScaledTex(boxTex(key, w, h, r, bg, border, bw), x, y, w, h, tint);
+}
+
 void setPalette(const Palette& p) { g_pal = p; clearCaches(); }
 void setTranslator(std::function<std::string(const std::string&)> fn) { g_translator = std::move(fn); }
 
@@ -144,15 +170,16 @@ static Texture2D& homeBg(int W, int H, bool strips, bool dim) {
     });
 }
 
-// wooden button (CSS .wood-btn): returns a canvas with its 12px shadow margin
-static Canvas woodCanvas(float w, float h, int variant /*0 normal 1 hover 2 active*/) {
-    const int pad = 14; Canvas c((int)std::lround(w) + 2 * pad, (int)std::lround(h) + 2 * pad);
-    float x = pad, y = pad, bw = 2, r = 10; bool act = variant == 2;
-    if (act) shadowRR(c, x, y, w, h, r, 2, 3, 0, 0, rgb(0, .35f), false, x, y, w, h, r);
-    else shadowRR(c, x, y, w, h, r, 6, 8, 0, 0, rgb(0, .35f), false, x, y, w, h, r);
-    fillRR(c, x, y, w, h, r, linearGradient(145, w - 2 * bw, h - 2 * bw, { { rgb(g_pal.woodLight), 0 }, { rgb(g_pal.woodDark), 1 } }), bw, bw);
-    shadowRR(c, x, y, w, h, r, 0, 1, 0, 0, rgb(g_pal.highlight, .18f), true, x + bw, y + bw, w - 2 * bw, h - 2 * bw, r - bw);
-    ringRR(c, x, y, w, h, r, bw, rgb(g_pal.border));
+// wooden button (CSS .wood-btn): returns a canvas with its 14px shadow margin,
+// rasterised at `s` so the border and labels stay crisp.
+static Canvas woodCanvas(float w, float h, int variant /*0 normal 1 hover 2 active*/, float s) {
+    const float pad = 14 * s; Canvas c((int)std::lround((w + 28) * s), (int)std::lround((h + 28) * s));
+    float x = pad, y = pad, bw = 2 * s, r = 10 * s, ww = w * s, hh = h * s; bool act = variant == 2;
+    if (act) shadowRR(c, x, y, ww, hh, r, 2 * s, 3 * s, 0, 0, rgb(0, .35f), false, x, y, ww, hh, r);
+    else shadowRR(c, x, y, ww, hh, r, 6 * s, 8 * s, 0, 0, rgb(0, .35f), false, x, y, ww, hh, r);
+    fillRR(c, x, y, ww, hh, r, linearGradient(145, ww - 2 * bw, hh - 2 * bw, { { rgb(g_pal.woodLight), 0 }, { rgb(g_pal.woodDark), 1 } }), bw, bw);
+    shadowRR(c, x, y, ww, hh, r, 0, 1 * s, 0, 0, rgb(g_pal.highlight, .18f), true, x + bw, y + bw, ww - 2 * bw, hh - 2 * bw, r - bw);
+    ringRR(c, x, y, ww, hh, r, bw, rgb(g_pal.border));
     if (variant == 1) for (auto& p : c.d) { p.r = std::min(p.a, p.r * 1.12f); p.g = std::min(p.a, p.g * 1.12f); p.b = std::min(p.a, p.b * 1.12f); }
     return c;
 }
@@ -160,10 +187,11 @@ static void woodButton(const std::string& id, std::vector<HitRect>& hits, float 
                        Vector2 m, bool down, bool enabled = true) {
     Rectangle r{ (float)snap(x), (float)snap(y), (float)(snap(x + w) - snap(x)), (float)(snap(y + h) - snap(y)) };
     bool hov = enabled && CheckCollisionPointRec(m, r), act = hov && down;
-    Texture2D& tex = cached("wood" + std::to_string((int)r.width) + "x" + std::to_string((int)r.height) + "v" + std::to_string(act ? 2 : hov ? 1 : 0),
-                            [&] { return woodCanvas(r.width, r.height, act ? 2 : hov ? 1 : 0); });
+    const int v = act ? 2 : hov ? 1 : 0;
+    Texture2D& tex = cached("wood" + std::to_string((int)r.width) + "x" + std::to_string((int)r.height) + "v" + std::to_string(v) + "_" + rasterKey(),
+                            [&] { return woodCanvas(r.width, r.height, v, shapeScale()); });
     float off = act ? 4.f : 0.f;
-    DrawTexture(tex, (int)(r.x - 14 + off), (int)(r.y - 14 + off), WHITE);
+    drawScaledTex(tex, r.x - 14 + off, r.y - 14 + off, r.width + 28, r.height + 28);
     float tw = textWidth(label, ts);
     // The browser vertically centres button text (UA flex/button layout). Derive
     // the top from the real line box instead of a per-call padY guess: the button
@@ -224,33 +252,34 @@ static Canvas textShadowCanvas(const std::string& txt, const TextStyle& ts, floa
 // texture. It is blitted into each corner of Home instead of the centre, so
 // the match-length label and picker stay readable.
 static Texture2D& cornerFanTex(float cw, float ch, char suit) {
-    return cached("cornerfan" + std::string(1, suit) + std::to_string(snap(cw)) + "x" + std::to_string(snap(ch)), [=] {
-        const int pad = 36;  // room for the rotated cards and their group shadow
-        const int fw = (int)std::ceil(cw * 2.6f + ch * 1.0f) + 2 * pad;
-        const int fh = (int)std::ceil(ch * 1.4f) + 2 * pad;
+    const float s = shapeScale();
+    return cached("cornerfan" + std::string(1, suit) + std::to_string(snap(cw)) + "x" + std::to_string(snap(ch)) + "_" + rasterKey(), [=] {
+        const float pad = 36 * s;  // room for the rotated cards and their group shadow
+        const int fw = (int)std::ceil((cw * 2.6f + ch * 1.0f) * s + 2 * pad);
+        const int fh = (int)std::ceil(ch * 1.4f * s + 2 * pad);
         Canvas grp(fw, fh), out(fw, fh);
-        const float ox = fw / 2.f, oy = fh - pad - 2.f;  // pivot at the fan's base
+        const float ox = fw / 2.f, oy = fh - pad - 2 * s;  // pivot at the fan's base
         // Sorted hand, low to high, each card overlapping the one before it, so every
         // rank index (top-left corner) stays visible. The tens are what the game is about.
         struct D { float a, ty; int rank; } ds[5] = { { -26, -6, 10 }, { -13, -17, 11 }, { 0, -22, 12 }, { 13, -17, 13 }, { 26, -6, 14 } };
         for (int i = 0; i < 5; ++i) {
-            CardLook l; l.w = cw; l.h = ch; l.radius = 7; l.back = false;
+            CardLook l; l.w = cw; l.h = ch; l.radius = 7; l.back = false;     // makeCard applies `s` itself
             l.border = 1.5f; l.label = rankLabel(ds[i].rank); l.suit = suit; l.black = !isRed(suit);
             l.outer = { { 2, 3, 10, 0, rgb(0, .5f) } };
             const Canvas card = makeCard(l);
-            const float vx = (i - 2) * cw * .32f, vy = -ch / 2.f + ds[i].ty;   // sideways spread keeps every rank index clear
+            const float vx = (i - 2) * cw * .32f * s, vy = (-ch / 2.f + ds[i].ty) * s;   // sideways spread keeps every rank index clear
             const float a = ds[i].a * 3.14159265f / 180.f;
             const float fx = ox + vx * std::cos(a) - vy * std::sin(a);
             const float fy = oy + vx * std::sin(a) + vy * std::cos(a);
             blitRot(grp, card, fx, fy, ds[i].a);
         }
         // group drop shadow: shift the union alpha down, blur, tint black
-        const int drop = pad / 2;
+        const int drop = (int)std::lround(pad / 2);
         std::vector<float> sh((size_t)fw * fh, 0.f);
         for (int y = drop; y < fh; ++y)
             for (int x = 0; x < fw; ++x)
                 sh[(size_t)y * fw + x] = grp.d[(size_t)(y - drop) * fw + x].a;
-        blurAlpha(sh, fw, fh, 10.f);
+        blurAlpha(sh, fw, fh, 10.f * s);
         for (int i = 0; i < fw * fh; ++i) if (sh[i] > 0) out.over(i % fw, i / fw, rgb(0, .45f), sh[i]);
         blit(out, grp, 0, 0);
         return out;
@@ -269,8 +298,10 @@ void Ui::home() {
         const float cw = clampf(W * .045f, 40, 66), ch = cw * 1.42f;
         auto fanAt = [&](float cx, float cy, float deg, char suit) {
             Texture2D& fan = cornerFanTex(cw, ch, suit);
-            const float fw = (float)fan.width, fh = (float)fan.height;
-            DrawTexturePro(fan, { 0, 0, fw, fh }, { cx, cy, fw, fh },
+            const float pad = 36.f;   // design-space fan canvas (texture is rasterised larger)
+            const float fw = std::ceil(cw * 2.6f + ch * 1.0f) + 2 * pad;
+            const float fh = std::ceil(ch * 1.4f) + 2 * pad;
+            DrawTexturePro(fan, { 0, 0, (float)fan.width, (float)fan.height }, { cx, cy, fw, fh },
                            { fw / 2.f, fh / 2.f }, deg, WHITE);
         };
         const float fx = std::max(100.f, cw * 1.75f);   // wider hands need more room from the window edge
@@ -344,9 +375,6 @@ static void strokeSeg(Canvas& c, float x0, float y0, float x1, float y1, float w
         float px_ = i + .5f, py = j + .5f, dx = x1 - x0, dy = y1 - y0, tt = clamp01(((px_ - x0) * dx + (py - y0) * dy) / (dx * dx + dy * dy));
         float d = std::hypot(px_ - (x0 + tt * dx), py - (y0 + tt * dy)); c.over(i, j, col, clamp01(w / 2 + .5f - d));
     }
-}
-static Texture2D& boxTex(const std::string& key, float w, float h, float r, P bg, P border, float bw) {
-    return cached(key, [=] { Canvas c((int)std::lround(w), (int)std::lround(h)); fillRR(c, 0, 0, w, h, r, solid(bg)); if (bw > 0) ringRR(c, 0, 0, w, h, r, bw, border); return c; });
 }
 static void dashedLineH(Canvas& c, float x0, float x1, float y, P col, float dash = 3, float gap = 3) {
     for (float x = x0; x < x1; x += dash + gap) for (int i = (int)x; i < (int)std::min(x1, x + dash); ++i) c.over(i, (int)y, col);
@@ -428,8 +456,8 @@ static void selectBox(std::vector<HitRect>& hits, const std::string& id, float x
 }
 static void textInput(std::vector<HitRect>& hits, const std::string& id, float x, float y, float w, float h, const std::string& text, bool focus, int maxLen = 0, float time = 0.f) {
     Rectangle r{ (float)snap(x), (float)snap(y), (float)(snap(x + w) - snap(x)), (float)(snap(y + h) - snap(y)) };
-    DrawTexture(boxTex(std::string(focus ? "txtf" : "txt") + std::to_string((int)r.width) + "x" + std::to_string((int)r.height), r.width, r.height, 6,
-                       focus ? rgb(0x1A0F07) : rgb(g_pal.panel), focus ? rgb(g_pal.gold) : rgb(g_pal.border), focus ? 2.f : 1.f), (int)r.x, (int)r.y, WHITE);
+    drawBox(std::string(focus ? "txtf" : "txt") + std::to_string((int)r.width) + "x" + std::to_string((int)r.height), r.x, r.y, r.width, r.height, 6,
+            focus ? rgb(0x1A0F07) : rgb(g_pal.panel), focus ? rgb(g_pal.gold) : rgb(g_pal.border), focus ? 2.f : 1.f);
     TextStyle ts = TS(16); float tw = textTop(text, ts, r.x + 11, r.y + (r.height - lh(text, ts)) / 2.f, C(g_pal.cream));
     if (focus && std::fmod(time, 1.f) < .6f) DrawRectangle((int)(r.x + 11 + tw), (int)(r.y + 10), 1, (int)r.height - 20, C(g_pal.cream));   // blinking caret
     if (focus && maxLen > 0) {
@@ -509,13 +537,14 @@ void Ui::settings() {
     while (content + 4 + 2 * pad > maxH && gap > 6.f) { gap -= 1.f; content = measure(); }   // fit the window before resorting to scrolling
     float ph = std::min(maxH, content + 4 + 2 * pad), px_ = (W - pw) / 2.f, py = (H - ph) / 2.f;
     Rectangle pr{ (float)snap(px_), (float)snap(py), (float)(snap(px_ + pw) - snap(px_)), (float)(snap(py + ph) - snap(py)) };
-    Texture2D& panel = cached("setpanel" + std::to_string((int)pr.width) + "x" + std::to_string((int)pr.height), [&] {
-        Canvas c((int)pr.width + 160, (int)pr.height + 200); float x = 80, y = 60;
-        shadowRR(c, x, y, pr.width, pr.height, 14, 0, 24, 60, 0, rgb(0, .55f), false, x, y, pr.width, pr.height, 14);
-        fillRR(c, x, y, pr.width, pr.height, 14, solid(rgb(g_pal.panel, .96f)));
-        shadowRR(c, x, y, pr.width, pr.height, 14, 0, 1, 0, 0, rgb(g_pal.highlight, .1f), true, x + 2, y + 2, pr.width - 4, pr.height - 4, 12);
-        ringRR(c, x, y, pr.width, pr.height, 14, 2, rgb(g_pal.border)); return c; });
-    DrawTexture(panel, (int)pr.x - 80, (int)pr.y - 60, WHITE);
+    Texture2D& panel = cached("setpanel" + std::to_string((int)pr.width) + "x" + std::to_string((int)pr.height) + "_" + rasterKey(), [&] {
+        const float s = panelScale(); Canvas c((int)std::lround((pr.width + 160) * s), (int)std::lround((pr.height + 200) * s));
+        float x = 80 * s, y = 60 * s, w = pr.width * s, h = pr.height * s, r = 14 * s;
+        shadowRR(c, x, y, w, h, r, 0, 24 * s, 60 * s, 0, rgb(0, .55f), false, x, y, w, h, r);
+        fillRR(c, x, y, w, h, r, solid(rgb(g_pal.panel, .96f)));
+        shadowRR(c, x, y, w, h, r, 0, 1 * s, 0, 0, rgb(g_pal.highlight, .1f), true, x + 2 * s, y + 2 * s, w - 4 * s, h - 4 * s, r - 2 * s);
+        ringRR(c, x, y, w, h, r, 2 * s, rgb(g_pal.border)); return c; });
+    drawScaledTex(panel, pr.x - 80, pr.y - 60, pr.width + 160, pr.height + 200);
     drawPanelLogo(*this, pr);
     // The title stays pinned; only the rows below it scroll. The scroll limit is
     // derived from the real content height instead of a hard-coded constant.
@@ -563,7 +592,7 @@ void Ui::settings() {
             float xN = cx0 + ctlW - wN, xE = xN - 10 - wE; bool en = !S->nepali; float bh = 37;
             auto btn = [&](const std::string& id, float x, float w, bool act, const std::string& txt) {
                 Rectangle rr{ (float)snap(x), (float)snap(cy - bh / 2), (float)(snap(x + w) - snap(x)), bh };
-                DrawTexture(boxTex(std::string("lang") + (act ? "a" : "n") + std::to_string((int)rr.width), rr.width, rr.height, 6, act ? rgb(g_pal.gold) : rgb(g_pal.panel), act ? rgb(g_pal.gold) : rgb(g_pal.border), 1), (int)rr.x, (int)rr.y, WHITE);
+                drawBox(std::string("lang") + (act ? "a" : "n") + std::to_string((int)rr.width), rr.x, rr.y, rr.width, rr.height, 6, act ? rgb(g_pal.gold) : rgb(g_pal.panel), act ? rgb(g_pal.gold) : rgb(g_pal.border), 1);
                 TextStyle ts = TS(15.f, act); float tw = textWidth(txt, ts);
                 drawTextAt(txt, ts, rr.x + (rr.width - tw) / 2, std::round(rr.y + 1 + 8 + std::max(lineAsc("English", ts), lineAsc(txt, ts)) + (bh - 2 - 16 - std::max(lh("English", ts), lh(txt, ts))) / 2), act ? C(0x1A0A00) : C(g_pal.cream));
                 hits.push_back({ id, rr, -1, true }); };
@@ -587,8 +616,8 @@ void Ui::settings() {
     auto smallBtn = [&](const std::string& hid, float bx, float by, float bw, float bh2, const std::string& label, P fill, P hoverFill, P border) {
         Rectangle rr{ (float)snap(bx), (float)snap(by), (float)(snap(bx + bw) - snap(bx)), (float)(snap(by + bh2) - snap(by)) };
         const bool hov = CheckCollisionPointRec(M, rr);
-        DrawTexture(boxTex("rstb" + hid + (hov ? "h" : "n") + std::to_string((int)rr.width) + "x" + std::to_string((int)rr.height),
-                           rr.width, rr.height, 8, hov ? hoverFill : fill, border, 1.5f), (int)rr.x, (int)rr.y, WHITE);
+        drawBox("rstb" + hid + (hov ? "h" : "n") + std::to_string((int)rr.width) + "x" + std::to_string((int)rr.height),
+                rr.x, rr.y, rr.width, rr.height, 8, hov ? hoverFill : fill, border, 1.5f);
         TextStyle bts = TS(16, true, 16 * .06f); const float btw = textWidth(label, bts);
         textTop(label, bts, rr.x + (rr.width - btw) / 2.f, rr.y + (rr.height - lh(label, bts)) / 2.f, C(g_pal.buttonText));
         hits.push_back({ hid, rr, -1, true }); };
@@ -641,8 +670,8 @@ static void backButton(std::vector<HitRect>& hits, const std::string& id, Vector
     const float w = textWidth(lab, bs) + 40, h = lh(lab, bs) + 20;
     Rectangle r{ 18, 18, (float)snap(18 + w) - 18, (float)snap(18 + h) - 18 };
     const bool hov = CheckCollisionPointRec(m, r);
-    DrawTexture(boxTex(std::string("back2") + (hov ? "h" : "n") + std::to_string((int)r.width) + "x" + std::to_string((int)r.height),
-                       r.width, r.height, 10, rgb(0, hov ? .55f : .38f), rgb(g_pal.gold, hov ? .9f : .6f), 1.5f), (int)r.x, (int)r.y, WHITE);
+    drawBox(std::string("back2") + (hov ? "h" : "n") + std::to_string((int)r.width) + "x" + std::to_string((int)r.height),
+            r.x, r.y, r.width, r.height, 10, rgb(0, hov ? .55f : .38f), rgb(g_pal.gold, hov ? .9f : .6f), 1.5f);
     textTop(lab, bs, r.x + (r.width - textWidth(lab, bs)) / 2.f, r.y + (r.height - lh(lab, bs)) / 2.f, C(hov ? g_pal.highlight : g_pal.cream));
     hits.push_back({ id, r, -1, true });
 }
@@ -653,17 +682,17 @@ static void goldButton(const std::string& id, std::vector<HitRect>& hits, float 
     Rectangle r{ (float)snap(x), (float)snap(y), (float)(snap(x + w) - snap(x)), (float)(snap(y + h) - snap(y)) };
     const bool hov = CheckCollisionPointRec(m, r), act = hov && down;
     const int v = act ? 2 : hov ? 1 : 0;
-    Texture2D& tex = cached("gold" + std::to_string((int)r.width) + "x" + std::to_string((int)r.height) + "v" + std::to_string(v), [&] {
-        const int pad = 14; Canvas c((int)r.width + 2 * pad, (int)r.height + 2 * pad);
-        const float bx = pad, by = pad, bw = r.width, bh = r.height;
-        if (act) shadowRR(c, bx, by, bw, bh, 10, 2, 3, 0, 0, rgb(0, .35f), false, bx, by, bw, bh, 10);
-        else shadowRR(c, bx, by, bw, bh, 10, 5, 7, 0, 0, rgb(0, .35f), false, bx, by, bw, bh, 10);
-        fillRR(c, bx, by, bw, bh, 10, linearGradient(160, bw, bh, { { rgb(v == 1 ? 0xF8DC92 : 0xF0CB70), 0 }, { rgb(v == 1 ? 0xD8A63C : 0xC08F2E), 1 } }));
-        shadowRR(c, bx, by, bw, bh, 10, 0, 1, 0, 0, rgb(0xFFFFFF, .35f), true, bx + 2, by + 2, bw - 4, bh - 4, 8);
-        ringRR(c, bx, by, bw, bh, 10, 2, rgb(0x7A5420));
+    Texture2D& tex = cached("gold" + std::to_string((int)r.width) + "x" + std::to_string((int)r.height) + "v" + std::to_string(v) + "_" + rasterKey(), [&] {
+        const float s = shapeScale(), pad = 14 * s; Canvas c((int)std::lround((r.width + 28) * s), (int)std::lround((r.height + 28) * s));
+        const float bx = pad, by = pad, bw = r.width * s, bh = r.height * s, rad = 10 * s;
+        if (act) shadowRR(c, bx, by, bw, bh, rad, 2 * s, 3 * s, 0, 0, rgb(0, .35f), false, bx, by, bw, bh, rad);
+        else shadowRR(c, bx, by, bw, bh, rad, 5 * s, 7 * s, 0, 0, rgb(0, .35f), false, bx, by, bw, bh, rad);
+        fillRR(c, bx, by, bw, bh, rad, linearGradient(160, bw, bh, { { rgb(v == 1 ? 0xF8DC92 : 0xF0CB70), 0 }, { rgb(v == 1 ? 0xD8A63C : 0xC08F2E), 1 } }));
+        shadowRR(c, bx, by, bw, bh, rad, 0, 1 * s, 0, 0, rgb(0xFFFFFF, .35f), true, bx + 2 * s, by + 2 * s, bw - 4 * s, bh - 4 * s, rad - 2 * s);
+        ringRR(c, bx, by, bw, bh, rad, 2 * s, rgb(0x7A5420));
         return c; });
     const float off = act ? 3.f : 0.f;
-    DrawTexture(tex, (int)(r.x - 14 + off), (int)(r.y - 14 + off), WHITE);
+    drawScaledTex(tex, r.x - 14 + off, r.y - 14 + off, r.width + 28, r.height + 28);
     textTop(label, ts, r.x + off + (r.width - textWidth(label, ts)) / 2.f, r.y + off + (r.height - lh(label, ts)) * .5f, C(0x2A1A0E));
     hits.push_back({ id, r, -1, true });
 }
@@ -693,11 +722,12 @@ void Ui::stats() {
     float content = lh(t("statsTitle"), h2) + 18 + 2 * cardH + gap + gap + wideH + 22 + lh(t("recentRounds"), h3) + 10 + listH + 20 + btnH;
     float ph = std::min(maxH, content + 4 + 2 * pad), px_ = (W - pw) / 2.f, py = (H - ph) / 2.f;
     Rectangle pr{ (float)snap(px_), (float)snap(py), (float)(snap(px_ + pw) - snap(px_)), (float)(snap(py + ph) - snap(py)) };
-    Texture2D& panel = cached("stpanel" + std::to_string((int)pr.width) + "x" + std::to_string((int)pr.height), [&] {
-        Canvas c((int)pr.width + 160, (int)pr.height + 200); float x = 80, y = 60;
-        shadowRR(c, x, y, pr.width, pr.height, 14, 0, 20, 50, 0, rgb(0, .5f), false, x, y, pr.width, pr.height, 14);
-        fillRR(c, x, y, pr.width, pr.height, 14, solid(rgb(g_pal.panel, .97f))); ringRR(c, x, y, pr.width, pr.height, 14, 2, rgb(g_pal.border)); return c; });
-    DrawTexture(panel, (int)pr.x - 80, (int)pr.y - 60, WHITE);
+    Texture2D& panel = cached("stpanel" + std::to_string((int)pr.width) + "x" + std::to_string((int)pr.height) + "_" + rasterKey(), [&] {
+        const float s = panelScale(); Canvas c((int)std::lround((pr.width + 160) * s), (int)std::lround((pr.height + 200) * s));
+        float x = 80 * s, y = 60 * s, w = pr.width * s, h = pr.height * s, r = 14 * s;
+        shadowRR(c, x, y, w, h, r, 0, 20 * s, 50 * s, 0, rgb(0, .5f), false, x, y, w, h, r);
+        fillRR(c, x, y, w, h, r, solid(rgb(g_pal.panel, .97f))); ringRR(c, x, y, w, h, r, 2 * s, rgb(g_pal.border)); return c; });
+    drawScaledTex(panel, pr.x - 80, pr.y - 60, pr.width + 160, pr.height + 200);
     drawPanelLogo(*this, pr);
     float x0 = px_ + 2 + pad, y = py + 2 + pad;
     textCenter(t("statsTitle"), h2, W / 2.f, y, C(0xE8C98A)); y += lh(t("statsTitle"), h2) + 18;
@@ -705,8 +735,7 @@ void Ui::stats() {
     for (size_t i = 0; i < tiles.size(); ++i) {
         const int col = (int)(i % 3), row = (int)(i / 3);
         const float x = x0 + col * (cw + gap), yy = y + row * (cardH + gap);
-        DrawTexture(boxTex("stcard" + std::to_string((int)cw) + "x" + std::to_string((int)cardH), cw, cardH, 10, rgb(0, .30f), rgb(g_pal.border, .6f), 1),
-                    snap(x), snap(yy), WHITE);
+        drawBox("stcard" + std::to_string((int)cw) + "x" + std::to_string((int)cardH), x, yy, cw, cardH, 10, rgb(0, .30f), rgb(g_pal.border, .6f), 1);
         const float vw = textWidth(tiles[i].value, big);
         textTop(tiles[i].value, big, x + (cw - vw) / 2.f, yy + 10, C(tiles[i].col));
         TextStyle cs = cap; const float lw = textWidth(tiles[i].label, cs);
@@ -715,8 +744,7 @@ void Ui::stats() {
     }
     y += 2 * cardH + gap + gap;
     // full-width "matches won" card: caption left, score right
-    DrawTexture(boxTex("stwide" + std::to_string((int)inner) + "x" + std::to_string((int)wideH), inner, wideH, 10, rgb(0, .30f), rgb(g_pal.border, .6f), 1),
-                snap(x0), snap(y), WHITE);
+    drawBox("stwide" + std::to_string((int)inner) + "x" + std::to_string((int)wideH), x0, y, inner, wideH, 10, rgb(0, .30f), rgb(g_pal.border, .6f), 1);
     textTop(matchLab, cap, x0 + 16, y + (wideH - lh(matchLab, cap)) / 2.f, C(g_pal.cream, .92f));
     textTop(matchVal, wide, x0 + inner - 16 - textWidth(matchVal, wide), y + (wideH - lh(matchVal, wide)) / 2.f, C(g_pal.cyan));
     y += wideH + 22;
@@ -791,23 +819,23 @@ void Ui::howTo() {
     while (L.content + 4 + 2 * pad > maxH && body > 13.f) { body = std::max(13.f, body - .5f); L = build(body); }
     float ph = std::min(maxH, L.content + 4 + 2 * pad), px_ = (W - pw) / 2.f, py = (H - ph) / 2.f;
     Rectangle pr{ (float)snap(px_), (float)snap(py), (float)(snap(px_ + pw) - snap(px_)), (float)(snap(py + ph) - snap(py)) };
-    Texture2D& panel = cached("htpanel" + std::to_string((int)pr.width) + "x" + std::to_string((int)pr.height), [&] {
-        Canvas c((int)pr.width + 160, (int)pr.height + 200); float x = 80, y = 60;
-        shadowRR(c, x, y, pr.width, pr.height, 14, 0, 24, 60, 0, rgb(0, .55f), false, x, y, pr.width, pr.height, 14);
-        fillRR(c, x, y, pr.width, pr.height, 14, solid(rgb(g_pal.panel, .97f)));
-        shadowRR(c, x, y, pr.width, pr.height, 14, 0, 1, 0, 0, rgb(g_pal.highlight, .1f), true, x + 2, y + 2, pr.width - 4, pr.height - 4, 12);
-        ringRR(c, x, y, pr.width, pr.height, 14, 2, rgb(g_pal.border)); return c; });
-    DrawTexture(panel, (int)pr.x - 80, (int)pr.y - 60, WHITE);
+    Texture2D& panel = cached("htpanel" + std::to_string((int)pr.width) + "x" + std::to_string((int)pr.height) + "_" + rasterKey(), [&] {
+        const float s = panelScale(); Canvas c((int)std::lround((pr.width + 160) * s), (int)std::lround((pr.height + 200) * s));
+        float x = 80 * s, y = 60 * s, w = pr.width * s, h = pr.height * s, r = 14 * s;
+        shadowRR(c, x, y, w, h, r, 0, 24 * s, 60 * s, 0, rgb(0, .55f), false, x, y, w, h, r);
+        fillRR(c, x, y, w, h, r, solid(rgb(g_pal.panel, .97f)));
+        shadowRR(c, x, y, w, h, r, 0, 1 * s, 0, 0, rgb(g_pal.highlight, .1f), true, x + 2 * s, y + 2 * s, w - 4 * s, h - 4 * s, r - 2 * s);
+        ringRR(c, x, y, w, h, r, 2 * s, rgb(g_pal.border)); return c; });
+    drawScaledTex(panel, pr.x - 80, pr.y - 60, pr.width + 160, pr.height + 200);
     drawPanelLogo(*this, pr);
     float x0 = px_ + 2 + pad, y = py + 2 + pad;
     textCenter(t("howTo"), L.h2, W / 2.f, y, C(0xE8C98A)); y += lh(t("howTo"), L.h2) + 8;
     DrawRectangle((int)(W / 2.f - 36), (int)y, 72, 2, C(g_pal.gold, .7f)); y += 16;
-    Texture2D& dot = boxTex("htbadge", badge, badge, badge / 2, rgb(g_pal.gold), rgb(g_pal.border), 0);
     TextStyle ns = TS(15, true);
     for (size_t i = 0; i < 6; ++i) {
         const std::string title = t(items[i].title);
         const float titleH = std::max((float)lh(title, L.h3), badge);
-        DrawTexture(dot, snap(x0), snap(y + (titleH - badge) / 2.f), WHITE);                        // numbered badge: reading order at a glance
+        drawBox("htbadge", x0, y + (titleH - badge) / 2.f, badge, badge, badge / 2, rgb(g_pal.gold), rgb(g_pal.border), 0);   // numbered badge: reading order at a glance
         const std::string n = std::to_string(i + 1);
         textTop(n, ns, x0 + (badge - textWidth(n, ns)) / 2.f, y + (titleH - lh(n, ns)) / 2.f, C(0x2A1A0E));
         textTop(title, L.h3, x0 + indent, y + (titleH - lh(title, L.h3)) / 2.f, C(g_pal.gold)); y += titleH + 6;
@@ -817,8 +845,7 @@ void Ui::howTo() {
     }
     const std::string tip = t("howToTip");
     const float tw = textWidth(tip, L.ps) + 40, th = lh(tip, L.ps) + 14;
-    DrawTexture(boxTex("httip" + std::to_string((int)tw) + "x" + std::to_string((int)th), tw, th, th / 2, rgb(g_pal.gold, .12f), rgb(g_pal.gold, .5f), 1),
-                snap(W / 2.f - tw / 2.f), snap(y - 2), WHITE);                                       // closing tip as a pill
+    drawBox("httip" + std::to_string((int)tw) + "x" + std::to_string((int)th), W / 2.f - tw / 2.f, y - 2, tw, th, th / 2, rgb(g_pal.gold, .12f), rgb(g_pal.gold, .5f), 1);   // closing tip as a pill
     textCenter(tip, L.ps, W / 2.f, y - 2 + (th - lh(tip, L.ps)) / 2.f, C(0xE8C98A));
 }
 
@@ -885,12 +912,13 @@ void Ui::hostPanel(float x, float y, float pw, float maxQr) {
     else    ph += lh(t("noLan"), ips) + 8;
     ph += 12 + 1 + 12 + hotH + 20;
     Rectangle pr{ (float)snap(x), (float)snap(y), (float)snap(pw), (float)snap(ph) };
-    Texture2D& panel = cached("hostpanel" + std::to_string((int)pr.width) + "x" + std::to_string((int)pr.height), [&] {
-        Canvas c((int)pr.width + 40, (int)pr.height + 40); float ox = 20, oy = 20;
-        shadowRR(c, ox, oy, pr.width, pr.height, 12, 0, 16, 44, 0, rgb(0, .55f), false, ox, oy, pr.width, pr.height, 12);
-        fillRR(c, ox, oy, pr.width, pr.height, 12, solid(rgb(g_pal.panel, .97f)));
-        ringRR(c, ox, oy, pr.width, pr.height, 12, 2, rgb(g_pal.border)); return c; });
-    DrawTexture(panel, snap(x) - 20, snap(y) - 20, WHITE);
+    Texture2D& panel = cached("hostpanel" + std::to_string((int)pr.width) + "x" + std::to_string((int)pr.height) + "_" + rasterKey(), [&] {
+        const float s = panelScale(); Canvas c((int)std::lround((pr.width + 40) * s), (int)std::lround((pr.height + 40) * s));
+        float ox = 20 * s, oy = 20 * s, w = pr.width * s, h = pr.height * s, r = 12 * s;
+        shadowRR(c, ox, oy, w, h, r, 0, 16 * s, 44 * s, 0, rgb(0, .55f), false, ox, oy, w, h, r);
+        fillRR(c, ox, oy, w, h, r, solid(rgb(g_pal.panel, .97f)));
+        ringRR(c, ox, oy, w, h, r, 2 * s, rgb(g_pal.border)); return c; });
+    drawScaledTex(panel, pr.x - 20, pr.y - 20, pr.width + 40, pr.height + 40);
     drawPanelLogo(*this, pr, true);
     float cx = x + pw / 2.f, yy = y + 14;
     textCenter(t("host"), hs, cx, yy, C(g_pal.gold)); yy += lh(t("host"), hs) + 10;
@@ -910,8 +938,8 @@ void Ui::hostPanel(float x, float y, float pw, float maxQr) {
         const Rectangle urlCopy{(float)snap(urlX), (float)snap(yy), (float)snap(urlX + copyUrlW) - snap(urlX), (float)snap(yy + copyH) - snap(yy)};
         auto copyButton = [&](const std::string& id, const Rectangle& r, const std::string& label) {
             const bool hov = CheckCollisionPointRec(M, r);
-            DrawTexture(boxTex("hostcopy" + id + std::to_string((int)r.width) + (hov ? "h" : ""), r.width, r.height, 7,
-                               rgb(g_pal.gold, hov ? .24f : .12f), rgb(g_pal.gold, .72f), 1), r.x, r.y, WHITE);
+            drawBox("hostcopy" + id + std::to_string((int)r.width) + (hov ? "h" : ""), r.x, r.y, r.width, r.height, 7,
+                    rgb(g_pal.gold, hov ? .24f : .12f), rgb(g_pal.gold, .72f), 1);
             textCenter(label, smallB, r.x + r.width / 2.f, r.y + (r.height - lh(label, smallB)) / 2.f, C(g_pal.cream));
             hits.push_back({id, r, -1, true});
         };
@@ -927,15 +955,15 @@ void Ui::hostPanel(float x, float y, float pw, float maxQr) {
                         fillRR(c, (float)((mx + quiet) * scale), (float)((my + quiet) * scale),
                                (float)scale, (float)scale, 0, solid(rgb(0x000000)));
             return c; });
-        Texture2D& qrCard = cached("qrcard" + std::to_string((int)qrCardSize), [&] {
-            const int pad = 14, size = (int)qrCardSize;
-            Canvas c(size + 2 * pad, size + 2 * pad);
-            shadowRR(c, pad, pad, size, size, 10, 0, 5, 12, 0, rgb(0, .42f), false, pad, pad, size, size, 10);
-            fillRR(c, pad, pad, size, size, 10, solid(rgb(0xFFFFFF)));
-            ringRR(c, pad, pad, size, size, 10, 1.5f, rgb(g_pal.gold));
+        Texture2D& qrCard = cached("qrcard" + std::to_string((int)qrCardSize) + "_" + rasterKey(), [&] {
+            const float s = panelScale(), pad = 14 * s, size = qrCardSize * s, rad = 10 * s;
+            Canvas c((int)std::lround((qrCardSize + 28) * s), (int)std::lround((qrCardSize + 28) * s));
+            shadowRR(c, pad, pad, size, size, rad, 0, 5 * s, 12 * s, 0, rgb(0, .42f), false, pad, pad, size, size, rad);
+            fillRR(c, pad, pad, size, size, rad, solid(rgb(0xFFFFFF)));
+            ringRR(c, pad, pad, size, size, rad, 1.5f * s, rgb(g_pal.gold));
             return c;
         });
-        DrawTexture(qrCard, snap(cx - qrCardSize / 2.f - 14), snap(yy - 14), WHITE);
+        drawScaledTex(qrCard, cx - qrCardSize / 2.f - 14, yy - 14, qrCardSize + 28, qrCardSize + 28);
         DrawTexture(qrt, snap(cx - texSize / 2.f), snap(yy + 9), WHITE);
         yy += qrCardSize + 10;
         textCenter(t("scanToJoin"), small, cx, yy, C(g_pal.cream, .92f));
@@ -958,8 +986,8 @@ void Ui::hostPanel(float x, float y, float pw, float maxQr) {
         if (r.kind == 2) {                                              // warning: amber callout box instead of tiny orange text
             yy += 10;
             const float bh = r.h - 10.f;
-            DrawTexture(boxTex("hostwarn" + std::to_string((int)(pw - 24)) + "x" + std::to_string((int)bh), pw - 24, bh, 8,
-                               rgb(0xE8A05A, .13f), rgb(0xE8A05A, .55f), 1), snap(x + 12), snap(yy), WHITE);
+            drawBox("hostwarn" + std::to_string((int)(pw - 24)) + "x" + std::to_string((int)bh), x + 12, yy, pw - 24, bh, 8,
+                    rgb(0xE8A05A, .13f), rgb(0xE8A05A, .55f), 1);
             DrawCircle(snap(x + 27), snap(yy + bh / 2.f), 9.f, C(0xE8A05A, .24f));
             DrawCircleLines(snap(x + 27), snap(yy + bh / 2.f), 9.f, C(0xE8A05A, .8f));
             textCenter("!", smallB, x + 27, yy + bh / 2.f - lh("!", smallB) / 2.f, C(0xF2B87A));
@@ -1024,12 +1052,13 @@ void Ui::join() {
                        + 20 + tablesH + (S->btAvailable ? 12 + btH : 0.f) + 24;
     const float ph = clampf(needed, 360, H * .96f);
     const float x = (W - pw) / 2.f, y = (H - ph) / 2.f;
-    Texture2D& panel = cached("joinpanel" + std::to_string((int)pw) + "x" + std::to_string((int)ph), [&] {
-        Canvas c((int)pw + 40, (int)ph + 40); float ox = 20, oy = 20;
-        shadowRR(c, ox, oy, pw, ph, 14, 0, 18, 48, 0, rgb(0, .55f), false, ox, oy, pw, ph, 14);
-        fillRR(c, ox, oy, pw, ph, 14, solid(rgb(g_pal.panel, .97f)));
-        ringRR(c, ox, oy, pw, ph, 14, 2, rgb(g_pal.border)); return c; });
-    DrawTexture(panel, snap(x) - 20, snap(y) - 20, WHITE);
+    Texture2D& panel = cached("joinpanel" + std::to_string((int)pw) + "x" + std::to_string((int)ph) + "_" + rasterKey(), [&] {
+        const float s = panelScale(); Canvas c((int)std::lround((pw + 40) * s), (int)std::lround((ph + 40) * s));
+        float ox = 20 * s, oy = 20 * s, w = pw * s, h = ph * s, r = 14 * s;
+        shadowRR(c, ox, oy, w, h, r, 0, 18 * s, 48 * s, 0, rgb(0, .55f), false, ox, oy, w, h, r);
+        fillRR(c, ox, oy, w, h, r, solid(rgb(g_pal.panel, .97f)));
+        ringRR(c, ox, oy, w, h, r, 2 * s, rgb(g_pal.border)); return c; });
+    drawScaledTex(panel, x - 20, y - 20, pw + 40, ph + 40);
     drawPanelLogo(*this, { (float)snap(x), (float)snap(y), pw, ph }, true);
 
     const float cx = W / 2.f;
@@ -1045,9 +1074,9 @@ void Ui::join() {
     // so it no longer looks like an already-typed address.
     const float fw = pw - 56;
     Rectangle fr{ (float)snap(x + 28), (float)snap(yy), (float)snap(fw), (float)snap(fh) };
-    DrawTexture(boxTex("joinfield" + std::to_string((int)fr.width) + "x" + std::to_string((int)fr.height) + (S->joinFocus ? "f" : "n"),
-                       fr.width, fr.height, 8, rgb(0x140A04, .95f),
-                       rgb(S->joinFocus ? g_pal.cyan : g_pal.border), S->joinFocus ? 2.5f : 1.5f), (int)fr.x, (int)fr.y, WHITE);
+    drawBox("joinfield" + std::to_string((int)fr.width) + "x" + std::to_string((int)fr.height) + (S->joinFocus ? "f" : "n"),
+            fr.x, fr.y, fr.width, fr.height, 8, rgb(0x140A04, .95f),
+            rgb(S->joinFocus ? g_pal.cyan : g_pal.border), S->joinFocus ? 2.5f : 1.5f);
     hits.push_back({ "join-field", fr, 0, true });
     const bool empty = S->joinText.empty();
     const std::string shown = empty ? std::string("e.g. 192.168.1.4") : S->joinText;
@@ -1068,8 +1097,7 @@ void Ui::join() {
     auto section = [&](const std::string& head, int n, const std::string& emptyText, bool scanning, const std::string& idPrefix,
                        const std::function<std::pair<std::string, std::string>(int)>& rowText) {
         const float h = boxH(head, n, emptyText), bx = x + 20, bwid = pw - 40;
-        DrawTexture(boxTex("joinsec" + std::to_string((int)bwid) + "x" + std::to_string((int)h), bwid, h, 10, rgb(0, .26f), rgb(g_pal.border, .6f), 1),
-                    snap(bx), snap(yy), WHITE);
+        drawBox("joinsec" + std::to_string((int)bwid) + "x" + std::to_string((int)h), bx, yy, bwid, h, 10, rgb(0, .26f), rgb(g_pal.border, .6f), 1);
         float ry = yy + 14;
         textTop(head, sec, bx + 16, ry, C(g_pal.gold)); ry += lh(head, sec) + 10;
         if (n == 0) {
@@ -1085,9 +1113,8 @@ void Ui::join() {
             for (int i = 0; i < n; ++i) {
                 Rectangle r{ (float)snap(bx + 12), (float)snap(ry), (float)snap(bwid - 24), (float)snap(rowH) };
                 const bool hov = CheckCollisionPointRec(M, r);
-                DrawTexture(boxTex(idPrefix + (hov ? "h" : "n") + std::to_string((int)r.width) + "x" + std::to_string((int)r.height), r.width, r.height, 8,
-                                   rgb(hov ? g_pal.cyan : g_pal.woodDark, hov ? .22f : .55f), rgb(hov ? g_pal.cyan : g_pal.border, hov ? .9f : .7f), 1),
-                            (int)r.x, (int)r.y, WHITE);
+                drawBox(idPrefix + (hov ? "h" : "n") + std::to_string((int)r.width) + "x" + std::to_string((int)r.height), r.x, r.y, r.width, r.height, 8,
+                        rgb(hov ? g_pal.cyan : g_pal.woodDark, hov ? .22f : .55f), rgb(hov ? g_pal.cyan : g_pal.border, hov ? .9f : .7f), 1);
                 const auto txt = rowText(i);                             // {name, address}
                 const float ty2 = r.y + (r.height - lh("Ag", rowTs)) / 2.f;
                 textTop(txt.first, rowTs, r.x + 12, ty2, C(g_pal.cream));
@@ -1129,13 +1156,14 @@ void Ui::lobby() {
                   + indicatorH + 10 + tableH + 12 + lh(status, ps) + 16 + btnH;
     float ph = std::min(maxH, content + 4 + 2 * pad), px_ = (W - pw) / 2.f, py = (H - ph) / 2.f;
     Rectangle pr{ (float)snap(px_), (float)snap(py), (float)(snap(px_ + pw) - snap(px_)), (float)(snap(py + ph) - snap(py)) };
-    Texture2D& panel = cached("lobpanel" + std::to_string((int)pr.width) + "x" + std::to_string((int)pr.height), [&] {
-        Canvas c((int)pr.width + 160, (int)pr.height + 200); float x = 80, y = 60;
-        shadowRR(c, x, y, pr.width, pr.height, 14, 0, 24, 60, 0, rgb(0, .55f), false, x, y, pr.width, pr.height, 14);
-        fillRR(c, x, y, pr.width, pr.height, 14, solid(rgb(g_pal.panel, .96f)));
-        shadowRR(c, x, y, pr.width, pr.height, 14, 0, 1, 0, 0, rgb(g_pal.highlight, .1f), true, x + 2, y + 2, pr.width - 4, pr.height - 4, 12);
-        ringRR(c, x, y, pr.width, pr.height, 14, 2, rgb(g_pal.border)); return c; });
-    DrawTexture(panel, (int)pr.x - 80, (int)pr.y - 60, WHITE);
+    Texture2D& panel = cached("lobpanel" + std::to_string((int)pr.width) + "x" + std::to_string((int)pr.height) + "_" + rasterKey(), [&] {
+        const float s = panelScale(); Canvas c((int)std::lround((pr.width + 160) * s), (int)std::lround((pr.height + 200) * s));
+        float x = 80 * s, y = 60 * s, w = pr.width * s, h = pr.height * s, r = 14 * s;
+        shadowRR(c, x, y, w, h, r, 0, 24 * s, 60 * s, 0, rgb(0, .55f), false, x, y, w, h, r);
+        fillRR(c, x, y, w, h, r, solid(rgb(g_pal.panel, .96f)));
+        shadowRR(c, x, y, w, h, r, 0, 1 * s, 0, 0, rgb(g_pal.highlight, .1f), true, x + 2 * s, y + 2 * s, w - 4 * s, h - 4 * s, r - 2 * s);
+        ringRR(c, x, y, w, h, r, 2 * s, rgb(g_pal.border)); return c; });
+    drawScaledTex(panel, pr.x - 80, pr.y - 60, pr.width + 160, pr.height + 200);
     drawPanelLogo(*this, pr, true);
 
     const float x0 = px_ + 2 + pad;
@@ -1197,9 +1225,8 @@ void Ui::lobby() {
         Rectangle r{(float)snap(sx), (float)snap(sy), (float)(snap(sx + seatW) - snap(sx)),
                     (float)(snap(sy + seatH) - snap(sy))};
         const bool hov = canJoin && CheckCollisionPointRec(M, r);
-        DrawTexture(boxTex("lobby-seat" + std::to_string(seat) + (hov ? "h" : "") + std::to_string((int)r.width),
-                           r.width, r.height, 9, rgb(g_pal.panel, .98f), rgb(team, hov ? 1.f : .72f), mine ? 2.f : 1.25f),
-                    r.x, r.y, WHITE);
+        drawBox("lobby-seat" + std::to_string(seat) + (hov ? "h" : "") + std::to_string((int)r.width),
+                r.x, r.y, r.width, r.height, 9, rgb(g_pal.panel, .98f), rgb(team, hov ? 1.f : .72f), mine ? 2.f : 1.25f);
         textCenter(head, chipStyle, sx + seatW / 2.f, sy + 5.f, C(team));
         const float avatarX = sx + 29.f, avatarY = sy + 45.f;
         DrawCircle(snap(avatarX), snap(avatarY), 16.f, C(team, taken || S->local ? .22f : .12f));
@@ -1243,14 +1270,14 @@ UiCard cardFromId(const std::string& id) {
     return c;
 }
 std::string cardId(const UiCard& c) { return std::string(1, c.suit) + std::to_string(c.rank); }
-std::string cardKey(const UiCard& c, float w, float h, int v, bool dim) { return std::string("card") + c.suit + std::to_string(c.rank) + "_" + std::to_string(snap(w * 100)) + "_" + std::to_string(snap(h * 100)) + "_" + std::to_string(v) + (dim ? "d" : ""); }
+std::string cardKey(const UiCard& c, float w, float h, int v, bool dim) { return std::string("card") + c.suit + std::to_string(c.rank) + "_" + std::to_string(snap(w * 100)) + "_" + std::to_string(snap(h * 100)) + "_" + std::to_string(v) + (dim ? "d" : "") + "_" + rasterKey(); }
 Texture2D& cardTex(const UiCard& c, float w, float h, int v, bool dim = false) {
     w = std::round(w); h = std::round(h);     // Chromium paints the pixel-snapped border box
     return cached(cardKey(c, w, h, v, dim), [&] { Canvas cv = makeCard(look(c, w, h, v)); if (dim) filterBrightnessSaturate(cv, 1.f, .7f); return cv; });
 }
 Texture2D& backTex(float w, float h) {
     w = std::round(w); h = std::round(h);
-    return cached("back_" + std::to_string(snap(w * 100)) + "_" + std::to_string(snap(h * 100)), [&] {
+    return cached("back_" + std::to_string(snap(w * 100)) + "_" + std::to_string(snap(h * 100)) + "_" + rasterKey(), [&] {
         CardLook l; l.w = w; l.h = h; l.back = true; l.border = 2; l.radius = 7; l.outer = { { 2, 3, 8, 0, rgb(0, SHADOW_A) } }; return makeCard(l); });
 }
 Texture2D& backTexWon(float w, float h) {   // won trick slot can only be a face; kept for symmetry
@@ -1258,26 +1285,27 @@ Texture2D& backTexWon(float w, float h) {   // won trick slot can only be a face
 }
 void drawCardTex(Texture2D& tx, float w, float h, float cx, float cy, float deg,
                  Color tint = WHITE, float scaleX = 1.0f) {
-    // layout box is w x h (fractional); the painted box is the pixel-snapped one
+    // Textures are rasterised shapeScale()× larger than design size; draw them back
+    // at design size so their texels land 1:1 on the device framebuffer.
+    const float inv = 1.f / shapeScale();
     float sw = std::round(w), sh = std::round(h);
-    int pad = (tx.width - (int)sw) / 2; w = sw; h = sh;
+    w = sw; h = sh;                                                     // design box; the texture pad is symmetric
     int dq = (int)std::lround(deg); if (dq % 90 == 0) {                 // axis-aligned: snap the visual rect to whole pixels
         bool sideways = (std::abs(dq) / 90) % 2 == 1; float hx = sideways ? h / 2 : w / 2, hy = sideways ? w / 2 : h / 2;
         cx = std::round(cx - hx) + hx; cy = std::round(cy - hy) + hy; }
     scaleX = clampf(scaleX, 0.0f, 1.0f);
-    // #47: squash the destination rect about the card centre to fake a card
-    // turning about its vertical axis; the origin moves in step so rotation
-    // still pivots on the same point.
-    const float dw = tx.width * scaleX;
-    Rectangle src{ 0, 0, (float)tx.width, (float)tx.height }, dst{ cx, cy, dw, (float)tx.height };
-    DrawTexturePro(tx, src, dst, { (pad + w / 2.f) * scaleX, pad + h / 2.f }, deg, tint);
+    const float tw = tx.width * inv, th = tx.height * inv;              // padded texture in design units
+    Rectangle src{ 0, 0, (float)tx.width, (float)tx.height }, dst{ cx, cy, tw * scaleX, th };
+    DrawTexturePro(tx, src, dst, { tw * .5f * scaleX, th * .5f }, deg, tint);
 }
 Texture2D& miniTex(bool vertical, float w, float h) {
-    return cached(std::string("mini") + (vertical ? "v" : "h") + std::to_string(snap(w * 100)), [&] {
-        Canvas c((int)std::ceil(w) + 12, (int)std::ceil(h) + 12); float x = 6, y = 6;
-        shadowRR(c, x, y, w, h, 3, 0, 1, 3, 0, rgb(0, .5f), false, x, y, w, h, 3);
-        fillRR(c, x, y, w, h, 3, vertical ? stripes(90, w - 2, h - 2, rgb(0x7a1f2b), 4, rgb(0x5e1620), 4) : stripes(45, w - 2, h - 2, rgb(0x7a1f2b), 3, rgb(0x5e1620), 3), 1, 1);
-        ringRR(c, x, y, w, h, 3, 1, rgb(0xE8D7A8)); return c; });
+    const float s = shapeScale();
+    return cached(std::string("mini") + (vertical ? "v" : "h") + std::to_string(snap(w * 100)) + "_" + rasterKey(), [&] {
+        Canvas c((int)std::ceil((w + 12) * s), (int)std::ceil((h + 12) * s)); float x = 6 * s, y = 6 * s, ww = w * s, hh = h * s, r = 3 * s;
+        shadowRR(c, x, y, ww, hh, r, 0, 1 * s, 3 * s, 0, rgb(0, .5f), false, x, y, ww, hh, r);
+        fillRR(c, x, y, ww, hh, r, vertical ? stripes(90, ww - 2 * s, hh - 2 * s, rgb(0x7a1f2b), 4 * s, rgb(0x5e1620), 4 * s)
+                                             : stripes(45, ww - 2 * s, hh - 2 * s, rgb(0x7a1f2b), 3 * s, rgb(0x5e1620), 3 * s), s, s);
+        ringRR(c, x, y, ww, hh, r, 1 * s, rgb(0xE8D7A8)); return c; });
 }
 } // namespace
 
@@ -1581,7 +1609,7 @@ void Ui::gameplay() {
       textTop(zoneLabel(2), zl, W / 2.f - lw / 2, lt, zcol(2));
       float py = lt + lhh + 7; float x = W / 2.f - pw_ / 2; int ty0 = snap(py), th0 = snap(py + 20.46875f) - ty0;
       beginClip(snap(x), ty0, (int)std::ceil(pw_), th0);
-      for (int i = 0; i < n; ++i) { int l = snap(x + i * 16.4375f), r = snap(x + i * 16.4375f + 13.4375f); Texture2D& m = miniTex(false, (float)(r - l), (float)th0); DrawTexture(m, l - 6, ty0 - 6, WHITE); }
+      for (int i = 0; i < n; ++i) { int l = snap(x + i * 16.4375f), r = snap(x + i * 16.4375f + 13.4375f); Texture2D& m = miniTex(false, (float)(r - l), (float)th0); drawScaledTex(m, l - 6, ty0 - 6, (float)(r - l) + 12, (float)th0 + 12); }
       EndScissorMode(); }
     // west / east
     if (S->poses.empty()) for (int s : { 1, 3 }) {
@@ -1596,7 +1624,7 @@ void Ui::gameplay() {
         DrawTexturePro(tt.tex, src, { std::round(baseX), std::round(top), src.width * inv_, src.height * inv_ }, { tt.ox * inv_, tt.oy * inv_ }, 90, c_);
         float py = zt + (zh - ph_) / 2 - .05f; int lx = snap(prvX), mw = snap(prvX + pw_) - lx; Texture2D& m = miniTex(true, (float)mw, 7.f);   // -.05 above: text-width noise must not tip a .5 rounding
         beginClip(lx, snap(py), (int)std::ceil(pw_), (int)std::ceil(ph_));
-        for (int i = 0; i < n; ++i) DrawTexture(m, lx - 6, snap(py + i * 8.f) - 6, WHITE);
+        for (int i = 0; i < n; ++i) drawScaledTex(m, lx - 6, snap(py + i * 8.f) - 6, (float)mw + 12, 7.f + 12);
         EndScissorMode();
     }
     // south zone + fan
@@ -1684,7 +1712,7 @@ void Ui::gameplay() {
     for (auto& c : chips) {
         std::string txt = seatLabel(c.seat) + " · T" + std::to_string(c.seat % 2); float w = textWidth(txt, cs) + 22, h = lh(txt, cs) + 8;
         float x = c.right ? c.x - w : c.x, y = c.bottom ? c.y - h : c.y; bool me = c.seat == 0;
-        DrawTexture(boxTex("chip" + std::to_string(snap(w)) + "x" + std::to_string(snap(h)) + (me ? "m" : "n"), (float)snap(w), (float)snap(h), 12, rgb(0, .38f), me ? rgb(g_pal.cyan, .35f) : rgb(g_pal.gold, .18f), 1), snap(x), snap(y), WHITE);
+        drawBox("chip" + std::to_string(snap(w)) + "x" + std::to_string(snap(h)) + (me ? "m" : "n"), x, y, (float)snap(w), (float)snap(h), 12, rgb(0, .38f), me ? rgb(g_pal.cyan, .35f) : rgb(g_pal.gold, .18f), 1);
         textTop(txt, cs, x + 11, y + 4, me ? C(g_pal.cyan) : C(g_pal.cream)); }
     // scoreboard
     { TextStyle s1 = TS(11.2f, false, 11.2f * .12f), s2 = TS(20.8f, false, 2.08f), s3 = TS(13.12f), s4 = TS(10.88f);
@@ -1693,7 +1721,7 @@ void Ui::gameplay() {
       std::string d = t("teamVs") + " " + seatLabel(S->dealer);
       float cw_ = std::max({ textWidth(a, s1), textWidth(b, s2), textWidth(m, s3), textWidth(d, s4) }), w = std::max(190.f, cw_ + 28 + 2);
       float h = 2 + 20 + lh(a, s1) + 4 + lh(b, s2) + 2 + lh(m, s3) + 4 + lh(d, s4) + 34.f, x = ix + iw * .03f, y = iy + ih * .16f;   // + tens slots + match pips
-      DrawTexture(boxTex("sb" + std::to_string(snap(w)) + "x" + std::to_string(snap(h)), (float)snap(w), (float)snap(h), 10, rgb(0, .4f), rgb(g_pal.gold, .4f), 1), snap(x), snap(y), WHITE);
+      drawBox("sb" + std::to_string(snap(w)) + "x" + std::to_string(snap(h)), x, y, (float)snap(w), (float)snap(h), 10, rgb(0, .4f), rgb(g_pal.gold, .4f), 1);
       float cy = y + 11; textCenter(a, s1, x + w / 2, cy, C(0xE8C98A)); cy += lh(a, s1) + 4; textCenter(b, s2, x + w / 2, cy, C(g_pal.cream)); cy += lh(b, s2) + 2;
       textCenter(m, s3, x + w / 2, cy, C(g_pal.cyan)); cy += lh(m, s3) + 4; textCenter(d, s4, x + w / 2, cy, C(0xC4A882));
       // Four ten slots: only per-team counts are public, so captured tens fill left-to-right
@@ -1705,10 +1733,9 @@ void Ui::gameplay() {
           const bool mine = i < S->tens[0], theirs = !mine && i < S->tens[0] + S->tens[1];
           const int st = mine ? 1 : theirs ? 2 : 0;
           const float sx = x + (w - rowW) / 2.f + i * (slotW + slotGap);
-          DrawTexture(boxTex("tenslot" + std::to_string(st) + "_" + std::to_string(snap(slotW)),
-                             slotW, slotH, 4, rgb(0, mine ? .48f : theirs ? .44f : .28f),
-                             st == 1 ? rgb(g_pal.cyan, .9f) : st == 2 ? rgb(g_pal.gold, .9f) : rgb(g_pal.cream, .24f), 1),
-                      snap(sx), snap(sy), WHITE);
+          drawBox("tenslot" + std::to_string(st) + "_" + std::to_string(snap(slotW)),
+                  sx, sy, slotW, slotH, 4, rgb(0, mine ? .48f : theirs ? .44f : .28f),
+                  st == 1 ? rgb(g_pal.cyan, .9f) : st == 2 ? rgb(g_pal.gold, .9f) : rgb(g_pal.cream, .24f), 1);
           textTop("10", tenTs, sx + (slotW - textWidth("10", tenTs)) / 2.f, sy + 6,
                   st == 1 ? C(g_pal.cyan) : st == 2 ? C(g_pal.gold) : C(g_pal.cream, .3f));
       }
@@ -1746,7 +1773,7 @@ void Ui::gameplay() {
         float y = iy + ih * .10f;
         bool en = k != 2 || (S->phase == "playing" && S->turn == 0 && !S->busy && S->connected);
         Rectangle r{ (float)snap(x), (float)snap(y), (float)(snap(x + w) - snap(x)), (float)(snap(y + h) - snap(y)) }; bool hov = en && CheckCollisionPointRec(M, r);
-        DrawTexture(boxTex(std::string("lh") + (hov ? "h" : "n") + std::to_string((int)r.width), r.width, r.height, 8, rgb(0, hov ? .58f : .34f), hov ? rgb(g_pal.gold) : rgb(g_pal.gold, .45f), 1), (int)r.x, (int)r.y, en ? WHITE : C(0xFFFFFF, .35f));
+        drawBox(std::string("lh") + (hov ? "h" : "n") + std::to_string((int)r.width), r.x, r.y, r.width, r.height, 8, rgb(0, hov ? .58f : .34f), hov ? rgb(g_pal.gold) : rgb(g_pal.gold, .45f), 1, en ? WHITE : C(0xFFFFFF, .35f));
         textTop(lab, bs2, x + 15, y + 7, en ? C(g_pal.cream) : C(g_pal.cream, .35f)); hits.push_back({ ids[k], r, -1, en });
     }
 }
@@ -1758,13 +1785,14 @@ Rectangle modalBox(int W, int H, float contentW, float contentH, float minW) {
     return { (float)snap(x), (float)snap(y), (float)(snap(x + w) - snap(x)), (float)(snap(y + h) - snap(y)) };
 }
 void drawModalBox(Rectangle r) {
-    Texture2D& tx = cached("mbox" + std::to_string((int)r.width) + "x" + std::to_string((int)r.height), [&] {
-        Canvas c((int)r.width + 200, (int)r.height + 240); float x = 100, y = 80;
-        shadowRR(c, x, y, r.width, r.height, 12, 0, 20, 60, 0, rgb(0, .65f), false, x, y, r.width, r.height, 12);
-        fillRR(c, x, y, r.width, r.height, 12, solid(rgb(g_pal.panel)));
-        shadowRR(c, x, y, r.width, r.height, 12, 0, 1, 0, 0, rgb(g_pal.highlight, .1f), true, x + 2, y + 2, r.width - 4, r.height - 4, 10);
-        ringRR(c, x, y, r.width, r.height, 12, 2, rgb(g_pal.border)); return c; });
-    DrawTexture(tx, (int)r.x - 100, (int)r.y - 80, WHITE);
+    Texture2D& tx = cached("mbox" + std::to_string((int)r.width) + "x" + std::to_string((int)r.height) + "_" + rasterKey(), [&] {
+        const float s = panelScale(); Canvas c((int)std::lround((r.width + 200) * s), (int)std::lround((r.height + 240) * s));
+        float x = 100 * s, y = 80 * s, w = r.width * s, h = r.height * s, rad = 12 * s;
+        shadowRR(c, x, y, w, h, rad, 0, 20 * s, 60 * s, 0, rgb(0, .65f), false, x, y, w, h, rad);
+        fillRR(c, x, y, w, h, rad, solid(rgb(g_pal.panel)));
+        shadowRR(c, x, y, w, h, rad, 0, 1 * s, 0, 0, rgb(g_pal.highlight, .1f), true, x + 2 * s, y + 2 * s, w - 4 * s, h - 4 * s, rad - 2 * s);
+        ringRR(c, x, y, w, h, rad, 2 * s, rgb(g_pal.border)); return c; });
+    drawScaledTex(tx, r.x - 100, r.y - 80, r.width + 200, r.height + 240);
 }
 }
 

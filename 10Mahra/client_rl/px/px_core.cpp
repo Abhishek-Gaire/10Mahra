@@ -247,6 +247,7 @@ struct Face { std::vector<uint8_t> data; stbtt_fontinfo info{}; int asc = 0, des
 std::vector<Face> g_faces;       // 0 SansR 1 SansB 2 DevaR 3 DevaB 4 Sym 5 DejaR 6 DejaB 7 SerifB
 std::map<std::string, TextTex> g_text;
 float g_rasterScale = 1.f;   // text raster scale (see setRasterScale)
+float g_shapeScale = 1.f;    // card/box raster scale (mirrors g_rasterScale)
 float g_deviceScale = 1.f;   // screen px per design px
 std::map<std::string, Texture2D> g_tex;
 
@@ -405,13 +406,19 @@ void drawTextAt(const std::string& t, const TextStyle& s, float x, float baselin
 
 void setRasterScale(float raster, float device) {
     raster = std::max(1.f, raster); g_deviceScale = std::max(0.25f, device);
-    if (std::fabs(raster - g_rasterScale) > 1e-3f) { g_rasterScale = raster; clearCaches(); }
+    if (std::fabs(raster - g_rasterScale) > 1e-3f) {
+        g_rasterScale = raster;
+        g_shapeScale = raster;      // cards/boxes use the same quarter-step scale
+        clearCaches();
+    }
 }
+float shapeScale() { return g_shapeScale; }
 
 Texture2D& cached(const std::string& key, const std::function<Canvas()>& make) {
     auto it = g_tex.find(key); if (it != g_tex.end()) return it->second;
     Canvas c = make(); return g_tex.emplace(key, c.upload()).first->second;
 }
-void clearCaches() { for (auto& kv : g_tex) UnloadTexture(kv.second); g_tex.clear(); for (auto& kv : g_text) UnloadTexture(kv.second.tex); g_text.clear(); }
+void clearShapeCaches() { for (auto& kv : g_tex) UnloadTexture(kv.second); g_tex.clear(); }
+void clearCaches() { clearShapeCaches(); for (auto& kv : g_text) UnloadTexture(kv.second.tex); g_text.clear(); }
 
 } // namespace px

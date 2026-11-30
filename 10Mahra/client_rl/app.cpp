@@ -627,6 +627,13 @@ void App::render() {
     }
     // quarter steps keep the cache rebuilds rare while the window is being resized
     px::setRasterScale(std::clamp(std::ceil(scale * 4.0f) / 4.0f, 1.0f, 3.0f), scale);
+    // Panels are rasterised at up to 2x; drop the previous scene's shape textures
+    // so visiting every screen does not accumulate them. Text textures are kept.
+    const int sceneKey = static_cast<int>(state_.scene()) * 2 + (joinOpen_ ? 1 : 0);
+    if (sceneKey != pxCacheScene_) {
+        if (pxCacheScene_ >= 0) px::clearShapeCaches();
+        pxCacheScene_ = sceneKey;
+    }
 
     const float w = static_cast<float>(tw);
     const float h = static_cast<float>(th);

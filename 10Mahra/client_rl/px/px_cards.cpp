@@ -92,7 +92,15 @@ static std::pair<float, float> indexSize(const CardLook& l, float cq) {
     return { std::max(textWidth(l.label, ts), .13f * cq), ts.size + .01f * cq + .13f * cq };
 }
 
-Canvas makeCard(const CardLook& l) {
+Canvas makeCard(const CardLook& look) {
+    // Rasterise the whole card S× larger than its design size; the draw helper
+    // divides by S again, so edges, pips and the baked corner indices land on
+    // real device pixels instead of being upscaled.
+    const float rs = shapeScale();
+    CardLook l = look;
+    l.w *= rs; l.h *= rs; l.border *= rs; l.radius *= rs;
+    for (auto& sh : l.outer) { sh.dx *= rs; sh.dy *= rs; sh.blur *= rs; sh.spread *= rs; }
+
     const int pad = cardPad(l); Canvas c((int)std::ceil(l.w) + 2 * pad, (int)std::ceil(l.h) + 2 * pad);
     const float x = (float)pad, y = (float)pad, w = l.w, h = l.h, r = l.radius, bw = l.border;
     for (int i = (int)l.outer.size() - 1; i >= 0; --i) { auto& s = l.outer[i]; shadowRR(c, x, y, w, h, r, s.dx, s.dy, s.blur, s.spread, s.col, false, x, y, w, h, r); }
@@ -112,7 +120,7 @@ Canvas makeCard(const CardLook& l) {
     Canvas in(c.w, c.h);
     float cq = pw;
     { float fx = px0 + .07f * pw, fy = py0 + .07f * ph, fw = .86f * pw, fh = .86f * ph;     // ::after inner frame, inset 7%, 1px, opacity .22
-      ringRR(in, fx, fy, fw, fh, .06f * std::min(pw, ph), 1.f, scale(ink, .22f)); }
+      ringRR(in, fx, fy, fw, fh, .06f * std::min(pw, ph), rs, scale(ink, .22f)); }
     { auto sz = indexSize(l, cq);
       drawIndex(in, l, px0 + .08f * pw, py0 + .06f * ph, cq, ink);
       float bx = px0 + pw - .08f * pw - sz.first, by = py0 + ph - .06f * ph - sz.second;          // bottom-right index, rotated 180° about its centre

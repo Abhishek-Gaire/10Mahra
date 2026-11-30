@@ -44,6 +44,9 @@ Paint solid(P c);
 Paint stack(std::vector<Paint> topFirst);                 // CSS multiple backgrounds (first = top)
 
 // ---- shapes ----
+// These draw in canvas (raster) pixels. Callers that build a HiDPI canvas (such
+// as makeCard() and boxTex()) multiply their design-space geometry by
+// shapeScale() before calling; the texture is then drawn back at design size.
 float rrCov(float px, float py, float x, float y, float w, float h, float r);     // AA coverage of a rounded rect
 void fillRR(Canvas& c, float x, float y, float w, float h, float r, const Paint& p, float ox = 0, float oy = 0);
 void ringRR(Canvas& c, float x, float y, float w, float h, float r, float bw, P col);   // inside border
@@ -65,7 +68,12 @@ void fillPolys(Canvas& c, const std::vector<Poly>& polys, float a, float b, floa
 struct TextTex { Texture2D tex{}; float width = 0; int ox = 0, oy = 0; int asc = 0, desc = 0; float scale = 1.f; };
 // raster: how much larger than design px text is rasterised (>= 1). device: real screen px per design px.
 // Changing `raster` drops the texture caches, so call it from the frame loop (it is a no-op when unchanged).
+// The same value is also the default shape/card raster scale (see shapeScale()).
 void setRasterScale(float raster, float device);
+// Multiplier used by CPU-rasterised shapes (makeCard, boxTex in px_ui). Callers
+// build their canvas S times larger and draw it at 1/S so borders and card art
+// stay crisp on HiDPI/fullscreen. Cache keys must include this value.
+float shapeScale();
 struct TextStyle { float size = 16; bool bold = false; float spacing = 0; bool serif = false; };
 // Optional shaped-text provider (client #38 atlas). Return true to replace the
 // unshaped stb_truetype raster for a string; used for Devanagari only.
@@ -86,5 +94,8 @@ int lineDesc(const std::string& t, const TextStyle& s);
 // texture cache so each distinct look is rasterised once
 Texture2D& cached(const std::string& key, const std::function<Canvas()>& make);
 void clearCaches();
+// Drop only the cached canvas textures (cards, panels), keeping the text atlas
+// textures. Used on a scene change so full-resolution panels do not pile up.
+void clearShapeCaches();
 
 } // namespace px

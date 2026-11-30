@@ -78,6 +78,7 @@ private:
     std::string pxFocusKey_;           // #6: keyboard/gamepad focused px widget
     float pxFocusUntil_ = 0.0f;        // #6: focus ring fades 3.5 s after the last nav input
     RenderTexture target_{};
+    int pxCacheScene_ = -1;    // scene key whose full-res shape textures are cached
 
     std::deque<nlohmann::json> queue_;
     Timeline timeline_;
