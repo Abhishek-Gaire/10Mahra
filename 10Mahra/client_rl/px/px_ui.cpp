@@ -1448,6 +1448,7 @@ void Ui::gameplay() {
     };
     // north
     if (S->poses.empty()) { int n = S->counts[2]; float lt = iy + ih * .045f, lw = textWidth(zoneLabel(2), zl), lhh = (float)lh("A", zl), pw_ = n * 13.4375f + std::max(0, n - 1) * 3.f;
+      glow(2, W / 2.f, lt + 10.f, pw_ + 30.f, 46.f);   // active-turn halo behind the North hand
       textTop(zoneLabel(2), zl, W / 2.f - lw / 2, lt, zcol(2));
       float py = lt + lhh + 7; float x = W / 2.f - pw_ / 2; int ty0 = snap(py), th0 = snap(py + 20.46875f) - ty0;
       beginClip(snap(x), ty0, (int)std::ceil(pw_), th0);
@@ -1458,6 +1459,7 @@ void Ui::gameplay() {
         int n = S->counts[s]; float ph_ = n * 7.f + std::max(0, n - 1) * 1.f, pw_ = 26.875f; std::string lab = zoneLabel(s);
         float lw = textWidth(lab, zl), lhh = (float)lh("A", zl), zh = std::max(lw, ph_), zw = lhh + 7 + pw_, zt = iy + ih * .5f - zh / 2;
         float zx = s == 1 ? ix + iw * .026f : ix + iw - iw * .026f - zw;
+        glow(s, zx + zw / 2.f, zt + zh / 2.f, zw + 20.f, zh + 20.f);   // active-turn halo behind the side hand
         float labX = s == 1 ? zx : zx + pw_ + 7, prvX = s == 1 ? zx + lhh + 7 : zx;
         // vertical-rl label, glyph tops to the right
         TextTex& tt = getText(lab, zl); float baseX = labX + lhh - lineAsc(lab, zl), top = zt + (zh - lw) / 2;
@@ -1562,10 +1564,34 @@ void Ui::gameplay() {
       std::string m = t("match") + " " + std::to_string(S->matchWins[0]) + " : " + std::to_string(S->matchWins[1]) + (S->matchTarget ? " · " + t("firstTo") + " " + std::to_string(S->matchTarget) : "");
       std::string d = t("teamVs") + " " + seatLabel(S->dealer);
       float cw_ = std::max({ textWidth(a, s1), textWidth(b, s2), textWidth(m, s3), textWidth(d, s4) }), w = std::max(190.f, cw_ + 28 + 2);
-      float h = 2 + 20 + lh(a, s1) + 4 + lh(b, s2) + 2 + lh(m, s3) + 4 + lh(d, s4), x = ix + iw * .03f, y = iy + ih * .16f;
+      float h = 2 + 20 + lh(a, s1) + 4 + lh(b, s2) + 2 + lh(m, s3) + 4 + lh(d, s4) + 34.f, x = ix + iw * .03f, y = iy + ih * .16f;   // + tens slots + match pips
       DrawTexture(boxTex("sb" + std::to_string(snap(w)) + "x" + std::to_string(snap(h)), (float)snap(w), (float)snap(h), 10, rgb(0, .4f), rgb(g_pal.gold, .4f), 1), snap(x), snap(y), WHITE);
       float cy = y + 11; textCenter(a, s1, x + w / 2, cy, C(0xE8C98A)); cy += lh(a, s1) + 4; textCenter(b, s2, x + w / 2, cy, C(g_pal.cream)); cy += lh(b, s2) + 2;
-      textCenter(m, s3, x + w / 2, cy, C(g_pal.cyan)); cy += lh(m, s3) + 4; textCenter(d, s4, x + w / 2, cy, C(0xC4A882)); }
+      textCenter(m, s3, x + w / 2, cy, C(g_pal.cyan)); cy += lh(m, s3) + 4; textCenter(d, s4, x + w / 2, cy, C(0xC4A882));
+      // Four ten slots: only per-team counts are public, so captured tens fill left-to-right
+      // in team colour (cyan = your team, gold = opponents) instead of claiming a suit.
+      const float slotW = 17.f, slotH = 23.f, slotGap = 6.f, rowW = 4 * slotW + 3 * slotGap;
+      const float sy = cy + lh(d, s4) + 6;
+      TextStyle tenTs = TS(9.f, true);
+      for (int i = 0; i < 4; ++i) {
+          const bool mine = i < S->tens[0], theirs = !mine && i < S->tens[0] + S->tens[1];
+          const int st = mine ? 1 : theirs ? 2 : 0;
+          const float sx = x + (w - rowW) / 2.f + i * (slotW + slotGap);
+          DrawTexture(boxTex("tenslot" + std::to_string(st) + "_" + std::to_string(snap(slotW)),
+                             slotW, slotH, 4, rgb(0, mine ? .48f : theirs ? .44f : .28f),
+                             st == 1 ? rgb(g_pal.cyan, .9f) : st == 2 ? rgb(g_pal.gold, .9f) : rgb(g_pal.cream, .24f), 1),
+                      snap(sx), snap(sy), WHITE);
+          textTop("10", tenTs, sx + (slotW - textWidth("10", tenTs)) / 2.f, sy + 6,
+                  st == 1 ? C(g_pal.cyan) : st == 2 ? C(g_pal.gold) : C(g_pal.cream, .3f));
+      }
+      // Round-win pips (cyan = your team, gold = opponents).
+      const int maxPips = S->matchTarget > 0 ? std::min(S->matchTarget, 5) : 3;
+      const float py2 = sy + slotH + 8, pgap = 10.f;
+      for (int i = 0; i < maxPips; ++i) {
+          const float lx = x + w * .5f - 14.f - (maxPips - 1 - i) * pgap, rx = x + w * .5f + 14.f + i * pgap;
+          DrawCircle(lx, py2, 4.f, i < S->matchWins[0] ? C(g_pal.cyan) : C(g_pal.cream, .16f));
+          DrawCircle(rx, py2, 4.f, i < S->matchWins[1] ? C(g_pal.gold) : C(g_pal.cream, .16f));
+      } }
     // trump badge
     { float fs = clampf(W * .019f, 16.f, 21.6f); TextStyle l = TS(fs, true, fs * .14f), sf = TS(fs * 1.7f, true, 0); std::string sg = S->trump ? suitGlyph(S->trump) : "?";
       const std::string trumpWord = upper(t("trump"));
