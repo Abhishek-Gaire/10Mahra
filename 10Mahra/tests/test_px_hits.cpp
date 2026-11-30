@@ -142,6 +142,17 @@ TEST_CASE("px hits: settings stepper '<' zones cycle backwards") {
     CHECK(f.sent[6]["rules"]["aiMemoryTricks"] == 8);    // 13 -> 8
 }
 
+TEST_CASE("px hits: segmented settings pick a value directly") {
+    Fixture f;
+    f.dispatch(f.hit("speed-2", 2));        // Fast
+    f.dispatch(f.hit("dealer-3", 3));       // East
+    f.dispatch(f.hit("difficulty-0", 0));   // Easy
+    REQUIRE(f.sent.size() == 3);
+    CHECK(f.sent[0]["value"] == "Fast");
+    CHECK(f.sent[1]["rules"]["startingDealer"] == 3);
+    CHECK(f.sent[2]["rules"]["aiDifficulty"] == 0);
+}
+
 TEST_CASE("px hits: stats buttons and name focus") {
     Fixture f;
     f.dispatch(f.hit("btn-stats-back"));

@@ -63,10 +63,24 @@ bool dispatchPxHit(const px::HitRect& hit, PxHitContext& ctx, const PxSend& send
     if (!hit.enabled) return false;
     // Steppers register a "<id>-prev" zone: same action as "<id>", one step back.
     std::string id = hit.id;
-    int dir = 1;
+    int dir = 1, seg = -1;
     if (id.size() > 5 && id.compare(id.size() - 5, 5, "-prev") == 0) {
         id.resize(id.size() - 5);
         dir = -1;
+    } else {
+        // Segmented selectors add "<id>-<n>" hit zones so a tap can pick a value
+        // directly. Normalise it back to the base id here; `seg` selects it.
+        static const char* const kSegmented[] = {"speed", "dealer", "difficulty"};
+        for (const char* base : kSegmented) {
+            const std::string prefix = std::string(base) + "-";
+            if (id.rfind(prefix, 0) != 0) continue;
+            const std::string tail = id.substr(prefix.size());
+            if (tail.size() == 1 && tail[0] >= '0' && tail[0] <= '9') {
+                seg = tail[0] - '0';
+                id = base;
+            }
+            break;
+        }
     }
 
     if (id == "btn-play") {
@@ -98,7 +112,9 @@ bool dispatchPxHit(const px::HitRect& hit, PxHitContext& ctx, const PxSend& send
         static const char* const values[] = {"Slow", "Normal", "Fast"};
         send({{"type", "set_setting"},
               {"key", "speed"},
-              {"value", nextValue(ctx.state.settings().speed, values, 3, dir)}});
+              {"value", seg >= 0 && seg < 3
+                            ? values[seg]
+                            : nextValue(ctx.state.settings().speed, values, 3, dir)}});
     } else if (id == "lang-en" || id == "lang-ne") {
         send({{"type", "set_setting"},
               {"key", "language"},
@@ -108,12 +124,13 @@ bool dispatchPxHit(const px::HitRect& hit, PxHitContext& ctx, const PxSend& send
     } else if (id == "dealer" || id == "rotation" || id == "tie" ||
                id == "difficulty" || id == "match" || id == "memory") {
         Rules rules = ctx.state.settings().rules;
-        if (id == "dealer") rules.startingDealer = (rules.startingDealer + dir + 4) % 4;
+        if (id == "dealer") rules.startingDealer = seg >= 0 && seg < 4
+            ? seg : (rules.startingDealer + dir + 4) % 4;
         if (id == "rotation") rules.rotation = static_cast<DealerRotation>(
             (static_cast<int>(rules.rotation) + dir + 4) % 4);
         if (id == "tie") rules.tie = static_cast<TieRule>((static_cast<int>(rules.tie) + dir + 2) % 2);
         if (id == "difficulty") rules.aiDifficulty = static_cast<AiDifficulty>(
-            (static_cast<int>(rules.aiDifficulty) + dir + 3) % 3);
+            seg >= 0 && seg < 3 ? seg : (static_cast<int>(rules.aiDifficulty) + dir + 3) % 3);
         if (id == "match") {
             static const int targets[] = {0, 3, 5, 7};
             int index = 0;

@@ -46,6 +46,7 @@ struct JoinTable {
     std::string label;
     std::string host;
     int port = 0;
+    float age = 0;   // seconds since the discovery packet; drives the signal dot
 };
 
 struct UiState {

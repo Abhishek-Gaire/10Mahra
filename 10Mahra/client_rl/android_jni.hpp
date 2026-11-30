@@ -178,6 +178,61 @@ inline bool setClipboardText(const std::string& text) {
     });
 }
 
+// Read the primary clipboard clip as text (for the Join screen's paste button).
+// Returns false when the clipboard is empty or unavailable.
+inline bool getClipboardText(std::string& out) {
+    return withJni([&](JNIEnv* env, jobject activity) {
+        jobject clipboard = systemService(env, activity, "clipboard");
+        if (!clipboard) return false;
+        jclass managerClass = env->GetObjectClass(clipboard);
+        jmethodID getPrimary = env->GetMethodID(managerClass, "getPrimaryClip",
+                                                "()Landroid/content/ClipData;");
+        jobject clip = getPrimary ? env->CallObjectMethod(clipboard, getPrimary) : nullptr;
+        bool ok = false;
+        if (clip) {
+            jclass clipClass = env->GetObjectClass(clip);
+            jmethodID count = env->GetMethodID(clipClass, "getItemCount", "()I");
+            jmethodID itemAt = env->GetMethodID(clipClass, "getItemAt",
+                                                "(I)Landroid/content/ClipData$Item;");
+            const int n = count ? env->CallIntMethod(clip, count) : 0;
+            if (n > 0 && itemAt) {
+                jobject item = env->CallObjectMethod(clip, itemAt, 0);
+                if (item) {
+                    jclass itemClass = env->GetObjectClass(item);
+                    jmethodID coerce = env->GetMethodID(itemClass, "coerceToText",
+                                                        "(Landroid/content/Context;)Ljava/lang/CharSequence;");
+                    jobject seq = coerce ? env->CallObjectMethod(item, coerce, activity) : nullptr;
+                    if (seq) {
+                        jclass seqClass = env->GetObjectClass(seq);
+                        jmethodID toString = env->GetMethodID(seqClass, "toString",
+                                                             "()Ljava/lang/String;");
+                        jstring text = toString ? static_cast<jstring>(env->CallObjectMethod(seq, toString)) : nullptr;
+                        if (text) {
+                            const char* chars = env->GetStringUTFChars(text, nullptr);
+                            if (chars) {
+                                out = chars;
+                                env->ReleaseStringUTFChars(text, chars);
+                                ok = true;
+                            }
+                            env->DeleteLocalRef(text);
+                        }
+                        env->DeleteLocalRef(seqClass);
+                        env->DeleteLocalRef(seq);
+                    }
+                    env->DeleteLocalRef(itemClass);
+                    env->DeleteLocalRef(item);
+                }
+            }
+            env->DeleteLocalRef(clipClass);
+            env->DeleteLocalRef(clip);
+        }
+        if (env->ExceptionCheck()) { env->ExceptionClear(); ok = false; }
+        env->DeleteLocalRef(managerClass);
+        env->DeleteLocalRef(clipboard);
+        return ok;
+    });
+}
+
 // #32: getifaddrs() can list a cellular or virtual interface first on Android.
 // WifiManager reports the actual Wi-Fi/hotspot address friends can reach, so
 // prefer it for the Home QR when it is a private LAN address.

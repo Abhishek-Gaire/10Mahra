@@ -3,6 +3,7 @@
 #include "app.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <limits>
@@ -231,6 +232,29 @@ bool App::copyHostText(const std::string& id) {
 #endif
     showToast(tr(state_.settings().language, "copied"));
     return true;
+}
+
+void App::pasteJoinText() {
+    // #24: the in-field paste button. Accept a bare address, host:port or a
+    // pasted URL, then keep only the part parseJoinTarget() understands.
+    std::string text;
+#ifdef PLATFORM_ANDROID
+    if (!android::getClipboardText(text)) return;
+#else
+    if (const char* clip = GetClipboardText()) text = clip;
+#endif
+    const std::size_t scheme = text.find("://");
+    if (scheme != std::string::npos) text.erase(0, scheme + 3);
+    std::string clean;
+    for (char c : text) {
+        if (c == '/' || c == '?' || c == '#' || c == ' ' || c == '\n' || c == '\r' || c == '\t')
+            break;  // path / query / trailing whitespace ends the address
+        if ((c >= '0' && c <= '9') || c == '.' || c == ':') clean.push_back(c);
+        if (clean.size() >= 40) break;
+    }
+    if (clean.empty()) return;
+    joinText_ = clean;
+    joinFocus_ = true;
 }
 
 void App::connectToHost() {
@@ -525,8 +549,10 @@ void App::update(float dt) {
         if (discoveryRefresh_ <= 0.0f) {
             discoveryRefresh_ = 0.25f;
             joinTables_.clear();
+            const auto heardNow = std::chrono::steady_clock::now();
             for (const auto& t : discovery_.tables())
-                joinTables_.push_back({t.name, t.host, t.port});
+                joinTables_.push_back({t.name, t.host, t.port,
+                                       std::chrono::duration<float>(heardNow - t.seen).count()});
         }
 #ifdef PLATFORM_ANDROID
         btRefresh_ -= dt;
@@ -736,6 +762,8 @@ void App::handlePxInput(const Pointer& p) {
         for (const auto& hit : pxUi_.hits) {
             if (!hit.enabled || !p.pressed || !CheckCollisionPointRec(p.pos, hit.r)) continue;
             if (hit.id == "join-field") joinFocus_ = true;
+            else if (hit.id == "join-clear") joinText_.clear();
+            else if (hit.id == "join-paste") pasteJoinText();
             else if (hit.id.rfind("join-table-", 0) == 0 && hit.index >= 0 &&
                      hit.index < static_cast<int>(joinTables_.size())) {
                 // #33: tap a discovered table and join host:port directly.
