@@ -43,7 +43,7 @@ void sendRules(PxHitContext& ctx, const PxSend& send, Rules rules) {
 // #8: mirror the browser's UI-sound map — back/cancel, settings toggles, click
 // for everything else. Sliders are handled in App (they commit on release).
 const char* uiSoundFor(const std::string& id) {
-    if (id == "btn-lobby-back" || id == "btn-back" || id == "btn-stats-back" ||
+    if (id == "btn-lobby-back" || id == "btn-join-back" || id == "btn-back" || id == "btn-stats-back" ||
         id == "btn-howto-back" || id == "btn-leave-no" || id == "btn-log-close" || id == "btn-reset-no")
         return "sfx/ui_back.wav";
     if (id == "speed" || id == "dealer" || id == "rotation" || id == "tie" ||

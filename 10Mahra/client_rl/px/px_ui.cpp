@@ -952,6 +952,7 @@ void Ui::join() {
                               {{rgb(g_pal.feltDark), 0}, {rgb(g_pal.feltDeep), 1}}));
         return c; });
     drawBg(bgTex, false);   // logo is drawn inside the panel
+    backButton(hits, "btn-join-back", M);   // after the background: same top-left Back as the other screens
 
     const float pw = clampf(W * .46f, 380, 640);
     TextStyle hs = TS(clampf(W * .026f, 20.f, 31.f), true, 1.5f),
@@ -1008,11 +1009,10 @@ void Ui::join() {
         DrawRectangle((int)(empty ? tx : tx + tw + 2), (int)(fr.y + 9), 2, (int)fr.height - 18, C(g_pal.cyan));
     yy += fh + 20;
 
-    // CONNECT is the primary action (gold); Back stays wooden.
-    const std::string connect = t("joinConnect"), back = t("back");
-    const float bw = std::max(160.f, textWidth(connect, btn) + 56), bw2 = std::max(160.f, textWidth(back, btn) + 56);
-    goldButton("btn-join-connect", hits, cx - bw - 10, yy, bw, bh, connect, btn, M, Down);
-    woodButton("btn-join-back", hits, cx + 10, yy, bw2, bh, back, btn, M, Down);
+    // CONNECT is the only in-panel action; Back lives in the shared top-left slot.
+    const std::string connect = t("joinConnect");
+    const float bw = std::max(160.f, textWidth(connect, btn) + 56);
+    goldButton("btn-join-connect", hits, cx - bw / 2.f, yy, bw, bh, connect, btn, M, Down);
     yy += bh + 20;
 
     // One list section: framed box, gold heading, tappable rows. `rowsFn(i)` draws row i.
@@ -1063,14 +1063,7 @@ void Ui::join() {
 // ───────────────────────────── LOBBY (#23) ─────────────────────────────
 void Ui::lobby() {
     drawBg(homeBg(W, H, false, true), false);   // logo is drawn inside the panel
-    { // back button (top-left), same widget idiom as settings / how-to
-        TextStyle bs = TS(16.8f); std::string lab = t("back"); float w = textWidth(lab, bs) + 34, h = lh(lab, bs) + 18;
-        Rectangle r{ 18, 18, (float)snap(18 + w) - 18, (float)snap(18 + h) - 18 };
-        bool hov = CheckCollisionPointRec(M, r);
-        DrawTexture(boxTex(std::string("lobbyback") + (hov ? "h" : "n") + std::to_string((int)r.width) + "x" + std::to_string((int)r.height), r.width, r.height, 8,
-                           rgb(0, hov ? .5f : .25f), rgb(g_pal.gold, .4f), 1), 18, 18, WHITE);
-        textTop(lab, bs, 35, 27, C(g_pal.cream)); hits.push_back({ "btn-lobby-back", r, -1, true });
-    }
+    backButton(hits, "btn-lobby-back", M);   // shared Back style/placement (settings, stats, how-to, host, join)
     const float pad = clampf(W * .03f, 16, 30), pw = std::min(860.f, W * .92f),
                 maxH = H * .9f, inner = pw - 4 - 2 * pad;
     TextStyle h2 = TS(clampf(W * .024f, 19.2f, 27.2f), true, 2.6f),
@@ -1137,8 +1130,8 @@ void Ui::lobby() {
     }
     y += cardH + 12;
     textCenter(status, ps, W / 2.f, y, C(g_pal.cream, .66f)); y += lh(status, ps) + 16;
-    TextStyle bs = TS(16, false, 1.28f); float bw = textWidth(t("startGame"), bs) + 56 + 4;
-    woodButton("btn-start", hits, (W - bw) / 2.f, y, bw, btnH, t("startGame"), bs, M, Down);
+    TextStyle bs = TS(16, true, 1.28f); float bw = textWidth(t("startGame"), bs) + 56 + 4;   // primary action, same gold as PLAY / CONNECT
+    goldButton("btn-start", hits, (W - bw) / 2.f, y, bw, btnH, t("startGame"), bs, M, Down);
 }
 
 // ───────────────────────────── GAMEPLAY ─────────────────────────────
