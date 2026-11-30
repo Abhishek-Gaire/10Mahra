@@ -1575,12 +1575,17 @@ void Ui::gameplay() {
       float sbase = std::round(cy + std::floor((fs * 1.7f - (lineAsc("A", sf) + lineDesc("A", sf))) / 2.f) + lineAsc("A", sf)); Color sc = !S->trump ? C(0xE8C98A) : isRed(S->trump) ? C(0xE74C3C) : C(0xECF0F1);
       drawTextAt(sg, sf, lx + lw + 12, sbase + 1, C(0, .6f)); drawTextAt(sg, sf, lx + lw + 12, sbase, sc); }
     // leave / game-log / hint buttons
+    // Keep the whole row in the top-left strip: the centre of the top edge is the
+    // North hand fan (up to 13 mini cards) and the top-right is the TRUMP badge,
+    // so a centred LOG or a right-hand Hint overlaps one of them.
     TextStyle bs2 = TS(clampf(W * .0105f, 9.92f, 13.12f), false, clampf(W * .0105f, 9.92f, 13.12f) * .06f);
     const char* ids[3] = { "btn-leave", "btn-log", "btn-hint" };
+    const std::string labels[3] = { t("leave"), t("log"), t("hint") };
     for (int k = 0; k < 3; ++k) {
-        std::string lab = k == 0 ? t("leave") : k == 1 ? t("log") : t("hint");
+        std::string lab = labels[k];
         float w = textWidth(lab, bs2) + 30, h = lh(lab, bs2) + 14;
-        float x = k == 0 ? ix + iw * .03f : k == 1 ? ix + iw / 2.f - w / 2 : ix + iw - iw * .03f - w;
+        float x = ix + iw * .03f;
+        for (int j = 0; j < k; ++j) x += textWidth(labels[j], bs2) + 30 + 8.f;
         float y = iy + ih * .10f;
         bool en = k != 2 || (S->phase == "playing" && S->turn == 0 && !S->busy && S->connected);
         Rectangle r{ (float)snap(x), (float)snap(y), (float)(snap(x + w) - snap(x)), (float)(snap(y + h) - snap(y)) }; bool hov = en && CheckCollisionPointRec(M, r);
