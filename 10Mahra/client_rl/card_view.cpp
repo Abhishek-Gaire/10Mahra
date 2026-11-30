@@ -74,6 +74,11 @@ void outline(const Rectangle& rec, float rotation, float thick, Color tint) {
 
 }  // namespace
 
+void drawCardFocus(const CardHit& hit, Color tint) {
+    outline({hit.rect.x - 6, hit.rect.y - 6, hit.rect.width + 12, hit.rect.height + 12},
+            hit.rotation, 3, tint);
+}
+
 std::vector<CardHit> handHits(const ClientState& state) {
     std::vector<CardHit> out;
     const auto& hand = state.hand();
@@ -103,11 +108,6 @@ std::vector<CardHit> handHits(const ClientState& state) {
         out.push_back(hit);
     }
     return out;
-}
-
-void drawCardFocus(const CardHit& hit, Color tint) {
-    outline({hit.rect.x - 6, hit.rect.y - 6, hit.rect.width + 12, hit.rect.height + 12},
-            hit.rotation, 3, tint);
 }
 
 bool cardHitTest(const CardHit& hit, Vector2 point, float pad) {

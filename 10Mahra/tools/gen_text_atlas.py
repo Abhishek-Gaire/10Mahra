@@ -79,7 +79,7 @@ def collect_strings(names_path):
     # on its own, while the Latin half uses the crisp stb font. Bake that run
     # and its words so the conjuncts stay shaped at small sizes.
     footer = "v1.0.0 \u00a0|\u00a0 © 2026 \u00a0|\u00a0 नेपाली तास"
-    for s in [footer] + footer.split():
+    for s in [footer, "नेपाली तास"] + footer.split():
         if s and s not in seen:
             seen.add(s)
             out.append(s)

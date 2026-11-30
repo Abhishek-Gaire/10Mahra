@@ -75,6 +75,7 @@ private:
     bool scrollDrag_ = false;       // drag-to-scroll on the Settings list
     float scrollDragY_ = 0.0f, scrollDragFrom_ = 0.0f;
     std::string pxFocusKey_;           // #6: keyboard/gamepad focused px widget
+    float pxFocusUntil_ = 0.0f;        // #6: focus ring fades 3.5 s after the last nav input
     RenderTexture target_{};
 
     std::deque<nlohmann::json> queue_;

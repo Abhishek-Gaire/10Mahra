@@ -529,6 +529,13 @@ void App::update(float dt) {
 #endif
     }
     actions_ = actionTracker_.sample();
+    // #6: the focus ring is a navigation cue, not a permanent decoration. Show it
+    // for a few seconds after the last keyboard/gamepad input, then let it fade.
+    if (actions_.left || actions_.right || actions_.up || actions_.down ||
+        actions_.confirm || actions_.cancel)
+        pxFocusUntil_ = static_cast<float>(GetTime()) + 3.5f;
+    if (IsMouseButtonPressed(MOUSE_LEFT_BUTTON) || IsMouseButtonPressed(MOUSE_RIGHT_BUTTON))
+        pxFocusUntil_ = 0.0f;
     // #34: hotspot can be turned on/off from Settings while the app is open.
     hotspotTimer_ -= dt;
     if (hotspotTimer_ <= 0.0f) {
@@ -872,13 +879,14 @@ void App::handlePxInput(const Pointer& p) {
         if (actions_.confirm)
             for (const auto& hit : nav)
                 if (pxHitKey(*hit) == pxFocusKey_) { activatePxHit(*hit, ctx, emit); break; }
-        for (const auto& hit : nav)
-            if (pxHitKey(*hit) == pxFocusKey_) {
-                DrawRectangleRoundedLinesEx(
-                    {hit->r.x - 4, hit->r.y - 4, hit->r.width + 8, hit->r.height + 8},
-                    0.18f, 8, 2, color::cyan);
-                break;
-            }
+        if (static_cast<float>(GetTime()) < pxFocusUntil_)
+            for (const auto& hit : nav)
+                if (pxHitKey(*hit) == pxFocusKey_) {
+                    DrawRectangleRoundedLinesEx(
+                        {hit->r.x - 4, hit->r.y - 4, hit->r.width + 8, hit->r.height + 8},
+                        0.18f, 8, 2, color::cyan);
+                    break;
+                }
     }
 
     // #21/#3: rotation-aware card hit testing, drag-to-play and hand cursor.
@@ -915,7 +923,8 @@ void App::handlePxInput(const Pointer& p) {
             if (actions_.right) handCursor_ = (handCursor_ + 1) % n;
             handCursor_ = std::clamp(handCursor_, 0, n - 1);
             const CardHit& selected = hits[legal[handCursor_]];
-            drawCardFocus(selected, color::gold);
+            if (static_cast<float>(GetTime()) < pxFocusUntil_)
+                drawCardFocus(selected, color::cyan);
             if (actions_.confirm) {
                 send(ClientState::playCard(selected.card));
                 draggingCard_.clear();

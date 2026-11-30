@@ -409,9 +409,6 @@ input[type=checkbox] { accent-color: #D4A843; width: 18px; height: 18px; cursor:
   letter-spacing: .14em; pointer-events: none; white-space: nowrap;
 }
 .trick-card.card-front { animation: pop .22s ease both; }
-.trick-card.won {
-  box-shadow: 0 0 0 3px #D4A843, 0 0 22px rgba(212, 168, 67, .85), 2px 3px 12px var(--shadow) !important;
-}
 @keyframes pop {
   from { opacity: 0; filter: blur(2px); }
   to   { opacity: 1; filter: blur(0); }
@@ -435,7 +432,7 @@ input[type=checkbox] { accent-color: #D4A843; width: 18px; height: 18px; cursor:
 .hand-fan .card.playable:hover {
   --hover: -24px;
   z-index: 99 !important;
-  box-shadow: 0 0 0 2px #D4A843, 0 12px 22px rgba(0, 0, 0, .55);
+  box-shadow: 0 12px 22px rgba(0, 0, 0, .55);
 }
 .hand-fan.decision .card:not(.playable) { opacity: .45; filter: saturate(.7); }
 .hand-fan .card.hint {
@@ -1255,7 +1252,6 @@ function apply(msg) {
       state.teamCards = msg.teamCards;
       state.trickNumber = msg.trickNumber;
       state.turn = msg.turn;
-      flashWinner(msg.winner);
       renderScoreboard();
       if (typeof msg.winner === 'number' && msg.winner >= 0) {
         const winnerTeam = msg.winner % 2;  // teams: 0+2 vs 1+3
@@ -1479,10 +1475,6 @@ function clearTrick() {
     slot.className = `trick-card ${id} card card-back`;
     slot.innerHTML = '';
   }
-}
-function flashWinner(seat) {
-  const slot = $(TRICK_SLOT[seat]);
-  if (slot) slot.classList.add('won');
 }
 
 // ── Scores / turn ────────────────────────────────────────────────────
