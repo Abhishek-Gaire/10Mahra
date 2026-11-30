@@ -358,6 +358,24 @@ static Texture2D* emojiTex(const std::string& n) {
     const std::string path = (g_assetDir.empty() ? std::string() : g_assetDir + "/")
                            + "emoji_" + n + ".png";
     Texture2D t = LoadTexture(path.c_str()); if (t.id == 0) return nullptr; SetTextureFilter(t, TEXTURE_FILTER_BILINEAR); return &m.emplace(n, t).first->second; }
+// Game-logo watermark for the table (white disc with the 10 Mahra marks cut out; tinted at draw time).
+static Texture2D* logoTex() {
+    static Texture2D t{}; static bool tried = false;
+    if (!tried) {
+        tried = true;
+        const std::string path = (g_assetDir.empty() ? std::string() : g_assetDir + "/") + "logo_watermark.png";
+        t = LoadTexture(path.c_str());
+        if (t.id != 0) { GenTextureMipmaps(&t); SetTextureFilter(t, TEXTURE_FILTER_TRILINEAR); }
+    }
+    return t.id != 0 ? &t : nullptr;
+}
+// Logo watermark inside a panel: call right after the panel's fill is drawn and before its text,
+// so the order is panel colour -> logo -> text.
+static void drawPanelLogo(Rectangle r) {
+    Texture2D* wm = logoTex(); if (!wm) return;
+    const float d = clampf(std::min(r.width, r.height) * .78f, 120.f, 440.f), cx = r.x + r.width / 2, cy = r.y + r.height / 2;
+    DrawTexturePro(*wm, { 0, 0, (float)wm->width, (float)wm->height }, { std::round(cx - d / 2), std::round(cy - d / 2), d, d }, { 0, 0 }, 0.f, C(g_pal.cream, .10f));
+}
 // 1px dashed border (3 on / 2 off) at a fractional y: coverage is split between two pixel rows like the browser does
 static void drawDashRow(float x, float y, float w, P col) {
     float fy = std::floor(y), f = y - fy; int fq = (int)std::lround(f * 8);
@@ -441,7 +459,7 @@ static void checkbox(std::vector<HitRect>& hits, const std::string& id, float x,
 
 // ───────────────────────────── SETTINGS ─────────────────────────────
 void Ui::settings() {
-    drawBg(homeBg(W, H, false, true));
+    drawBg(homeBg(W, H, false, true), false);   // logo is drawn inside the panel
     backButton(hits, "btn-back", M);
     const bool twoCol = W >= 1000;   // wide windows: two columns, no scrolling at 1280x720
     float gap = clampf(H * .017f, 10, 18); const float pad = clampf(W * .022f, 14, 26), pw = twoCol ? std::min(1020.f, W * .94f) : std::min(560.f, W * .92f), maxH = H * .94f;
@@ -487,6 +505,7 @@ void Ui::settings() {
         shadowRR(c, x, y, pr.width, pr.height, 14, 0, 1, 0, 0, rgb(g_pal.highlight, .1f), true, x + 2, y + 2, pr.width - 4, pr.height - 4, 12);
         ringRR(c, x, y, pr.width, pr.height, 14, 2, rgb(g_pal.border)); return c; });
     DrawTexture(panel, (int)pr.x - 80, (int)pr.y - 60, WHITE);
+    drawPanelLogo(pr);
     // The title stays pinned; only the rows below it scroll. The scroll limit is
     // derived from the real content height instead of a hard-coded constant.
     const float sTop = py + 2 + pad + h2h + 6;                         // top of the scrolling viewport
@@ -497,7 +516,7 @@ void Ui::settings() {
     const Rectangle view{ pr.x + 2, std::round(sTop), pr.width - 4, std::round(sH) };
     settingsView = view;
     textCenter(t("settings"), h2s, W / 2.f, py + 2 + pad, C(0xE8C98A));
-    BeginScissorMode((int)view.x, (int)view.y, (int)view.width, (int)view.height);
+    beginClip((int)view.x, (int)view.y, (int)view.width, (int)view.height);
     const float xBase = px_ + 2 + pad;
     float y = sTop + gap - scroll;
     float yc[2] = { y, y };          // running y of the left / right column
@@ -639,7 +658,7 @@ static void goldButton(const std::string& id, std::vector<HitRect>& hits, float 
 }
 
 void Ui::stats() {
-    drawBg(homeBg(W, H, false, true));
+    drawBg(homeBg(W, H, false, true), false);   // logo is drawn inside the panel
     backButton(hits, "btn-stats-back", M);
     const float pad = clampf(W * .03f, 16, 30), pw = std::min(680.f, W * .94f), maxH = H * .92f, inner = pw - 4 - 2 * pad;
     // Bigger, higher-contrast type: a stat is a big number with a readable caption under it.
@@ -668,6 +687,7 @@ void Ui::stats() {
         shadowRR(c, x, y, pr.width, pr.height, 14, 0, 20, 50, 0, rgb(0, .5f), false, x, y, pr.width, pr.height, 14);
         fillRR(c, x, y, pr.width, pr.height, 14, solid(rgb(g_pal.panel, .97f))); ringRR(c, x, y, pr.width, pr.height, 14, 2, rgb(g_pal.border)); return c; });
     DrawTexture(panel, (int)pr.x - 80, (int)pr.y - 60, WHITE);
+    drawPanelLogo(pr);
     float x0 = px_ + 2 + pad, y = py + 2 + pad;
     textCenter(t("statsTitle"), h2, W / 2.f, y, C(0xE8C98A)); y += lh(t("statsTitle"), h2) + 18;
     // 3 x 2 grid of stat cards
@@ -734,7 +754,7 @@ std::vector<std::string> wrapLines(const std::string& text, const TextStyle& s,
 } // namespace
 
 void Ui::howTo() {
-    drawBg(homeBg(W, H, false, true));
+    drawBg(homeBg(W, H, false, true), false);   // logo is drawn inside the panel
     backButton(hits, "btn-howto-back", M);
     const float pad = clampf(W * .03f, 16, 30), pw = std::min(960.f, W * .92f), maxH = H * .92f, inner = pw - 4 - 2 * pad;
     struct Item { const char* title; const char* body; };
@@ -767,6 +787,7 @@ void Ui::howTo() {
         shadowRR(c, x, y, pr.width, pr.height, 14, 0, 1, 0, 0, rgb(g_pal.highlight, .1f), true, x + 2, y + 2, pr.width - 4, pr.height - 4, 12);
         ringRR(c, x, y, pr.width, pr.height, 14, 2, rgb(g_pal.border)); return c; });
     DrawTexture(panel, (int)pr.x - 80, (int)pr.y - 60, WHITE);
+    drawPanelLogo(pr);
     float x0 = px_ + 2 + pad, y = py + 2 + pad;
     textCenter(t("howTo"), L.h2, W / 2.f, y, C(0xE8C98A)); y += lh(t("howTo"), L.h2) + 8;
     DrawRectangle((int)(W / 2.f - 36), (int)y, 72, 2, C(g_pal.gold, .7f)); y += 16;
@@ -792,7 +813,7 @@ void Ui::howTo() {
 
 // ───────────────────────── HOST SCREEN (#12) ──────────────────────────
 void Ui::hostScreen() {
-    drawBg(homeBg(W, H, false, true));
+    drawBg(homeBg(W, H, false, true), false);   // logo is drawn inside the panel
     backButton(hits, "btn-back", M);   // same control as the other secondary screens
     const float pw = std::min(520.f, W * .90f);
     const float maxQr = std::min(240.f, H * .34f);
@@ -853,6 +874,7 @@ void Ui::hostPanel(float x, float y, float pw, float maxQr) {
         fillRR(c, ox, oy, pr.width, pr.height, 12, solid(rgb(g_pal.panel, .97f)));
         ringRR(c, ox, oy, pr.width, pr.height, 12, 2, rgb(g_pal.border)); return c; });
     DrawTexture(panel, snap(x) - 20, snap(y) - 20, WHITE);
+    drawPanelLogo(pr);
     float cx = x + pw / 2.f, yy = y + 14;
     textCenter(t("host"), hs, cx, yy, C(g_pal.gold)); yy += lh(t("host"), hs) + 10;
     if (!ok) {
@@ -919,7 +941,7 @@ void Ui::join() {
                radialGradient(W * .5f, H * .42f, W * .7f, H * .8f,
                               {{rgb(g_pal.feltDark), 0}, {rgb(g_pal.feltDeep), 1}}));
         return c; });
-    drawBg(bgTex);
+    drawBg(bgTex, false);   // logo is drawn inside the panel
 
     const float pw = clampf(W * .46f, 380, 640);
     TextStyle hs = TS(clampf(W * .026f, 20.f, 31.f), true, 1.5f),
@@ -948,6 +970,7 @@ void Ui::join() {
         fillRR(c, ox, oy, pw, ph, 14, solid(rgb(g_pal.panel, .97f)));
         ringRR(c, ox, oy, pw, ph, 14, 2, rgb(g_pal.border)); return c; });
     DrawTexture(panel, snap(x) - 20, snap(y) - 20, WHITE);
+    drawPanelLogo({ (float)snap(x), (float)snap(y), pw, ph });
 
     const float cx = W / 2.f;
     float yy = y + 24;
@@ -1029,7 +1052,7 @@ void Ui::join() {
 
 // ───────────────────────────── LOBBY (#23) ─────────────────────────────
 void Ui::lobby() {
-    drawBg(homeBg(W, H, false, true));
+    drawBg(homeBg(W, H, false, true), false);   // logo is drawn inside the panel
     { // back button (top-left), same widget idiom as settings / how-to
         TextStyle bs = TS(16.8f); std::string lab = t("back"); float w = textWidth(lab, bs) + 34, h = lh(lab, bs) + 18;
         Rectangle r{ 18, 18, (float)snap(18 + w) - 18, (float)snap(18 + h) - 18 };
@@ -1062,6 +1085,7 @@ void Ui::lobby() {
         shadowRR(c, x, y, pr.width, pr.height, 14, 0, 1, 0, 0, rgb(g_pal.highlight, .1f), true, x + 2, y + 2, pr.width - 4, pr.height - 4, 12);
         ringRR(c, x, y, pr.width, pr.height, 14, 2, rgb(g_pal.border)); return c; });
     DrawTexture(panel, (int)pr.x - 80, (int)pr.y - 60, WHITE);
+    drawPanelLogo(pr);
 
     float x0 = px_ + 2 + pad, y = py + 2 + pad;
     textCenter(t("lobby"), h2, W / 2.f, y, C(0xE8C98A)); y += lh(t("lobby"), h2) + 10;
@@ -1164,8 +1188,20 @@ Texture2D& miniTex(bool vertical, float w, float h) {
 
 // Stretch a W x H background texture over the whole render canvas (`bg`), so the
 // side bands of a wide phone screen are painted instead of left black.
-void Ui::drawBg(const Texture2D& t) {
+void Ui::beginClip(float x, float y, float w, float h) {
+    const float X = (x - bg.x) * scale, Y = (y - bg.y) * scale;
+    const int x0 = (int)std::floor(X), y0 = (int)std::floor(Y);
+    const int x1 = (int)std::ceil(X + w * scale), y1 = (int)std::ceil(Y + h * scale);
+    BeginScissorMode(x0, y0, std::max(0, x1 - x0), std::max(0, y1 - y0));
+}
+
+void Ui::drawBg(const Texture2D& t, bool logo) {
     DrawTexturePro(t, {0, 0, (float)t.width, (float)t.height}, bg, {0, 0}, 0.0f, WHITE);
+    // Same logo watermark on every menu screen (the table draws its own in gameplay()).
+    if (logo) if (Texture2D* wm = logoTex()) {
+        const float d = bg.height * .66f, cx = bg.x + bg.width / 2, cy = bg.y + bg.height / 2;
+        DrawTexturePro(*wm, { 0, 0, (float)wm->width, (float)wm->height }, { cx - d / 2, cy - d / 2, d, d }, { 0, 0 }, 0.f, C(g_pal.cream, .09f));
+    }
 }
 
 void Ui::drawDragCard(char suit, int rank, Vector2 center, float w, float h,
@@ -1350,7 +1386,7 @@ void Ui::gameplay() {
     const float breath = 0.6f + 0.4f * pulse;
     drawBg(cached("gpbg" + std::to_string(W), [&] {
         Canvas c(W, H); float cx = W * .5f, cy = H * .3f, rad = std::hypot(std::max(cx, W - cx), std::max(cy, H - cy));
-        fillRR(c, 0, 0, (float)W, (float)H, 0, radialGradient(cx, cy, rad, rad, { { rgb(g_pal.feltDark), 0 }, { rgb(g_pal.feltMid), .7f }, { rgb(g_pal.feltDeep), 1 } })); return c; }));
+        fillRR(c, 0, 0, (float)W, (float)H, 0, radialGradient(cx, cy, rad, rad, { { rgb(g_pal.feltDark), 0 }, { rgb(g_pal.feltMid), .7f }, { rgb(g_pal.feltDeep), 1 } })); return c; }), false);   // gameplay: the table has its own watermark
     const float tw = std::min(W * .96f, H * .94f * 1.6f), th = tw / 1.6f, tx = (W - tw) / 2.f, ty = (H - th) / 2.f;
     const float ix = tx + 2, iy = ty + 2, iw = tw - 4, ih = th - 4, cwid = clampf(W * .046f, 44, 64), chei = cwid * 1.42f, hcw = clampf(W * .062f, 52, 84), hch = hcw * 1.42f;
     // static table
@@ -1374,6 +1410,12 @@ void Ui::gameplay() {
           for (int k = 0; k < n; ++k) for (float a = k * 6.f; a < k * 6.f + 3.f; a += .2f) { float th_ = a / rr; int X = (int)(cx + rr * std::cos(th_)), Y = (int)(cy + rr * std::sin(th_)); if (!hit[(size_t)Y * c.w + X]) { hit[(size_t)Y * c.w + X] = 1; c.over(X, Y, rgb(g_pal.gold, .13f)); } } }
         return c; });
     DrawTexture(table, (int)tr.x - tp, (int)tr.y - tp, WHITE);
+
+    // watermark: the game logo, very faint, centred on the felt under the trick cards
+    if (Texture2D* wm = logoTex()) {
+        const float d = clampf(std::min(iw, ih) * .50f, 180.f, 360.f), wcx = ix + iw / 2, wcy = iy + ih / 2;
+        DrawTexturePro(*wm, { 0, 0, (float)wm->width, (float)wm->height }, { wcx - d / 2, wcy - d / 2, d, d }, { 0, 0 }, 0.f, C(g_pal.cream, .18f));
+    }
 
     // trick area (300x210 centred; shrinks on short screens like the CSS media query)
     const float aw = 300, ah = 210, acx = ix + iw / 2, acy = iy + ih / 2, al = acx - aw / 2, at = acy - ah / 2;
@@ -1405,7 +1447,7 @@ void Ui::gameplay() {
     if (S->poses.empty()) { int n = S->counts[2]; float lt = iy + ih * .045f, lw = textWidth(zoneLabel(2), zl), lhh = (float)lh("A", zl), pw_ = n * 13.4375f + std::max(0, n - 1) * 3.f;
       textTop(zoneLabel(2), zl, W / 2.f - lw / 2, lt, zcol(2));
       float py = lt + lhh + 7; float x = W / 2.f - pw_ / 2; int ty0 = snap(py), th0 = snap(py + 20.46875f) - ty0;
-      BeginScissorMode(snap(x), ty0, (int)std::ceil(pw_), th0);
+      beginClip(snap(x), ty0, (int)std::ceil(pw_), th0);
       for (int i = 0; i < n; ++i) { int l = snap(x + i * 16.4375f), r = snap(x + i * 16.4375f + 13.4375f); Texture2D& m = miniTex(false, (float)(r - l), (float)th0); DrawTexture(m, l - 6, ty0 - 6, WHITE); }
       EndScissorMode(); }
     // west / east
@@ -1417,9 +1459,10 @@ void Ui::gameplay() {
         // vertical-rl label, glyph tops to the right
         TextTex& tt = getText(lab, zl); float baseX = labX + lhh - lineAsc(lab, zl), top = zt + (zh - lw) / 2;
         Color c_ = zcol(s); Rectangle src{ 0, 0, (float)tt.tex.width, (float)tt.tex.height };
-        DrawTexturePro(tt.tex, src, { std::round(baseX), std::round(top), src.width, src.height }, { (float)tt.ox, (float)tt.oy }, 90, c_);
+        const float inv_ = 1.f / tt.scale;   // raster px -> design px
+        DrawTexturePro(tt.tex, src, { std::round(baseX), std::round(top), src.width * inv_, src.height * inv_ }, { tt.ox * inv_, tt.oy * inv_ }, 90, c_);
         float py = zt + (zh - ph_) / 2 - .05f; int lx = snap(prvX), mw = snap(prvX + pw_) - lx; Texture2D& m = miniTex(true, (float)mw, 7.f);   // -.05 above: text-width noise must not tip a .5 rounding
-        BeginScissorMode(lx, snap(py), (int)std::ceil(pw_), (int)std::ceil(ph_));
+        beginClip(lx, snap(py), (int)std::ceil(pw_), (int)std::ceil(ph_));
         for (int i = 0; i < n; ++i) DrawTexture(m, lx - 6, snap(py + i * 8.f) - 6, WHITE);
         EndScissorMode();
     }
@@ -1655,7 +1698,7 @@ void Ui::modalLog() {
         if (id.size() < 2) return id;
         return suitGlyph(id[0]) + rankLabel(std::atoi(id.c_str() + 1));
     };
-    BeginScissorMode(snap(lx), snap(y), snap(lw), snap(listH));
+    beginClip(snap(lx), snap(y), snap(lw), snap(listH));
     if (n == 0) textCenter(t("logEmpty"), ls, cx, y + 10, C(g_pal.cream, .6f));
     for (int i = n - 1; i >= 0; --i) {  // newest first
         const float ly = y + (n - 1 - i) * lineH - scroll;

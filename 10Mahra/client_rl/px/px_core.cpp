@@ -246,6 +246,8 @@ namespace {
 struct Face { std::vector<uint8_t> data; stbtt_fontinfo info{}; int asc = 0, desc = 0, gap = 0; float upm = 1000; bool ok = false; };
 std::vector<Face> g_faces;       // 0 SansR 1 SansB 2 DevaR 3 DevaB 4 Sym 5 DejaR 6 DejaB 7 SerifB
 std::map<std::string, TextTex> g_text;
+float g_rasterScale = 1.f;   // text raster scale (see setRasterScale)
+float g_deviceScale = 1.f;   // screen px per design px
 std::map<std::string, Texture2D> g_tex;
 
 bool loadFace(Face& f, const std::string& path) {
@@ -372,24 +374,38 @@ void setTextTexProvider(TextTexProvider fn) { g_textProvider = std::move(fn); cl
 static TextTex& getTextQ(const std::string& t, const TextStyle& s, int q) {
     char key[64]; std::snprintf(key, sizeof key, "|%.3f|%d|%.3f|%d|%d|", s.size, s.bold, s.spacing, s.serif, q);
     std::string k = t + key; auto it = g_text.find(k); if (it != g_text.end()) return it->second;
+    const float S = g_rasterScale;
     if (g_textProvider) {
         TextTex custom;
-        if (g_textProvider(t, s.size, s.bold, custom))
+        if (g_textProvider(t, s.size * S, s.bold, custom)) {
+            custom.scale = S; custom.width /= S;     // provider worked in raster px
             return g_text.emplace(k, custom).first->second;
+        }
     }
-    int asc, desc; auto gl = shape(t, s, &asc, &desc);
+    TextStyle rs = s; rs.size *= S; rs.spacing *= S;   // rasterise S times larger, lay out in design px
+    int asc, desc; auto gl = shape(t, rs, &asc, &desc);
     float total = 0; for (auto& g : gl) total += g.adv;
     const int pad = 4; int W = (int)std::ceil(total) + 2 * pad + 4, H = asc + desc + 2 * pad + 8; int base = pad + 4 + asc;
-    std::vector<float> cov((size_t)W * H, 0.f); rasterTextCov(t, s, pad + q * .25f, cov, W, H, base, pad, gl);
+    std::vector<float> cov((size_t)W * H, 0.f); rasterTextCov(t, rs, pad + q * .25f * S, cov, W, H, base, pad, gl);
     Canvas cv(W, H);
     for (int i = 0; i < W * H; ++i) cv.d[i] = { cov[i], cov[i], cov[i], cov[i] };
-    TextTex tt; tt.tex = cv.upload(); tt.width = total; tt.ox = pad; tt.oy = base; tt.asc = asc; tt.desc = desc;
+    TextTex tt; tt.tex = cv.upload(); tt.width = total / S; tt.ox = pad; tt.oy = base; tt.asc = asc; tt.desc = desc; tt.scale = S;
     return g_text.emplace(k, tt).first->second;
 }
 void drawTextAt(const std::string& t, const TextStyle& s, float x, float baseline, Color tint) {
     int q4 = (int)std::lround((x - std::floor(x)) * 4.f); float fx = std::floor(x); if (q4 == 4) { q4 = 0; fx += 1; }
     TextTex& tt = getTextQ(t, s, q4);
-    DrawTexture(tt.tex, (int)fx - tt.ox, (int)std::lround(baseline) - tt.oy, tint);
+    const float inv = 1.f / tt.scale, D = g_deviceScale;
+    // snap to the device pixel grid so glyph texels land 1:1 on screen
+    const float dx = std::round(((int)fx - tt.ox * inv) * D) / D;
+    const float dy = std::round(((float)std::lround(baseline) - tt.oy * inv) * D) / D;
+    DrawTexturePro(tt.tex, { 0, 0, (float)tt.tex.width, (float)tt.tex.height },
+                   { dx, dy, tt.tex.width * inv, tt.tex.height * inv }, { 0, 0 }, 0.f, tint);
+}
+
+void setRasterScale(float raster, float device) {
+    raster = std::max(1.f, raster); g_deviceScale = std::max(0.25f, device);
+    if (std::fabs(raster - g_rasterScale) > 1e-3f) { g_rasterScale = raster; clearCaches(); }
 }
 
 Texture2D& cached(const std::string& key, const std::function<Canvas()>& make) {

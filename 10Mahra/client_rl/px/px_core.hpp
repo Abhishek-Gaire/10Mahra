@@ -60,7 +60,12 @@ std::vector<Poly> circlePoly(float cx, float cy, float r);
 void fillPolys(Canvas& c, const std::vector<Poly>& polys, float a, float b, float cc, float d, float e, float f, P col, float opacity = 1.f);   // affine x' = a x + c y + e
 
 // ---- text ----
-struct TextTex { Texture2D tex{}; float width = 0; int ox = 0, oy = 0; int asc = 0, desc = 0; };
+// `width` is in design px. tex/ox/oy/asc/desc are in raster px: the texture was
+// rasterised `scale` times larger than its on-screen design size (crisp text on HiDPI/fullscreen).
+struct TextTex { Texture2D tex{}; float width = 0; int ox = 0, oy = 0; int asc = 0, desc = 0; float scale = 1.f; };
+// raster: how much larger than design px text is rasterised (>= 1). device: real screen px per design px.
+// Changing `raster` drops the texture caches, so call it from the frame loop (it is a no-op when unchanged).
+void setRasterScale(float raster, float device);
 struct TextStyle { float size = 16; bool bold = false; float spacing = 0; bool serif = false; };
 // Optional shaped-text provider (client #38 atlas). Return true to replace the
 // unshaped stb_truetype raster for a string; used for Devanagari only.

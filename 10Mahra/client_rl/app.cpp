@@ -601,15 +601,22 @@ void App::update(float dt) {
 }
 
 void App::render() {
-    if (IsWindowResized()) {
-        UnloadRenderTexture(target_);
-        target_ = LoadRenderTexture(canvasWidth(), kVirtualHeight);
-    }
     const float canvasW = static_cast<float>(canvasWidth());
     const float scale = std::min(static_cast<float>(GetScreenWidth()) / canvasW,
                                  static_cast<float>(GetScreenHeight()) / kVirtualHeight);
-    const float w = canvasW * scale;
-    const float h = kVirtualHeight * scale;
+    // Render at the real on-screen resolution (not 1280x720 + bilinear upscale) and
+    // rasterise text that much larger, so fullscreen / HiDPI text stays sharp.
+    const int tw = std::max(1, static_cast<int>(std::lround(canvasW * scale)));
+    const int th = std::max(1, static_cast<int>(std::lround(kVirtualHeight * scale)));
+    if (target_.texture.width != tw || target_.texture.height != th) {
+        UnloadRenderTexture(target_);
+        target_ = LoadRenderTexture(tw, th);
+    }
+    // quarter steps keep the cache rebuilds rare while the window is being resized
+    px::setRasterScale(std::clamp(std::ceil(scale * 4.0f) / 4.0f, 1.0f, 3.0f), scale);
+
+    const float w = static_cast<float>(tw);
+    const float h = static_cast<float>(th);
     pointerScale_ = {1.0f / scale, 1.0f / scale};
     // The design space is drawn offset inside a wider canvas; compensate so
     // pointer/touch coordinates still land on the same widgets (#22/#30).
@@ -618,21 +625,24 @@ void App::render() {
     const Pointer p = pointerTracker_.sample(pointerScale_, pointerOffset_);
 
     pxUi_.bg = canvasRect();  // backgrounds/overlays cover the whole canvas
+    pxUi_.scale = scale;      // scissor rects need design -> framebuffer conversion
 
     BeginTextureMode(target_);
     ClearBackground({0x06, 0x0F, 0x0B, 255});  // felt-deep: never show transparent/black bands
     rlPushMatrix();
+    rlScalef(scale, scale, 1.0f);              // design space -> native pixels
     rlTranslatef(canvasOffsetX(), 0, 0);
     drawPxScene(p);
     rlPopMatrix();
     EndTextureMode();
 
     BeginDrawing();
-    ClearBackground(BLACK);
-    DrawTexturePro(target_.texture,
-                   {0, 0, canvasW, static_cast<float>(-kVirtualHeight)},
-                   {(GetScreenWidth() - w) / 2.0f, (GetScreenHeight() - h) / 2.0f,
-                    w, h}, {0, 0}, 0.0f, WHITE);
+    // Letterbox/pillarbox bars (e.g. 16:9 canvas on a 16:10 screen) get the felt's
+    // darkest colour so they blend into the table instead of showing as black.
+    ClearBackground({0x06, 0x0F, 0x0B, 255});
+    DrawTexturePro(target_.texture, {0, 0, w, -h},
+                   {std::floor((GetScreenWidth() - w) / 2.0f), std::floor((GetScreenHeight() - h) / 2.0f), w, h},
+                   {0, 0}, 0.0f, WHITE);
     EndDrawing();
 }
 

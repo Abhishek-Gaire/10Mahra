@@ -135,7 +135,11 @@ public:
     // Full render-canvas rectangle in design coordinates. Backgrounds and dim
     // overlays fill this instead of 0,0,W,H (set per frame by the app).
     Rectangle bg{0, 0, 1280, 720};
-    void drawBg(const Texture2D& t);
+    float scale = 1.f;                                           // framebuffer px per design px (set per frame by the app)
+    // Scissor in DESIGN coordinates. raylib's BeginScissorMode works in framebuffer pixels and ignores the
+    // scale/translate we draw with, so this converts (canvas offset + scale) before clipping.
+    void beginClip(float x, float y, float w, float h);
+    void drawBg(const Texture2D& t, bool logo = true);   // logo: faint game-logo watermark centred on the canvas
     std::vector<HitRect> hits;                                   // rebuilt every draw()
     float settingsScrollMax = 0;                                 // set by settings(): real scroll limit
     Rectangle settingsView{ 0, 0, 0, 0 };                        // set by settings(): scrolling rows viewport
