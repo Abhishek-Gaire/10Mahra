@@ -220,6 +220,19 @@ void App::showToast(const std::string& text) {
     toastTimer_ = 2.2f;
 }
 
+bool App::copyHostText(const std::string& id) {
+    const bool copyUrl = id == "host-copy-url";
+    const std::string& value = copyUrl ? hostUrl_ : hostIp_;
+    if (value.empty()) return false;
+#ifdef PLATFORM_ANDROID
+    if (!android::setClipboardText(value)) return false;
+#else
+    SetClipboardText(value.c_str());
+#endif
+    showToast(tr(state_.settings().language, "copied"));
+    return true;
+}
+
 void App::connectToHost() {
     // #24: the typed code is short for an address on our own LAN/hotspot.
     JoinTarget target;
@@ -804,6 +817,12 @@ void App::handlePxInput(const Pointer& p) {
         if (p.pressed && hit.id.rfind("name-", 0) == 0 &&
             CheckCollisionPointRec(p.pos, hit.r))
             nameHit = true;
+        if (p.pressed && (hit.id == "host-copy-ip" || hit.id == "host-copy-url") &&
+            CheckCollisionPointRec(p.pos, hit.r)) {
+            if (copyHostText(hit.id))
+                soundBank().play(SoundKind::UiClick, static_cast<float>(state_.settings().sfx) * 0.6f);
+            break;
+        }
         if (handlePxHit(hit, ctx, emit) && hit.id != "music" && hit.id != "sfx") break;
     }
     if (p.pressed && !nameHit) pxFocusName_ = -1;
@@ -891,7 +910,13 @@ void App::handlePxInput(const Pointer& p) {
         }
         if (actions_.confirm)
             for (const auto& hit : nav)
-                if (pxHitKey(*hit) == pxFocusKey_) { activatePxHit(*hit, ctx, emit); break; }
+                if (pxHitKey(*hit) == pxFocusKey_) {
+                    if (hit->id == "host-copy-ip" || hit->id == "host-copy-url") {
+                        if (copyHostText(hit->id))
+                            soundBank().play(SoundKind::UiClick, static_cast<float>(state_.settings().sfx) * 0.6f);
+                    } else activatePxHit(*hit, ctx, emit);
+                    break;
+                }
         if (static_cast<float>(GetTime()) < pxFocusUntil_)
             for (const auto& hit : nav)
                 if (pxHitKey(*hit) == pxFocusKey_) {

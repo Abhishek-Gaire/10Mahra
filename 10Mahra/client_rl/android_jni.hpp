@@ -150,6 +150,34 @@ inline void requestNotificationPermission() {
     });
 }
 
+// raylib's Android SetClipboardText() is a stub, so copy through ClipboardManager.
+inline bool setClipboardText(const std::string& text) {
+    return withJni([&](JNIEnv* env, jobject activity) {
+        jobject clipboard = systemService(env, activity, "clipboard");
+        if (!clipboard) return false;
+        jclass managerClass = env->GetObjectClass(clipboard);
+        jmethodID setPrimary = env->GetMethodID(managerClass, "setPrimaryClip",
+                                                "(Landroid/content/ClipData;)V");
+        jclass clipClass = env->FindClass("android/content/ClipData");
+        jmethodID newPlainText = clipClass ? env->GetStaticMethodID(
+            clipClass, "newPlainText",
+            "(Ljava/lang/CharSequence;Ljava/lang/CharSequence;)Landroid/content/ClipData;") : nullptr;
+        jstring label = env->NewStringUTF("10 Mahra");
+        jstring value = env->NewStringUTF(text.c_str());
+        jobject clip = newPlainText ? env->CallStaticObjectMethod(clipClass, newPlainText, label, value) : nullptr;
+        if (clip && setPrimary) env->CallVoidMethod(clipboard, setPrimary, clip);
+        const bool ok = clip && setPrimary && !env->ExceptionCheck();
+        if (env->ExceptionCheck()) env->ExceptionClear();
+        if (clip) env->DeleteLocalRef(clip);
+        env->DeleteLocalRef(value);
+        env->DeleteLocalRef(label);
+        if (clipClass) env->DeleteLocalRef(clipClass);
+        env->DeleteLocalRef(managerClass);
+        env->DeleteLocalRef(clipboard);
+        return ok;
+    });
+}
+
 // #32: getifaddrs() can list a cellular or virtual interface first on Android.
 // WifiManager reports the actual Wi-Fi/hotspot address friends can reach, so
 // prefer it for the Home QR when it is a private LAN address.

@@ -55,6 +55,7 @@ private:
     double delayFor(const nlohmann::json& ev) const;
     void send(const nlohmann::json& msg);
     void showToast(const std::string& text);
+    bool copyHostText(const std::string& id);
     void connectToHost();      // #24: switch link_ to a typed TCP target
     void connectToTable(const std::string& host, int port);  // #33: discovered table
 #ifdef PLATFORM_ANDROID

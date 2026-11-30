@@ -54,13 +54,13 @@ const Dict EN = {
     {"roundLabel","ROUND"},{"trickArea","TRICK AREA"},
     {"teamVs","Your Team vs Opponents · dealer:"},{"trump","TRUMP"},
     {"lobby","LOBBY"},{"lobbyBody","Empty seats are played by AI. Friends can join from another device."},
-    {"startGame","START GAME"},{"open","OPEN · TAP TO JOIN"},{"joined","JOINED"},
-    {"ai","AI"},{"waiting","Waiting for players…"},{"hostLocal","HOSTING ON THIS DEVICE"},
+    {"startGame","START GAME"},{"open","OPEN · TAP TO JOIN"},{"seatOpen","Open"},{"joined","JOINED"},
+    {"ai","AI"},{"friend","Friend"},{"waiting","Waiting for players…"},{"waitingPlayers","Waiting for players"},{"hostLocal","HOSTING ON THIS DEVICE"},
     {"players","PLAYERS"},
     {"log","LOG"},{"gameLog","GAME LOG"},{"logEmpty","No plays yet"},{"close","CLOSE"},
     {"played","played"},{"wonWith","won with"},{"namedTrump","named trump"},
     {"won","won"},{"trick","Trick"},
-    {"host","HOST"},{"scanToJoin","Scan to join (browser)"},{"noLan","No LAN address"},
+    {"host","HOST"},{"scanToJoin","Scan to join (browser)"},{"copyIp","Copy IP"},{"copyUrl","Copy URL"},{"copied","Copied to clipboard"},{"noLan","No LAN address"},
     {"nativeTcp","Native TCP"},
     {"tablesTitle","Tables on your network"},{"scanning","Scanning for tables…"},
     {"reconnecting","Reconnecting…"},{"turnSeconds","s"},
@@ -91,7 +91,8 @@ const Dict NE = {
     {"log","विवरण"},{"gameLog","खेल विवरण"},{"logEmpty","अहिलेसम्म केही खेलिएको छैन"},{"close","बन्द"},
     {"played","खेले"},{"wonWith","सँग जित्यो"},{"namedTrump","ट्रम्प छाने"},
     {"won","जित्यो"},{"trick","ट्रिक"},
-    {"host","होस्ट"},{"scanToJoin","जोड्न स्क्यान गर्नुहोस् (ब्राउजर)"},
+    {"host","होस्ट"},{"scanToJoin","जोड्न स्क्यान गर्नुहोस् (ब्राउजर)"},{"copyIp","IP प्रतिलिपि"},{"copyUrl","URL प्रतिलिपि"},{"copied","क्लिपबोर्डमा प्रतिलिपि भयो"},
+    {"waitingPlayers","खेलाडीहरूको प्रतीक्षामा"},{"friend","साथी"},{"seatOpen","खाली"},
     {"noLan","LAN ठेगाना छैन"},{"nativeTcp","नेटिभ TCP"},
     {"tablesTitle","तपाईंको नेटवर्कमा भएका टेबलहरू"},{"scanning","टेबलहरू खोज्दै…"},
     {"reconnecting","पुन: जोड्दै…"},{"turnSeconds","से."},
@@ -826,7 +827,7 @@ void Ui::hostScreen() {
     drawBg(homeBg(W, H, false, true), false);   // logo is drawn inside the panel
     backButton(hits, "btn-back", M);   // same control as the other secondary screens
     const float pw = std::min(520.f, W * .90f);
-    const float maxQr = std::min(240.f, H * .34f);
+    const float maxQr = std::min(220.f, H * .31f);
     hostPanel((W - pw) / 2.f, std::max(56.f, H * .07f), pw, maxQr);
 }
 
@@ -842,8 +843,8 @@ void Ui::hostPanel(float x, float y, float pw, float maxQr) {
     int scale = 2, texSize = 0;
     if (ok) {
         const int cells = qr.size + 2 * quiet;
-        scale = std::max(2, std::min(static_cast<int>((pw - 36) / cells),
-                                     static_cast<int>(maxQr / cells)));
+        scale = std::max(2, std::min(static_cast<int>((pw - 40) / cells),
+                                     static_cast<int>((maxQr - 18) / cells)));
         texSize = cells * scale;
     }
     // #34: hotspot status / setup steps. kind: 0 heading, 1 step or info, 2 warning.
@@ -860,10 +861,10 @@ void Ui::hostPanel(float x, float y, float pw, float maxQr) {
         rows.push_back({ t("hotspotStep3"), "", 1, {}, 0 });
     }
     rows.push_back({ t("hotspotWarn"), "", 2, {}, 0 });
-    const float stepX = 28.f;
+    const float stepX = 34.f;
     float hotH = 0;
     for (auto& r : rows) {
-        const float wrapW = r.kind == 1 ? pw - 2 * stepX : r.kind == 2 ? pw - 24 - 28 : pw - 28;
+        const float wrapW = r.kind == 1 ? pw - 2 * stepX : r.kind == 2 ? pw - 24 - 40 : pw - 28;
         r.lines = wrapLines(r.text, r.kind == 0 ? smallB : small, wrapW);
         const float lineH = lh("Ag", small) + (r.kind == 1 ? 4.f : 1.f);
         r.h = r.kind == 2 ? 12.f + r.lines.size() * lineH + 12.f + 10.f      // amber box + gap above it
@@ -872,9 +873,15 @@ void Ui::hostPanel(float x, float y, float pw, float maxQr) {
         hotH += r.h;
     }
     const std::string tcpLab = upper(t("nativeTcp")), tcpVal = S->hostIp + ":" + std::to_string(S->hostTcpPort);
+    const std::string copyIp = upper(t("copyIp")), copyUrl = upper(t("copyUrl"));
+    const float copyH = lh("Ag", small) + 12.f;
+    const float copyIpW = std::max(94.f, textWidth(copyIp, smallB) + 24.f);
+    const float copyUrlW = std::max(108.f, textWidth(copyUrl, smallB) + 24.f);
+    const float qrCardSize = texSize + 18.f;
     float ph = 14 + lh(t("host"), hs) + 10;
-    if (ok) ph += lh(S->hostIp, ips) + 4 + (float)wrapLines(S->hostUrl, small, pw - 24).size() * lh("Ag", small) + 10 + texSize + 10
-                  + lh("Ag", small) + 6 + lh("Ag", small);
+    if (ok) ph += lh(S->hostIp, ips) + 4 + (float)wrapLines(S->hostUrl, small, pw - 24).size() * lh("Ag", small)
+                  + 10 + copyH + 8 + qrCardSize + 10 + lh("Ag", small) + 6
+                  + lh(t("waitingPlayers"), small) + 6 + lh("Ag", small);
     else    ph += lh(t("noLan"), ips) + 8;
     ph += 12 + 1 + 12 + hotH + 20;
     Rectangle pr{ (float)snap(x), (float)snap(y), (float)snap(pw), (float)snap(ph) };
@@ -896,6 +903,21 @@ void Ui::hostPanel(float x, float y, float pw, float maxQr) {
             textCenter(line, small, cx, yy, C(g_pal.cream, .92f)); yy += lh("Ag", small);
         }
         yy += 10;
+        const float copyGap = 8.f, copyTotal = copyIpW + copyUrlW + copyGap;
+        const float copyX = cx - copyTotal / 2.f;
+        const Rectangle ipCopy{(float)snap(copyX), (float)snap(yy), (float)snap(copyX + copyIpW) - snap(copyX), (float)snap(yy + copyH) - snap(yy)};
+        const float urlX = copyX + copyIpW + copyGap;
+        const Rectangle urlCopy{(float)snap(urlX), (float)snap(yy), (float)snap(urlX + copyUrlW) - snap(urlX), (float)snap(yy + copyH) - snap(yy)};
+        auto copyButton = [&](const std::string& id, const Rectangle& r, const std::string& label) {
+            const bool hov = CheckCollisionPointRec(M, r);
+            DrawTexture(boxTex("hostcopy" + id + std::to_string((int)r.width) + (hov ? "h" : ""), r.width, r.height, 7,
+                               rgb(g_pal.gold, hov ? .24f : .12f), rgb(g_pal.gold, .72f), 1), r.x, r.y, WHITE);
+            textCenter(label, smallB, r.x + r.width / 2.f, r.y + (r.height - lh(label, smallB)) / 2.f, C(g_pal.cream));
+            hits.push_back({id, r, -1, true});
+        };
+        copyButton("host-copy-ip", ipCopy, copyIp);
+        copyButton("host-copy-url", urlCopy, copyUrl);
+        yy += copyH + 8;
         Texture2D& qrt = cached("qr" + S->hostUrl + "_" + std::to_string(scale), [&] {
             Canvas c(texSize, texSize);
             fillRR(c, 0, 0, (float)texSize, (float)texSize, 0, solid(rgb(0xFFFFFF)));
@@ -905,9 +927,24 @@ void Ui::hostPanel(float x, float y, float pw, float maxQr) {
                         fillRR(c, (float)((mx + quiet) * scale), (float)((my + quiet) * scale),
                                (float)scale, (float)scale, 0, solid(rgb(0x000000)));
             return c; });
-        DrawTexture(qrt, snap(cx - texSize / 2.f), snap(yy), WHITE);
-        yy += texSize + 10;
+        Texture2D& qrCard = cached("qrcard" + std::to_string((int)qrCardSize), [&] {
+            const int pad = 14, size = (int)qrCardSize;
+            Canvas c(size + 2 * pad, size + 2 * pad);
+            shadowRR(c, pad, pad, size, size, 10, 0, 5, 12, 0, rgb(0, .42f), false, pad, pad, size, size, 10);
+            fillRR(c, pad, pad, size, size, 10, solid(rgb(0xFFFFFF)));
+            ringRR(c, pad, pad, size, size, 10, 1.5f, rgb(g_pal.gold));
+            return c;
+        });
+        DrawTexture(qrCard, snap(cx - qrCardSize / 2.f - 14), snap(yy - 14), WHITE);
+        DrawTexture(qrt, snap(cx - texSize / 2.f), snap(yy + 9), WHITE);
+        yy += qrCardSize + 10;
         textCenter(t("scanToJoin"), small, cx, yy, C(g_pal.cream, .92f));
+        yy += lh("Ag", small) + 6;
+        textCenter(t("waitingPlayers"), small, cx, yy, C(g_pal.cream, .72f));
+        const float dotsX = cx + textWidth(t("waitingPlayers"), small) / 2.f + 9.f;
+        for (int d = 0; d < 3; ++d)
+            DrawCircle(snap(dotsX + d * 9.f), snap(yy + lh("Ag", small) / 2.f), 2.5f,
+                       C(g_pal.gold, .45f + .55f * (.5f + .5f * std::sin(S->time * 4.f - d * .8f))));
         yy += lh("Ag", small) + 6;
         const Segs tcp = { { tcpLab + " ", C(g_pal.cream, .8f) }, { tcpVal, C(g_pal.cyan, .95f) } };   // label dim, address highlighted
         segDraw(tcp, small, cx - segWidth(tcp, small) / 2.f, yy);
@@ -916,20 +953,32 @@ void Ui::hostPanel(float x, float y, float pw, float maxQr) {
     yy += 12;
     drawDashRow(x + 12, yy, pw - 24, rgb(g_pal.border, .5f));
     yy += 1 + 12;
+    int hotspotStep = 0;
     for (const auto& r : rows) {
         if (r.kind == 2) {                                              // warning: amber callout box instead of tiny orange text
             yy += 10;
             const float bh = r.h - 10.f;
             DrawTexture(boxTex("hostwarn" + std::to_string((int)(pw - 24)) + "x" + std::to_string((int)bh), pw - 24, bh, 8,
                                rgb(0xE8A05A, .13f), rgb(0xE8A05A, .55f), 1), snap(x + 12), snap(yy), WHITE);
+            DrawCircle(snap(x + 27), snap(yy + bh / 2.f), 9.f, C(0xE8A05A, .24f));
+            DrawCircleLines(snap(x + 27), snap(yy + bh / 2.f), 9.f, C(0xE8A05A, .8f));
+            textCenter("!", smallB, x + 27, yy + bh / 2.f - lh("!", smallB) / 2.f, C(0xF2B87A));
             float ly = yy + 12;
-            for (const auto& l : r.lines) { textCenter(l, small, cx, ly, C(0xF2B87A)); ly += lh("Ag", small) + 1; }
+            for (const auto& l : r.lines) { textTop(l, small, x + 42, ly, C(0xF2B87A)); ly += lh("Ag", small) + 1; }
             yy += bh;
         } else if (r.kind == 0) {
             float ly = yy;
             for (const auto& l : r.lines) { textCenter(l, smallB, cx, ly, C(S->hotspotActive ? g_pal.cyan : g_pal.cream)); ly += lh("Ag", small) + 1; }
             yy += r.h;
         } else {                                                        // steps: left-aligned so they read as a list
+            const bool numberedStep = !S->hotspotActive && r.kind == 1;
+            if (numberedStep) {
+                ++hotspotStep;
+                DrawCircle(snap(x + 16), snap(yy + lh("Ag", small) / 2.f), 10.f, C(g_pal.gold, .2f));
+                DrawCircleLines(snap(x + 16), snap(yy + lh("Ag", small) / 2.f), 10.f, C(g_pal.gold, .85f));
+                const std::string badge = std::to_string(hotspotStep);
+                textCenter(badge, smallB, x + 16, yy + (lh("Ag", small) - lh(badge, smallB)) / 2.f, C(g_pal.gold));
+            }
             float ly = yy;
             for (const auto& l : r.lines) { textTop(l, small, x + stepX, ly, C(g_pal.cream, .95f)); ly += lh("Ag", small) + 4; }
             if (!r.value.empty()) {                                     // "IP  192.168.x.x" on one line, value highlighted
@@ -1062,23 +1111,22 @@ void Ui::join() {
 
 // ───────────────────────────── LOBBY (#23) ─────────────────────────────
 void Ui::lobby() {
-    drawBg(homeBg(W, H, false, true), false);   // logo is drawn inside the panel
-    backButton(hits, "btn-lobby-back", M);   // shared Back style/placement (settings, stats, how-to, host, join)
+    drawBg(homeBg(W, H, false, true), false);
+    backButton(hits, "btn-lobby-back", M);
     const float pad = clampf(W * .03f, 16, 30), pw = std::min(860.f, W * .92f),
                 maxH = H * .9f, inner = pw - 4 - 2 * pad;
     TextStyle h2 = TS(clampf(W * .024f, 19.2f, 27.2f), true, 2.6f),
               ps = TS(clampf(W * .0135f, 12.f, 15.2f)),
               cs = TS(clampf(W * .017f, 13.6f, 18.f), true, 1.f),
-              sts = TS(clampf(W * .0115f, 10.f, 13.f));
+              sts = TS(clampf(W * .0115f, 10.f, 13.f)),
+              chipStyle = TS(clampf(W * .0095f, 9.f, 11.f), true);
     const std::vector<std::string> body = wrapLines(t("lobbyBody"), ps, inner);
-    const float lineH = lh("Ag", ps);
-    int joined = 0; for (bool b : S->seats) if (b) ++joined;
-    const std::string count = upper(t("players")) + "  " + std::to_string(joined) + " / 4";
+    const float lineH = lh("Ag", ps), tableH = 186.f;
     const std::string status = S->local ? t("hostLocal") : t("waiting");
-    const float cardH = clampf(H * .20f, 108, 152);
     const float btnH = 2 + 20 + lh(t("startGame"), TS(16, false, 1.28f));
+    const float indicatorH = lh(t("players"), cs) + 8;
     float content = lh(t("lobby"), h2) + 10 + static_cast<float>(body.size()) * lineH + 12
-                  + lh(count, cs) + 8 + cardH + 12 + lh(status, ps) + 16 + btnH;
+                  + indicatorH + 10 + tableH + 12 + lh(status, ps) + 16 + btnH;
     float ph = std::min(maxH, content + 4 + 2 * pad), px_ = (W - pw) / 2.f, py = (H - ph) / 2.f;
     Rectangle pr{ (float)snap(px_), (float)snap(py), (float)(snap(px_ + pw) - snap(px_)), (float)(snap(py + ph) - snap(py)) };
     Texture2D& panel = cached("lobpanel" + std::to_string((int)pr.width) + "x" + std::to_string((int)pr.height), [&] {
@@ -1090,47 +1138,91 @@ void Ui::lobby() {
     DrawTexture(panel, (int)pr.x - 80, (int)pr.y - 60, WHITE);
     drawPanelLogo(*this, pr, true);
 
-    float x0 = px_ + 2 + pad, y = py + 2 + pad;
+    const float x0 = px_ + 2 + pad;
+    float y = py + 2 + pad;
     textCenter(t("lobby"), h2, W / 2.f, y, C(0xE8C98A)); y += lh(t("lobby"), h2) + 10;
     for (const std::string& line : body) { textCenter(line, ps, W / 2.f, y, C(g_pal.cream, .8f)); y += lineH; }
     y += 12;
-    textCenter(count, cs, W / 2.f, y, C(g_pal.cyan)); y += lh(count, cs) + 8;
+    const std::string playersLabel = upper(t("players"));
+    const float dotsGap = 16.f, dotR = 5.f, dotsW = 4 * dotR * 2 + 3 * dotsGap;
+    const float labelW = textWidth(playersLabel, sts), indicatorW = labelW + 16 + dotsW;
+    const float indicatorX = W / 2.f - indicatorW / 2.f;
+    textTop(playersLabel, sts, indicatorX, y + (indicatorH - lh(playersLabel, sts)) / 2.f, C(g_pal.cream, .82f));
+    const float dotY = y + indicatorH / 2.f;
+    const float dotsX = indicatorX + labelW + 16 + dotR;
+    for (int seat = 0; seat < 4; ++seat) {
+        const bool joined = S->seats[seat];
+        DrawCircle(snap(dotsX + seat * (dotR * 2 + dotsGap)), snap(dotY), dotR,
+                   joined ? C(seat % 2 == 0 ? g_pal.cyan : g_pal.gold) : C(g_pal.cream, .18f));
+        DrawCircleLines(snap(dotsX + seat * (dotR * 2 + dotsGap)), snap(dotY), dotR,
+                       C(seat % 2 == 0 ? g_pal.cyan : g_pal.gold, joined ? .9f : .35f));
+    }
+    y += indicatorH + 10;
+
+    const float tableY = y, midY = tableY + tableH / 2.f, centerX = x0 + inner / 2.f;
+    const float seatW = clampf(inner * .235f, 150.f, 188.f), seatH = 70.f;
+    const float northX = centerX - seatW / 2.f, northY = tableY + 1.f;
+    const float southX = centerX - seatW / 2.f, southY = tableY + tableH - seatH - 1.f;
+    const float westX = x0 + 2.f, westY = midY - seatH / 2.f;
+    const float eastX = x0 + inner - seatW - 2.f, eastY = westY;
+    const float rx = std::max(40.f, (inner - 2 * seatW - 20.f) / 2.f), ry = tableH * .31f;
+    DrawEllipse(snap(centerX), snap(midY), rx, ry, C(g_pal.felt, .72f));
+    DrawEllipseLines(snap(centerX), snap(midY), rx, ry, C(g_pal.gold, .55f));
+    DrawEllipseLines(snap(centerX), snap(midY), rx - 5.f, ry - 5.f, C(g_pal.cream, .16f));
+    // Partner links: North/South share cyan; West/East share gold.
+    DrawLineEx({centerX, northY + seatH + 2.f}, {centerX, southY - 2.f}, 4.f, C(g_pal.cyan, .8f));
+    DrawLineEx({westX + seatW + 3.f, midY}, {eastX - 3.f, midY}, 4.f, C(g_pal.gold, .8f));
+    DrawCircle(snap(centerX), snap(northY + seatH + 3.f), 4.f, C(g_pal.cyan));
+    DrawCircle(snap(centerX), snap(southY - 3.f), 4.f, C(g_pal.cyan));
+    DrawCircle(snap(westX + seatW + 3.f), snap(midY), 4.f, C(g_pal.gold));
+    DrawCircle(snap(eastX - 3.f), snap(midY), 4.f, C(g_pal.gold));
 
     const char* dirs[4] = { "south", "west", "north", "east" };
-    const float gap = 10.f, cw = (inner - gap * 3) / 4.f;
-    for (int i = 0; i < 4; ++i) {
-        float cx = x0 + i * (cw + gap);
-        const bool mine = S->seats[i] && i == S->mySeat;
-        const bool taken = S->seats[i];
+    auto firstGlyph = [](const std::string& value) {
+        if (value.empty()) return std::string("?");
+        const unsigned char lead = static_cast<unsigned char>(value[0]);
+        const std::size_t n = lead < 0x80 ? 1 : (lead & 0xE0) == 0xC0 ? 2 : (lead & 0xF0) == 0xE0 ? 3 : 4;
+        return value.substr(0, std::min(n, value.size()));
+    };
+    auto drawSeat = [&](int seat, float sx, float sy) {
+        const bool mine = S->seats[seat] && seat == S->mySeat;
+        const bool taken = S->seats[seat];
         const bool canJoin = !S->local && S->connected && !taken;
-        const std::string head = upper(t(dirs[i]));
-        std::string stateText = mine ? upper(t("you"))
-                               : taken ? (S->names[i].empty() ? upper(t("joined")) : S->names[i])
-                               : S->local ? upper(t("ai")) : t("open");
-        const std::vector<std::string> lines = wrapLines(stateText, sts, cw - 16);
-        Rectangle r{ (float)snap(cx), (float)snap(y), (float)(snap(cx + cw) - snap(cx)), (float)(snap(y + cardH) - snap(y)) };
-        bool hov = canJoin && CheckCollisionPointRec(M, r);
-        Texture2D& tx = cached("lobbyseat" + std::to_string(i) + (mine ? "m" : taken ? "t" : S->local ? "a" : "o") +
-                               (hov ? "h" : "") + std::to_string((int)r.width) + "x" + std::to_string((int)r.height), [&] {
-            Canvas c((int)r.width, (int)r.height);
-            fillRR(c, 0, 0, r.width, r.height, 10, solid(rgb(g_pal.panel, .96f)));
-            ringRR(c, 0, 0, r.width, r.height, 10, mine ? 2.f : 1.f,
-                   mine ? rgb(g_pal.gold) : hov ? rgb(g_pal.cyan) : rgb(g_pal.border)); return c; });
-        DrawTexture(tx, (int)r.x, (int)r.y, WHITE);
-        float blockH = lh(head, cs) + 8;
-        for (const std::string& line : lines) blockH += lh(line, sts);
-        float base = y + (cardH - blockH) / 2.f;
-        textCenter(head, cs, cx + cw / 2.f, base, mine ? C(g_pal.gold) : C(g_pal.cream));
-        float ly = base + lh(head, cs) + 8;
-        for (const std::string& line : lines) {
-            textCenter(line, sts, cx + cw / 2.f, ly, mine ? C(g_pal.cyan) : C(g_pal.cream, .78f));
-            ly += lh(line, sts);
-        }
-        hits.push_back({ "seat-" + std::to_string(i), r, i, canJoin });
-    }
-    y += cardH + 12;
+        const uint32_t team = seat % 2 == 0 ? g_pal.cyan : g_pal.gold;
+        const std::string head = upper(t(dirs[seat]));
+        const std::string chip = mine ? upper(t("you")) : taken ? upper(t("friend"))
+                                    : S->local ? upper(t("ai")) : upper(t("seatOpen"));
+        const std::string name = mine ? t("you") : taken ? (S->names[seat].empty() ? t("friend") : S->names[seat])
+                                        : S->local ? t("ai") : t("seatOpen");
+        Rectangle r{(float)snap(sx), (float)snap(sy), (float)(snap(sx + seatW) - snap(sx)),
+                    (float)(snap(sy + seatH) - snap(sy))};
+        const bool hov = canJoin && CheckCollisionPointRec(M, r);
+        DrawTexture(boxTex("lobby-seat" + std::to_string(seat) + (hov ? "h" : "") + std::to_string((int)r.width),
+                           r.width, r.height, 9, rgb(g_pal.panel, .98f), rgb(team, hov ? 1.f : .72f), mine ? 2.f : 1.25f),
+                    r.x, r.y, WHITE);
+        textCenter(head, chipStyle, sx + seatW / 2.f, sy + 5.f, C(team));
+        const float avatarX = sx + 29.f, avatarY = sy + 45.f;
+        DrawCircle(snap(avatarX), snap(avatarY), 16.f, C(team, taken || S->local ? .22f : .12f));
+        DrawCircleLines(snap(avatarX), snap(avatarY), 16.f, C(team, .9f));
+        const std::string avatar = !taken && !S->local ? "+" : S->local && !taken ? "AI" : firstGlyph(mine ? t("you") : S->names[seat]);
+        textCenter(avatar, chipStyle, avatarX, avatarY - lh(avatar, chipStyle) / 2.f, C(team));
+        const float textX = sx + 53.f, textW = seatW - 60.f;
+        const std::string displayName = wrapLines(name, sts, textW).empty() ? name : wrapLines(name, sts, textW).front();
+        textTop(displayName, sts, textX, sy + 29.f, C(g_pal.cream, .96f));
+        const float chipW = std::min(seatW - 58.f, textWidth(chip, chipStyle) + 14.f), chipH = lh("Ag", chipStyle) + 4.f;
+        const float chipX = textX, chipY = sy + 49.f;
+        DrawRectangleRounded({chipX, chipY, chipW, chipH}, .45f, 6,
+                             C(team, mine || canJoin ? .26f : .15f));
+        textCenter(chip, chipStyle, chipX + chipW / 2.f, chipY + (chipH - lh(chip, chipStyle)) / 2.f, C(team));
+        hits.push_back({"seat-" + std::to_string(seat), r, seat, canJoin});
+    };
+    drawSeat(2, northX, northY);
+    drawSeat(1, westX, westY);
+    drawSeat(3, eastX, eastY);
+    drawSeat(0, southX, southY);
+    y += tableH + 12;
     textCenter(status, ps, W / 2.f, y, C(g_pal.cream, .66f)); y += lh(status, ps) + 16;
-    TextStyle bs = TS(16, true, 1.28f); float bw = textWidth(t("startGame"), bs) + 56 + 4;   // primary action, same gold as PLAY / CONNECT
+    TextStyle bs = TS(16, true, 1.28f); float bw = textWidth(t("startGame"), bs) + 56 + 4;
     goldButton("btn-start", hits, (W - bw) / 2.f, y, bw, btnH, t("startGame"), bs, M, Down);
 }
 

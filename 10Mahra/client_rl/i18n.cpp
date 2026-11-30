@@ -73,7 +73,8 @@ const Table kEnglish = {
     {"lobby", "LOBBY"},
     {"lobbyBody", "Empty seats are played by AI. Friends can join from another device."},
     {"startGame", "START GAME"}, {"open", "OPEN · TAP TO JOIN"}, {"joined", "JOINED"},
-    {"ai", "AI"}, {"waiting", "Waiting for players…"},
+    {"ai", "AI"}, {"friend", "Friend"}, {"seatOpen", "Open"},
+    {"waiting", "Waiting for players…"}, {"waitingPlayers", "Waiting for players"},
     {"hostLocal", "HOSTING ON THIS DEVICE"}, {"players", "PLAYERS"},
     // #19: scrollable game log.
     {"log", "LOG"}, {"gameLog", "GAME LOG"}, {"logEmpty", "No plays yet"},
@@ -81,14 +82,15 @@ const Table kEnglish = {
     {"namedTrump", "named trump"}, {"won", "won"}, {"trick", "Trick"},
     // #12: host address + join QR on Home.
     {"host", "HOST"}, {"scanToJoin", "Scan to join (browser)"},
+    {"copyIp", "Copy IP"}, {"copyUrl", "Copy URL"}, {"copied", "Copied to clipboard"},
     {"noLan", "No LAN address"}, {"nativeTcp", "Native TCP"},
     // #34: hotspot helper on Home.
     {"hotspotOn", "HOTSPOT ON — friends join this Wi-Fi"},
     {"hotspotOff", "No hotspot detected. To share with friends:"},
     {"hotspotIp", "IP"},
-    {"hotspotStep1", "1. Open Settings → Hotspot"},
-    {"hotspotStep2", "2. Turn on Personal Hotspot"},
-    {"hotspotStep3", "3. Friends join this network"},
+    {"hotspotStep1", "Open Settings → Hotspot"},
+    {"hotspotStep2", "Turn on Personal Hotspot"},
+    {"hotspotStep3", "Friends join this network"},
     {"hotspotWarn", "If joining fails, the network may block device-to-device traffic."},
     // #24: join by IP / short code on Home.
     {"join", "JOIN"}, {"joinTitle", "JOIN A GAME"},
@@ -161,8 +163,9 @@ const Table kNepali = {
     {"lobby", "लबी"},
     {"lobbyBody", "खाली सिट कम्प्युटरले खेल्छ। साथीहरू अर्को यन्त्रबाट जोडिन सक्छन्।"},
     {"startGame", "खेल सुरु गर्नुहोस्"}, {"open", "खाली — जोड्न ट्याप गर्नुहोस्"},
-    {"joined", "जोडियो"}, {"ai", "कम्प्युटर"},
-    {"waiting", "खेलाडीहरूको प्रतीक्षामा…"}, {"hostLocal", "यस यन्त्रमा होस्ट गर्दै"},
+    {"joined", "जोडियो"}, {"ai", "कम्प्युटर"}, {"friend", "साथी"}, {"seatOpen", "खाली"},
+    {"waiting", "खेलाडीहरूको प्रतीक्षामा…"}, {"waitingPlayers", "खेलाडीहरूको प्रतीक्षामा"},
+    {"hostLocal", "यस यन्त्रमा होस्ट गर्दै"},
     {"players", "खेलाडी"},
     // #19: scrollable game log.
     {"log", "विवरण"}, {"gameLog", "खेल विवरण"},
@@ -171,14 +174,15 @@ const Table kNepali = {
     {"won", "जित्यो"}, {"trick", "ट्रिक"},
     // #12: host address + join QR on Home.
     {"host", "होस्ट"}, {"scanToJoin", "जोड्न स्क्यान गर्नुहोस् (ब्राउजर)"},
+    {"copyIp", "IP प्रतिलिपि"}, {"copyUrl", "URL प्रतिलिपि"}, {"copied", "क्लिपबोर्डमा प्रतिलिपि भयो"},
     {"noLan", "LAN ठेगाना छैन"}, {"nativeTcp", "नेटिभ TCP"},
     // #34: hotspot helper on Home.
     {"hotspotOn", "हटस्पट चलिरहेछ — साथीहरू यही Wi-Fi मा जोडिनुहोस्"},
     {"hotspotOff", "हटस्पट भेटिएन। साथीहरूसँग खेल्न:"},
     {"hotspotIp", "आईपी"},
-    {"hotspotStep1", "१. सेटिङ्ग्स → हटस्पट खोल्नुहोस्"},
-    {"hotspotStep2", "२. पर्सनल हटस्पट अन गर्नुहोस्"},
-    {"hotspotStep3", "३. साथीहरू यही नेटवर्कमा जोडिनुहोस्"},
+    {"hotspotStep1", "सेटिङ्ग्स → हटस्पट खोल्नुहोस्"},
+    {"hotspotStep2", "पर्सनल हटस्पट अन गर्नुहोस्"},
+    {"hotspotStep3", "साथीहरू यही नेटवर्कमा जोडिनुहोस्"},
     {"hotspotWarn", "जोडिन नसके नेटवर्कले यन्त्र-बीच ट्राफिक रोकिरहेको हुन सक्छ।"},
     // #24: join by IP / short code on Home.
     {"join", "जोड्नुहोस्"}, {"joinTitle", "खेलमा जोडिनुहोस्"},
