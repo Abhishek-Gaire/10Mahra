@@ -125,3 +125,14 @@ TEST_CASE("anim: a delayed tween waits at its start pose") {
     timeline.update(0.1f);
     CHECK(timeline.empty());
 }
+
+TEST_CASE("anim: Phase 8 winner highlight envelope ramps in, holds, fades out") {
+    CHECK(highlightValue(0.0f, 1.0f) == doctest::Approx(0.0f));
+    CHECK(highlightValue(0.15f, 1.0f) == doctest::Approx(1.0f));
+    CHECK(highlightValue(0.5f, 1.0f) == doctest::Approx(1.0f));
+    CHECK(highlightValue(0.85f, 1.0f) < 1.0f);
+    CHECK(highlightValue(0.99f, 1.0f) < 0.1f);
+    CHECK(highlightValue(1.0f, 1.0f) == doctest::Approx(0.0f));
+    CHECK(highlightValue(-0.1f, 1.0f) == doctest::Approx(0.0f));
+    CHECK(highlightValue(0.5f, 0.0f) == doctest::Approx(0.0f));
+}

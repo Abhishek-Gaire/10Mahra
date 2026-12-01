@@ -4,6 +4,7 @@
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
+#include "card_view.hpp"
 #include "client_state.hpp"
 #include "px_bridge.hpp"
 
@@ -268,4 +269,40 @@ TEST_CASE("px bridge: frame time reaches the #1 pulsing turn cues") {
     o.time = 12.5f;
     CHECK(toPxState(state, o).time == doctest::Approx(12.5f));
     CHECK(toPxState(state).time == doctest::Approx(0.0f));
+}
+
+TEST_CASE("px bridge: Phase 8 winner highlight reaches the renderer") {
+    PxUiOverrides o;
+    o.highlightId = "S14";
+    o.highlightGlow = 0.7f;
+    const px::UiState u = toPxState(ClientState{}, o);
+    CHECK(u.highlightId == "S14");
+    CHECK(u.highlightGlow == doctest::Approx(0.7f));
+    CHECK(toPxState(ClientState{}).highlightId.empty());
+}
+
+TEST_CASE("card view: Phase 8 trick sweep holds first and stays inside its window") {
+    ClientState state;
+    state.setMySeat(0);
+    REQUIRE(state.apply(deal(0, "playing")));
+    for (int seat = 0; seat < 4; ++seat) {
+        static const char* ids[4] = {"S14", "H13", "D12", "C11"};
+        REQUIRE(state.apply({{"type", "card_played"}, {"seat", seat},
+                             {"card", {{"id", ids[seat]}}}, {"turn", (seat + 1) % 4}}));
+    }
+    const auto before = tablePoses(state);
+    REQUIRE(state.apply({{"type", "trick_complete"}, {"winner", 2}, {"tens", {0, 0}},
+                         {"teamCards", {0, 0}}, {"trickNumber", 1}, {"turn", 2}}));
+    for (float speed : {0.55f, 1.0f, 1.6f}) {
+        Timeline tl;
+        const double window = 1.15 * speed;
+        planAnimations(tl, {{"type", "trick_complete"}, {"winner", 2}}, state, before,
+                       speed, window);
+        REQUIRE(tl.size() > 0);
+        // First instant: every trick card is still in its slot (the hold).
+        for (const Pose& p : tl.poses()) CHECK(p.width > 60.0f);
+        // After the window nothing is left mid-flight.
+        for (int i = 0; i < 400; ++i) tl.update(static_cast<float>(window) / 400.0f);
+        CHECK(tl.empty());
+    }
 }

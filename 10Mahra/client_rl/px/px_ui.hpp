@@ -84,6 +84,8 @@ struct UiState {
     // #47: purely local effects from public host events (no hands).
     std::vector<FxParticle> particles;
     float tenFlash = 0;                                          // 1 at a captured ten, decays to 0
+    // Phase 8: winning card of the trick being swept; glow is a 0..1 envelope.
+    std::string highlightId; float highlightGlow = 0;
     // #19: game log (opened locally, never sent to the host)
     bool logOpen = false; float logScroll = 0;
     std::vector<LogRow> log;
@@ -156,7 +158,7 @@ private:
     void ensureFxShaders();
     void drawGlow(float x, float y, float w, float h, Color tint);
     void drawCardShadow(Texture2D& tex, float w, float h, float cx, float cy, float deg);
-    void drawParticles();
+    void drawParticles(bool confetti);   // false: dust/sparks (under modals); true: confetti (over modals)
     void transitionLayer();
 
     RenderTexture2D rtA{}, rtB{}; Shader blur{}; int dirLoc = -1; bool ready = false;

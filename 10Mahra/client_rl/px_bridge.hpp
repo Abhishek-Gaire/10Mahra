@@ -52,6 +52,9 @@ struct PxUiOverrides {
     // #47: app-owned visual effects (public events only).
     std::vector<px::FxParticle> particles;
     float tenFlash = 0.0f;
+    // Phase 8: winning card of the sweep in progress, and its 0..1 glow envelope.
+    std::string highlightId;
+    float highlightGlow = 0.0f;
 };
 
 px::UiState toPxState(const ClientState& state, const PxUiOverrides& o = {});

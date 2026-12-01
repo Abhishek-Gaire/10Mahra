@@ -55,6 +55,17 @@ inline float pulseValue(float seconds, float hz = 0.8f) {
     return 0.5f + 0.5f * std::sin(seconds * 2.0f * 3.14159265f * hz);
 }
 
+// Phase 8: envelope of the winning-card highlight over one trick sweep.
+// `elapsed` runs 0..duration; the glow ramps in quickly, holds while the other
+// cards sit in their slots, then fades as the cards slide to the winner's pile.
+inline float highlightValue(float elapsed, float duration) {
+    if (duration <= 0.0f || elapsed < 0.0f || elapsed >= duration) return 0.0f;
+    const float t = elapsed / duration;
+    const float in = std::min(1.0f, t / 0.15f);
+    const float out = std::min(1.0f, (1.0f - t) / 0.30f);
+    return std::clamp(std::min(in, out), 0.0f, 1.0f);
+}
+
 inline float rotationDelta(float from, float to) {
     float delta = std::fmod(to - from, 360.0f);
     if (delta > 180.0f) delta -= 360.0f;

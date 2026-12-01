@@ -19,6 +19,7 @@ constexpr float kOppH = 44.0f;
 constexpr float kTrickW = 72.0f;
 constexpr float kTrickH = 104.0f;
 constexpr Vector2 kCenter{640.0f, 350.0f};
+constexpr float kTrickHold = 0.30f;  // Phase 8: pause before the sweep, at 1x speed
 
 Vector2 rotated(Vector2 center, Vector2 local, float degrees) {
     const float r = degrees * PI / 180.0f;
@@ -45,9 +46,9 @@ Slot trickSlot(int seat) {
 }
 
 Vector2 miniFanOrigin(int seat) {
-    if (seat == 2) return {kCenter.x - 130, 92};
+    if (seat == 2) return {kCenter.x - 130, 28};  // above the felt (the table now starts at y ~58)
     if (seat == 1) return {70, kCenter.y - 60};
-    return {kVirtualWidth - 70 - kOppH, kCenter.y - 60};  // seat 3
+    return {kVirtualWidth - 70.0f, kCenter.y - 60};  // seat 3: mirror of West (x = 70), outside the felt
 }
 
 bool isBackKey(const std::string& id) {
@@ -206,7 +207,10 @@ void planAnimations(Timeline& timeline, const nlohmann::json& ev,
         if (winner < 0 || winner > 3) return;
         static const Vector2 dest[4] = {{640, 560}, {100, 624},
                                         {640, 190}, {1180, 624}};
-        float stagger = 0.0f;
+        // Phase 8: let the four cards (and the winner's highlight) sit in their
+        // slots for a beat before the sweep starts. The budget() clamp below
+        // still keeps every tween inside this event's pacing window.
+        float stagger = kTrickHold * scale;
         const auto trick = state.trick();
         for (int seat = 0; seat < 4; ++seat) {
             if (!trick[seat]) continue;

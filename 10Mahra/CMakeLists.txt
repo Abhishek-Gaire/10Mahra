@@ -180,6 +180,7 @@ if(NEPALI_BUILD_RAYLIB)
     add_executable(nepali_px_bridge_tests
         tests/test_px_bridge.cpp
         client_rl/client_state.cpp
+        client_rl/card_view.cpp
         client_rl/px_bridge.cpp)
     target_include_directories(nepali_px_bridge_tests PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/client_rl

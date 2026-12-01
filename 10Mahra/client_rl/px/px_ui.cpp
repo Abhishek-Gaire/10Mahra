@@ -1333,14 +1333,16 @@ void Ui::lobby() {
               ps = TS(clampf(W * .0135f, 12.f, 15.2f)),
               cs = TS(clampf(W * .017f, 13.6f, 18.f), true, 1.f),
               sts = TS(clampf(W * .0115f, 10.f, 13.f)),
-              chipStyle = TS(clampf(W * .0095f, 9.f, 11.f), true);
+              chipStyle = TS(clampf(W * .0108f, 11.f, 13.f), true),     // role chip (YOU / AI / कम्प्युटर)
+              headStyle = TS(clampf(W * .0118f, 12.f, 14.f), true, 1.f); // seat direction (उत्तर, NORTH, ...)
     const std::vector<std::string> body = wrapLines(t("lobbyBody"), ps, inner);
-    const float lineH = lh("Ag", ps), tableH = 186.f;
+    const float lineH = lh("Ag", ps), tableH = 214.f, legendH = lh("Ag", sts) + 4.f;
+    const float pulse = 0.5f + 0.5f * std::sin(S->time * 3.2f);
     const std::string status = S->local ? t("hostLocal") : t("waiting");
     const float btnH = 2 + 20 + lh(t("startGame"), TS(16, false, 1.28f));
     const float indicatorH = lh(t("players"), cs) + 8;
     float content = lh(t("lobby"), h2) + 10 + static_cast<float>(body.size()) * lineH + 12
-                  + indicatorH + 10 + tableH + 12 + lh(status, ps) + 16 + btnH;
+                  + indicatorH + 10 + tableH + 10 + legendH + 10 + lh(status, ps) + 16 + btnH;
     float ph = std::min(maxH, content + 4 + 2 * pad), px_ = (W - pw) / 2.f, py = (H - ph) / 2.f;
     Rectangle pr{ (float)snap(px_), (float)snap(py), (float)(snap(px_ + pw) - snap(px_)), (float)(snap(py + ph) - snap(py)) };
     Texture2D& panel = cached("lobpanel" + std::to_string((int)pr.width) + "x" + std::to_string((int)pr.height) + "_" + rasterKey(), [&] {
@@ -1375,18 +1377,27 @@ void Ui::lobby() {
     y += indicatorH + 10;
 
     const float tableY = y, midY = tableY + tableH / 2.f, centerX = x0 + inner / 2.f;
-    const float seatW = clampf(inner * .235f, 150.f, 188.f), seatH = 70.f;
+    const float seatW = clampf(inner * .235f, 150.f, 188.f), seatH = 76.f;
     const float northX = centerX - seatW / 2.f, northY = tableY + 1.f;
     const float southX = centerX - seatW / 2.f, southY = tableY + tableH - seatH - 1.f;
     const float westX = x0 + 2.f, westY = midY - seatH / 2.f;
     const float eastX = x0 + inner - seatW - 2.f, eastY = westY;
-    const float rx = std::max(40.f, (inner - 2 * seatW - 20.f) / 2.f), ry = tableH * .31f;
-    DrawEllipse(snap(centerX), snap(midY), rx, ry, C(g_pal.felt, .72f));
-    DrawEllipseLines(snap(centerX), snap(midY), rx, ry, C(g_pal.gold, .55f));
-    DrawEllipseLines(snap(centerX), snap(midY), rx - 5.f, ry - 5.f, C(g_pal.cream, .16f));
+    const float rx = std::max(40.f, (inner - 2 * seatW - 20.f) / 2.f), ry = tableH * .27f;
+    // Felt: a gradient capsule with a soft drop shadow, a gold rim and an inner highlight ring.
+    Texture2D& felt = cached("lobfelt" + std::to_string(snap(rx)) + "x" + std::to_string(snap(ry)) + "_" + rasterKey(), [=] {
+        const float sc = shapeScale(); const float fw = 2 * rx * sc, fh = 2 * ry * sc, r = std::min(rx, ry) * sc;
+        Canvas c((int)std::lround(fw + 40 * sc), (int)std::lround(fh + 40 * sc));
+        const float x = 20 * sc, y = 20 * sc;
+        shadowRR(c, x, y, fw, fh, r, 0, 6 * sc, 18 * sc, 0, rgb(0, .5f), false, x, y, fw, fh, r);
+        fillRR(c, x, y, fw, fh, r, radialGradient(fw / 2, fh * .4f, fw * .55f, fh * .9f,
+               { { rgb(g_pal.feltInner), 0 }, { rgb(g_pal.felt), .55f }, { rgb(g_pal.feltInnerDark), 1 } }));
+        ringRR(c, x, y, fw, fh, r, 2 * sc, rgb(g_pal.gold, .5f));
+        ringRR(c, x + 5 * sc, y + 5 * sc, fw - 10 * sc, fh - 10 * sc, std::max(1.f, r - 5 * sc), 1 * sc, rgb(g_pal.cream, .14f));
+        return c; });
+    drawScaledTex(felt, centerX - rx - 20, midY - ry - 20, 2 * rx + 40, 2 * ry + 40);
     // Partner links: North/South share cyan; West/East share gold.
-    DrawLineEx({centerX, northY + seatH + 2.f}, {centerX, southY - 2.f}, 4.f, C(g_pal.cyan, .8f));
-    DrawLineEx({westX + seatW + 3.f, midY}, {eastX - 3.f, midY}, 4.f, C(g_pal.gold, .8f));
+    DrawLineEx({centerX, northY + seatH + 2.f}, {centerX, southY - 2.f}, 3.f, C(g_pal.cyan, .55f));
+    DrawLineEx({westX + seatW + 3.f, midY}, {eastX - 3.f, midY}, 3.f, C(g_pal.gold, .55f));
     DrawCircle(snap(centerX), snap(northY + seatH + 3.f), 4.f, C(g_pal.cyan));
     DrawCircle(snap(centerX), snap(southY - 3.f), 4.f, C(g_pal.cyan));
     DrawCircle(snap(westX + seatW + 3.f), snap(midY), 4.f, C(g_pal.gold));
@@ -1399,44 +1410,98 @@ void Ui::lobby() {
         const std::size_t n = lead < 0x80 ? 1 : (lead & 0xE0) == 0xC0 ? 2 : (lead & 0xF0) == 0xE0 ? 3 : 4;
         return value.substr(0, std::min(n, value.size()));
     };
+    const int myTeam = S->mySeat >= 0 ? S->mySeat % 2 : 0;
     auto drawSeat = [&](int seat, float sx, float sy) {
         const bool mine = S->seats[seat] && seat == S->mySeat;
         const bool taken = S->seats[seat];
         const bool canJoin = !S->local && S->connected && !taken;
+        const bool ai = S->local && !taken;
         const uint32_t team = seat % 2 == 0 ? g_pal.cyan : g_pal.gold;
         const std::string head = upper(t(dirs[seat]));
         const std::string chip = mine ? upper(t("you")) : taken ? upper(t("friend"))
-                                    : S->local ? upper(t("ai")) : upper(t("seatOpen"));
-        const std::string name = mine ? t("you") : taken ? (S->names[seat].empty() ? t("friend") : S->names[seat])
-                                        : S->local ? t("ai") : t("seatOpen");
+                                    : ai ? upper(t("ai")) : upper(t("seatOpen"));
+        const std::string teamLabel = seat % 2 == myTeam ? t("yourTeam") : t("opponents");
+        // Real name when there is one (Hari, Sita, ...); fall back like the table does. If the
+        // name would just repeat the role chip, show the team instead of saying it twice.
+        std::string name = !S->names[seat].empty() ? S->names[seat]
+                         : mine ? t("you") : taken ? t("friend")
+                         : ai ? t(seat == 1 ? "p1" : seat == 2 ? "p2" : "p3") : t("seatOpen");
+        // The stock "You" name is not a real name: show the team instead, in any language.
+        const bool stockMine = mine && (S->names[seat].empty() || S->names[seat] == "You" || S->names[seat] == t("you"));
+        if (stockMine || upper(name) == chip) name = teamLabel;
         Rectangle r{(float)snap(sx), (float)snap(sy), (float)(snap(sx + seatW) - snap(sx)),
                     (float)(snap(sy + seatH) - snap(sy))};
         const bool hov = canJoin && CheckCollisionPointRec(M, r);
-        drawBox("lobby-seat" + std::to_string(seat) + (hov ? "h" : "") + std::to_string((int)r.width),
-                r.x, r.y, r.width, r.height, 9, rgb(g_pal.panel, .98f), rgb(team, hov ? 1.f : .72f), mine ? 2.f : 1.25f);
-        textCenter(head, chipStyle, sx + seatW / 2.f, sy + 5.f, C(team));
-        const float avatarX = sx + 29.f, avatarY = sy + 45.f;
-        DrawCircle(snap(avatarX), snap(avatarY), 16.f, C(team, taken || S->local ? .22f : .12f));
-        DrawCircleLines(snap(avatarX), snap(avatarY), 16.f, C(team, .9f));
-        const std::string avatar = !taken && !S->local ? "+" : S->local && !taken ? "AI" : firstGlyph(mine ? t("you") : S->names[seat]);
-        textCenter(avatar, chipStyle, avatarX, avatarY - lh(avatar, chipStyle) / 2.f, C(team));
-        const float textX = sx + 53.f, textW = seatW - 60.f;
-        const std::string displayName = wrapLines(name, sts, textW).empty() ? name : wrapLines(name, sts, textW).front();
-        textTop(displayName, sts, textX, sy + 29.f, C(g_pal.cream, .96f));
-        const float chipW = std::min(seatW - 58.f, textWidth(chip, chipStyle) + 14.f), chipH = lh("Ag", chipStyle) + 4.f;
-        const float chipX = textX, chipY = sy + 49.f;
-        DrawRectangleRounded({chipX, chipY, chipW, chipH}, .45f, 6,
-                             C(team, mine || canJoin ? .26f : .15f));
-        textCenter(chip, chipStyle, chipX + chipW / 2.f, chipY + (chipH - lh(chip, chipStyle)) / 2.f, C(team));
+        if (mine) drawGlow(r.x - 14, r.y - 14, r.width + 28, r.height + 28, C(team, .30f + .18f * pulse));
+        Texture2D& card = cached("lobseat" + std::to_string(team) + (mine ? "m" : "") + (hov ? "h" : "") +
+                                 ((taken || ai) ? "t" : "o") + std::to_string((int)r.width) + "x" + std::to_string((int)r.height) + "_" + rasterKey(), [=] {
+            const float sc = shapeScale(); const float w = r.width * sc, h = r.height * sc, rad = 10 * sc;
+            Canvas c((int)std::lround(w), (int)std::lround(h));
+            fillRR(c, 0, 0, w, h, rad, solid(rgb(g_pal.panel, .98f)));
+            fillRR(c, 0, 0, w, h, rad, linearGradient(125, w, h,
+                   { { rgb(team, (taken || ai) ? .24f : .10f), 0 }, { rgb(team, .03f), 1 } }));
+            ringRR(c, 0, 0, w, h, rad, (mine ? 2.f : 1.25f) * sc, rgb(team, hov ? 1.f : mine ? .95f : (taken || ai) ? .7f : .42f));
+            return c; });
+        drawScaledTex(card, r.x, r.y, r.width, r.height);
+        DrawRectangleRounded({r.x + 1.f, r.y + 12.f, 3.f, r.height - 24.f}, 1.f, 4, C(team, (taken || ai) ? .9f : .4f));  // team accent bar
+        textCenter(head, headStyle, sx + seatW / 2.f, sy + 5.f, C(team));
+        const float avatarX = sx + 31.f, avatarY = sy + 46.f;
+        DrawCircle(snap(avatarX), snap(avatarY), 17.f, C(team, (taken || ai) ? .22f : .10f));
+        DrawCircleLines(snap(avatarX), snap(avatarY), 17.f, C(team, (taken || ai) ? .9f : .5f));
+        if (ai) {  // little bot face instead of the letters "AI"
+            DrawRectangleRounded({avatarX - 8.f, avatarY - 4.f, 16.f, 12.f}, .35f, 6, C(team, .95f));
+            DrawCircle(snap(avatarX - 3.f), snap(avatarY + 2.f), 1.7f, C(g_pal.panel));
+            DrawCircle(snap(avatarX + 3.f), snap(avatarY + 2.f), 1.7f, C(g_pal.panel));
+            DrawLineEx({avatarX, avatarY - 4.f}, {avatarX, avatarY - 9.f}, 1.5f, C(team, .95f));
+            DrawCircle(snap(avatarX), snap(avatarY - 10.f), 2.f, C(team));
+        } else if (!taken) {  // open seat: a plus sign
+            DrawLineEx({avatarX - 7.f, avatarY}, {avatarX + 7.f, avatarY}, 2.f, C(team, hov ? 1.f : .7f));
+            DrawLineEx({avatarX, avatarY - 7.f}, {avatarX, avatarY + 7.f}, 2.f, C(team, hov ? 1.f : .7f));
+        } else {
+            const std::string avatar = firstGlyph(stockMine ? t("you") : !S->names[seat].empty() ? S->names[seat] : t("friend"));
+            textCenter(avatar, cs, avatarX, avatarY - lh(avatar, cs) / 2.f, C(team));
+        }
+        if (taken) DrawCircle(snap(avatarX + 12.f), snap(avatarY + 12.f), 4.f, C(0x2ECC71));  // joined indicator
+        const float textX = sx + 56.f, textW = seatW - 64.f;
+        const std::string displayName = wrapLines(name, ps, textW).empty() ? name : wrapLines(name, ps, textW).front();
+        textTop(displayName, ps, textX, sy + 25.f, C(g_pal.cream, taken || ai ? 1.f : .8f));
+        const float chipW = std::min(seatW - 62.f, textWidth(chip, chipStyle) + 18.f), chipH = lh("Ag", chipStyle) + 3.f;
+        const float chipX = textX, chipY = sy + 46.f;
+        // Solid team-colour pill with dark text: readable in every language, never faint.
+        DrawRectangleRounded({chipX, chipY, chipW, chipH}, .5f, 6, C(team, mine || canJoin ? 1.f : .92f));
+        // Devanagari ink sits high in its line box (headline on top, empty descender room below),
+        // so nudge non-ASCII chips down to centre the glyphs in the pill.
+        const float nudge = !chip.empty() && static_cast<unsigned char>(chip[0]) >= 0x80 ? 3.f : 0.f;
+        textCenter(chip, chipStyle, chipX + chipW / 2.f, chipY + (chipH - lh(chip, chipStyle)) / 2.f + nudge, C(0x1A0F07));
         hits.push_back({"seat-" + std::to_string(seat), r, seat, canJoin});
     };
     drawSeat(2, northX, northY);
     drawSeat(1, westX, westY);
     drawSeat(3, eastX, eastY);
     drawSeat(0, southX, southY);
-    y += tableH + 12;
-    textCenter(status, ps, W / 2.f, y, C(g_pal.cream, .66f)); y += lh(status, ps) + 16;
+    y += tableH + 10;
+    {   // team legend: which colour is whose side
+        const std::string mineL = upper(t("yourTeam")), oppL = upper(t("opponents"));
+        const uint32_t mineC = myTeam == 0 ? g_pal.cyan : g_pal.gold, oppC = myTeam == 0 ? g_pal.gold : g_pal.cyan;
+        const float w1 = textWidth(mineL, sts), w2 = textWidth(oppL, sts), dr = 4.f, gap = 7.f, between = 26.f;
+        float lx = W / 2.f - (dr * 2 + gap + w1 + between + dr * 2 + gap + w2) / 2.f;
+        const float ly = y + legendH / 2.f;
+        DrawCircle(snap(lx + dr), snap(ly), dr, C(mineC)); lx += dr * 2 + gap;
+        textTop(mineL, sts, lx, ly - lh(mineL, sts) / 2.f, C(g_pal.cream, .75f)); lx += w1 + between;
+        DrawCircle(snap(lx + dr), snap(ly), dr, C(oppC)); lx += dr * 2 + gap;
+        textTop(oppL, sts, lx, ly - lh(oppL, sts) / 2.f, C(g_pal.cream, .75f));
+    }
+    y += legendH + 10;
+    {   // status with a pulsing dot: green when hosting locally, amber while waiting for players
+        const float sw = textWidth(status, ps), gx = W / 2.f - (sw + 16.f) / 2.f;
+        const uint32_t dotCol = S->local ? 0x2ECC71 : 0xF5C542;
+        DrawCircle(snap(gx + 5.f), snap(y + lh(status, ps) / 2.f), 7.f, C(dotCol, .10f + .12f * pulse));
+        DrawCircle(snap(gx + 5.f), snap(y + lh(status, ps) / 2.f), 3.5f, C(dotCol, .9f));
+        textTop(status, ps, gx + 16.f, y, C(g_pal.cream, .72f));
+    }
+    y += lh(status, ps) + 16;
     TextStyle bs = TS(16, true, 1.28f); float bw = textWidth(t("startGame"), bs) + 56 + 4;
+    drawGlow((W - bw) / 2.f - 18.f, y - 12.f, bw + 36.f, btnH + 24.f, C(g_pal.gold, .16f + .12f * pulse));  // inviting pulse
     goldButton("btn-start", hits, (W - bw) / 2.f, y, bw, btnH, t("startGame"), bs, M, Down);
 }
 
@@ -1652,7 +1717,7 @@ void Ui::drawCardShadow(Texture2D& tx, float w, float h, float cx, float cy, flo
     }
 }
 
-void Ui::drawParticles() {
+void Ui::drawParticles(bool confetti) {
     if (!S || S->particles.empty()) return;
     Texture2D& dot = cached("fxdot", [] {
         Canvas c(32, 32);
@@ -1665,6 +1730,7 @@ void Ui::drawParticles() {
     for (const FxParticle& p : S->particles) {
         const float a = fxAlpha(p);
         if (a <= 0.001f) continue;
+        if ((p.kind == FxKind::Confetti) != confetti) continue;
         if (p.kind == FxKind::Confetti) {
             // DrawRectanglePro rotates about an explicit origin, so no rlgl
             // matrix stack is needed (and the px lib stays raylib.h-only).
@@ -1697,7 +1763,10 @@ void Ui::gameplay() {
     drawBg(cached("gpbg" + std::to_string(W), [&] {
         Canvas c(W, H); float cx = W * .5f, cy = H * .3f, rad = std::hypot(std::max(cx, W - cx), std::max(cy, H - cy));
         fillRR(c, 0, 0, (float)W, (float)H, 0, radialGradient(cx, cy, rad, rad, { { rgb(g_pal.feltDark), 0 }, { rgb(g_pal.feltMid), .7f }, { rgb(g_pal.feltDeep), 1 } })); return c; }), false);   // gameplay: the table has its own watermark
-    const float tw = std::min(W * .96f, H * .94f * 1.6f), th = tw / 1.6f, tx = (W - tw) / 2.f, ty = (H - th) / 2.f;
+    // The table is a little shorter and starts lower so the North AI hand fits above it,
+    // outside the felt (like West/East at the sides). Width is unchanged.
+    const float tw = std::min(W * .96f, H * .94f * 1.6f), th = std::min(tw / 1.6f, H * .86f),
+                tx = (W - tw) / 2.f, ty = std::max(H * .08f, (H - th) / 2.f);
     const float ix = tx + 2, iy = ty + 2, iw = tw - 4, ih = th - 4, cwid = clampf(W * .046f, 44, 64), chei = cwid * 1.42f, hcw = clampf(W * .062f, 52, 84), hch = hcw * 1.42f;
     // static table
     const int tp = 160; Rectangle tr{ (float)snap(tx), (float)snap(ty), (float)(snap(tx + tw) - snap(tx)), (float)(snap(ty + th) - snap(ty)) };
@@ -1843,7 +1912,7 @@ void Ui::gameplay() {
                 int v = isH ? 1 : isHint ? 2 : 0; Vector2 c = center(i, isH ? -24.f : isHint ? -18.f : 0.f);
                 Texture2D& tx_ = cardTex(S->hand[i], hcw, hch, v, dim);
                 if (isH || isHint) drawCardShadow(tx_, hcw, hch, c.x + 4, c.y + 9, base[i].ang);  // #47
-                drawCardTex(tx_, hcw, hch, c.x, c.y, base[i].ang, dim ? C(0xFFFFFF, .45f) : WHITE);
+                drawCardTex(tx_, hcw, hch, c.x, c.y, base[i].ang, dim ? C(0x9C9C9C) : WHITE);
                 Vector2 cc = center(i, 0); hits.push_back({ "card", { cc.x - hcw / 2, cc.y - hch / 2, hcw, hch }, i, playable[i] });
             }
         }
@@ -1875,11 +1944,30 @@ void Ui::gameplay() {
                 hits.push_back({ "card", { cx - pose.w / 2, cy - pose.h / 2, pose.w, pose.h }, handIdx, !dim });
             }
             Texture2D& tx_ = cardTex(card, pose.w, pose.h, variant, dim);
-            drawCardTex(tx_, pose.w, pose.h, cx, cy, pose.rotation,
-                        dim ? C(0xFFFFFF, .45f) : WHITE, pose.flipScale);  // #47: 3D flip
+            // Phase 8: the trick winner gets a gold halo, a small pop and a thin
+            // gold outline while the sweep is pending. Same texture, drawn larger,
+            // so no per-frame re-rasterisation; rotation-aware like the card.
+            const float hl = (!S->highlightId.empty() && pose.id == S->highlightId)
+                                 ? clampf(S->highlightGlow, 0.f, 1.f) : 0.f;
+            if (hl > 0.001f) {
+                const bool sideways = std::abs(std::fmod(pose.rotation, 180.f)) > 45.f && std::abs(std::fmod(pose.rotation, 180.f)) < 135.f;
+                const float bw = sideways ? pose.h : pose.w, bh = sideways ? pose.w : pose.h;
+                drawGlow(cx - bw / 2 - 22, cy - bh / 2 - 22, bw + 44, bh + 44, C(0xF5C542, hl * .85f));
+            }
+            const float pop = 1.f + .08f * hl;
+            drawCardTex(tx_, pose.w * pop, pose.h * pop, cx, cy, pose.rotation,
+                        dim ? C(0x9C9C9C) : WHITE, pose.flipScale);  // #47: 3D flip
+            if (hl > 0.001f) {
+                const float r = pose.rotation * 3.14159265f / 180.f, co = std::cos(r), si = std::sin(r);
+                const float hw = pose.w * pop / 2 + 2, hh = pose.h * pop / 2 + 2;
+                const Vector2 k[4] = { { -hw, -hh }, { hw, -hh }, { hw, hh }, { -hw, hh } };
+                Vector2 q[4];
+                for (int i = 0; i < 4; ++i) q[i] = { cx + k[i].x * co - k[i].y * si, cy + k[i].x * si + k[i].y * co };
+                for (int i = 0; i < 4; ++i) DrawLineEx(q[i], q[(i + 1) % 4], 2.f, C(0xF5C542, hl));
+            }
         }
     }
-    drawParticles();  // #47: sweep dust, ten sparks and win confetti over the table
+    drawParticles(false);  // #47: sweep dust and ten sparks over the table (confetti: see overlays())
     // turn banner
     if (S->phase == "playing" && S->turn == 0 && !S->busy && S->connected) {
         TextStyle bs = TS(clampf(W * .0135f, 10.56f, 14.4f), false, clampf(W * .0135f, 10.56f, 14.4f) * .18f); std::string txt = upper(t("yourTurn"));
@@ -2054,7 +2142,8 @@ void Ui::modalLog() {
     DrawRectangleRec(bg, C(0, .58f));
     TextStyle h3 = TS(20, true, 2.f), ls = TS(clampf(W * .0125f, 11.f, 14.f)), bs = TS(16, false, 1.28f);
     const std::string title = t("gameLog");
-    const float lineH = lh("Ag", ls) + 10, listH = clampf(H * .5f, 180, 360);
+    const float lineH = lh("Ag", ls) + 10;
+    const float listH = std::floor(clampf(H * .5f, 180, 360) / lineH) * lineH;   // whole rows only: no half-cut line at the bottom
     const int n = static_cast<int>(S->log.size());
     const std::string closeLab = t("close");
     const float contentH = lh(title, h3) + 14 + listH + 16 + 2 + 20 + lh(closeLab, bs);
@@ -2097,10 +2186,24 @@ void Ui::modalLog() {
                    (e.winnerTeam == 0 ? t("yourTeam") : e.winnerTeam == 1 ? t("opponents") : t("tie")) +
                    " " + t("won") + " " + std::to_string(e.tens[0]) + " : " + std::to_string(e.tens[1]);
         }
-        textTop(text, ls, lx + 4, ly + 4, col);
+        if (e.kind == 2 || e.kind == 3) {   // trick / round summaries get a tinted band
+            DrawRectangleRec({ lx, ly + 1, lw, lineH - 3 }, C(g_pal.gold, e.kind == 3 ? .16f : .07f));
+            DrawRectangleRec({ lx, ly + 1, 3, lineH - 3 }, C(g_pal.gold, e.kind == 3 ? .95f : .6f));
+        } else {                            // plays: a dot in the team colour
+            DrawCircle(snap(lx + 8), snap(ly + lineH / 2 - 1), 3.f, col);
+        }
+        textTop(text, ls, lx + 20, ly + 4, col);
         drawDashRow(lx, ly + lineH - 4, lw, rgb(g_pal.border, .3f));
     }
     EndScissorMode();
+    if (maxScroll > 0.f) {   // soft fades where rows are clipped, plus a scrollbar
+        const Color solid_ = C(g_pal.panel), clear_ = C(g_pal.panel, 0.f);
+        if (scroll > 1.f) DrawRectangleGradientV(snap(lx), snap(y), snap(lw), 18, solid_, clear_);
+        if (scroll < maxScroll - 1.f) DrawRectangleGradientV(snap(lx), snap(y + listH - 18), snap(lw), 18, clear_, solid_);
+        const float tx_ = lx + lw + 12.f, thumbH = std::max(28.f, listH * listH / (n * lineH));
+        DrawRectangleRounded({ tx_, y, 4.f, listH }, 1.f, 4, C(g_pal.cream, .10f));
+        DrawRectangleRounded({ tx_, y + (listH - thumbH) * (scroll / maxScroll), 4.f, thumbH }, 1.f, 4, C(g_pal.gold, .75f));
+    }
     y += listH + 16;
     float bw = textWidth(closeLab, bs) + 56 + 4;
     woodButton("btn-log-close", hits, cx - bw / 2.f, y, bw, 2 + 20 + lh(closeLab, bs),
@@ -2118,6 +2221,7 @@ void Ui::overlays() {
     if (S->scene == "gameplay") {
         if (S->trumpModal) modalTrump(); if (S->leaveModal) modalConfirm(); if (S->roundOverModal) modalRound(); if (S->matchOverModal) modalMatch();
         if (S->logOpen) modalLog();
+        drawParticles(true);  // Phase 8: win confetti above the round/match dialogs, never blurred under them
     }
     transitionLayer();  // plain black fade; reaches full opacity before the scene swap
     toastLayer(); statusDot();

@@ -323,6 +323,16 @@ void App::joinBluetooth(const std::string& address) {
 }
 #endif  // PLATFORM_ANDROID
 
+int App::menuSceneKey() const {
+    if (joinOpen_) return 3;
+    switch (state_.scene()) {
+        case Scene::Home: return 0;
+        case Scene::Host: return 1;
+        case Scene::Lobby: return 2;
+        default: return -1;
+    }
+}
+
 float App::speedFactor() const {
     const std::string speed = state_.settings().speed;
     return (speed == "Slow") ? 1.6f : (speed == "Fast") ? 0.55f : 1.0f;
@@ -336,7 +346,8 @@ double App::delayFor(const nlohmann::json& ev) const {
     if (type == "trick_complete") return 1.15 * f;
     if (type == "trick_clear") return 0.26;
     // Screen changes are instant (like the local Join screen): the host's
-    // transition events no longer hold the queue or drive a black fade.
+    // transition events no longer hold the queue. The Phase 8 menu fade is a
+    // local veil in update() and never delays events.
     if (type == "transition") return 0.0;
     if (type == "scene") return 0.0;
     if (type == "deal_part") return 0.5 * f;
@@ -396,6 +407,8 @@ void App::applyQueued(float dt) {
         timeline_.clear();
         fx_.clear();       // #47: effects belong to the scene that spawned them
         tenFlash_ = 0.0f;
+        winnerId_.clear();  // Phase 8
+        winnerClock_ = winnerSpan_ = 0.0f;
         logOpen_ = false;  // #19: never leave the log open across scenes
         resetConfirm_ = false;
         logScroll_ = 0.0f;
@@ -421,8 +434,10 @@ void App::applyQueued(float dt) {
     if (type == "welcome" || type == "settings")
         applyPxTheme(themeIndex(state_.settings().theme.c_str()));
     if (type == "welcome" || type == "deal_part") leaving_ = false;
-    // "transition" events are intentionally ignored: no black fade between
-    // scenes. fadeTarget_ stays 0, so the overlay is never drawn.
+    // Host "transition" events are still ignored (they never hold the queue or
+    // drive a fade). The only scene fade is the short local one started in
+    // update() when moving between Home/Host/Lobby/Join (Phase 8); fadeTarget_
+    // stays 0, so it always settles back to a clear screen.
     // The whole sound pack, scaled by the host's SFX / music settings.
     const float sfx = static_cast<float>(state_.settings().sfx);
     if (type == "welcome" || type == "settings")
@@ -470,6 +485,14 @@ void App::applyQueued(float dt) {
         if (ten) soundBank().playLater(SoundKind::TenCaptured, sfx * 0.85f, 0.18f);
         // #47: gold motes stream toward the winner's pile; a captured ten adds
         // a brighter spark burst at the table centre and a short glow flash.
+        // Phase 8: highlight the winning card for the whole sweep window. The
+        // span is this event's pacing delay, so it ends exactly at trick_clear.
+        winnerId_.clear();
+        if (winner >= 0 && winner < 4 && state_.trick()[winner]) {
+            winnerId_ = state_.trick()[winner]->id();
+            winnerClock_ = 0.0f;
+            winnerSpan_ = static_cast<float>(delayFor(ev));
+        }
         if (winner >= 0) {
             static const float dx[4] = {640, 100, 640, 1180};
             static const float dy[4] = {560, 624, 190, 624};
@@ -509,13 +532,20 @@ void App::applyQueued(float dt) {
         if (winnerTeam >= 0) {
             soundBank().play(winnerTeam == myTeam ? SoundKind::MatchWin
                                                   : SoundKind::MatchLose, sfx);
-            fx_.burst(px::FxKind::Confetti, 640, 120, 70,
-                      winnerTeam == myTeam ? 0xF5C542 : 0xE74C3C, 0xBEEFu);
+            const uint32_t tint = winnerTeam == myTeam ? 0xF5C542 : 0xE74C3C;
+            fx_.burst(px::FxKind::Confetti, 640, 120, 70, tint, 0xBEEFu);
+            // Phase 8: two flanking cannons so the win also reaches the screen edges.
+            fx_.burst(px::FxKind::Confetti, 60, 260, 40,
+                      winnerTeam == myTeam ? 0x2ECC71 : 0xD4A843, 0xBEEFu ^ 0x1111u);
+            fx_.burst(px::FxKind::Confetti, 1220, 260, 40,
+                      winnerTeam == myTeam ? 0x2ECC71 : 0xD4A843, 0xBEEFu ^ 0x2222u);
         }
     } else if (type == "error") {
         soundBank().play(SoundKind::Error, sfx * 0.8f);
     }
 
+    if (type == "trick_clear" || type == "card_played" || type == "deal_part")
+        winnerId_.clear();  // Phase 8: never carry a highlight into the next trick
     wait_ = delayFor(ev);
     // Each tween is capped to this event's pacing window (#18), so a burst of
     // host events never leaves cards hanging mid-flight at the next event.
@@ -586,6 +616,20 @@ void App::update(float dt) {
     timeline_.update(dt);
     fx_.update(dt);  // #47: integrate particles (and retire expired ones)
     tenFlash_ = std::max(0.0f, tenFlash_ - dt * 1.7f);
+    if (!winnerId_.empty()) {  // Phase 8: advance the winning-card glow, retire it at the end
+        winnerClock_ += dt;
+        if (winnerClock_ >= winnerSpan_) winnerId_.clear();
+    }
+    // Phase 8: a short fade-in whenever the player moves between Home, Host, Lobby
+    // and Join. It is only a veil: input is never held back and hit rects do not move.
+    const int menuKey = menuSceneKey();
+    if (menuKey != menuKey_) {
+        if (menuKey_ >= 0 && menuKey >= 0) {
+            fade_ = 0.6f;
+            fadeTarget_ = 0.0f;
+        }
+        menuKey_ = menuKey;
+    }
     // Linear, time-based fade that reaches its target exactly. The old exponential
     // ease (dt * 9) never got there: ~97% after 0.38 s, so the scene swapped while
     // the old screen was still faintly visible. kFadeSeconds must stay below the
@@ -724,6 +768,10 @@ void App::drawPxScene(const Pointer& p) {
     pxOverrides_.fade = fade_;
     pxOverrides_.particles = fx_.particles();  // #47
     pxOverrides_.tenFlash = tenFlash_;
+    if (!winnerId_.empty()) {  // Phase 8
+        pxOverrides_.highlightId = winnerId_;
+        pxOverrides_.highlightGlow = highlightValue(winnerClock_, winnerSpan_);
+    }
     const std::string& toast = !localToast_.empty() ? localToast_ : state_.toast();
     pxOverrides_.toast = toast;
     pxOverrides_.toastShow = toastTimer_ > 0.0f

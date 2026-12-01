@@ -152,6 +152,8 @@ px::UiState toPxState(const ClientState& state, const PxUiOverrides& o) {
     u.fade = o.fade;
     u.particles = o.particles;  // #47
     u.tenFlash = o.tenFlash;
+    u.highlightId = o.highlightId;      // Phase 8
+    u.highlightGlow = o.highlightGlow;
     u.logOpen = o.logOpen;
     u.logScroll = o.logScroll;
     u.hasHost = o.hasHost;
