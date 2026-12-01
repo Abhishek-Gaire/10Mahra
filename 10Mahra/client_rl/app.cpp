@@ -1066,10 +1066,10 @@ void App::handlePxInput(const Pointer& p) {
             DrawEllipseLines(640, 350, 190, 120, Fade(color::cyan, 0.5f));
     }
 
-    SetMouseCursor(MOUSE_CURSOR_ARROW);
+    SetCursorIfSupported(MOUSE_CURSOR_ARROW);
     for (const auto& hit : pxUi_.hits) {
         if (!hit.enabled || !CheckCollisionPointRec(p.pos, hit.r)) continue;
-        SetMouseCursor(hit.id.rfind("name-", 0) == 0 ? MOUSE_CURSOR_IBEAM
+        SetCursorIfSupported(hit.id.rfind("name-", 0) == 0 ? MOUSE_CURSOR_IBEAM
                                                     : MOUSE_CURSOR_POINTING_HAND);
         break;
     }

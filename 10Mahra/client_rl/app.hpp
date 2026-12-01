@@ -22,6 +22,15 @@
 #include "px/fx.hpp"
 #include "px_bridge.hpp"
 
+// Android has no mouse cursor; raylib would log a warning every frame.
+inline void SetCursorIfSupported(int cursor) {
+#if defined(PLATFORM_ANDROID) || defined(__ANDROID__)
+    (void)cursor;
+#else
+    SetMouseCursor(cursor);
+#endif
+}
+
 namespace nepali {
 namespace rl {
 
