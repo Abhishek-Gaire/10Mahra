@@ -120,8 +120,8 @@ inline void stopHostService() {
     });
 }
 
-// POST_NOTIFICATIONS is dangerous (API 33+); ask once at startup so the host
-// notification can appear. Older levels grant it at install time.
+// POST_NOTIFICATIONS is dangerous (API 33+); ask when the host service is
+// about to start (hosting with friends). Older levels grant it at install time.
 inline void requestNotificationPermission() {
     withJni([](JNIEnv* env, jobject activity) {
         jclass version = env->FindClass("android/os/Build$VERSION");
@@ -430,8 +430,22 @@ inline bool bluetoothAvailable() {
     return withJni([](JNIEnv* env, jobject activity) {
         jclass cls;
         if (!btClass(env, activity, cls)) return false;
-        jmethodID m = env->GetStaticMethodID(cls, "available", "()Z");
-        const bool ok = m && env->CallStaticBooleanMethod(cls, m);
+        jmethodID m = env->GetStaticMethodID(cls, "available",
+                                             "(Landroid/app/Activity;)Z");
+        const bool ok = m && env->CallStaticBooleanMethod(cls, m, activity);
+        env->DeleteLocalRef(cls);
+        if (env->ExceptionCheck()) env->ExceptionClear();
+        return ok;
+    });
+}
+
+inline bool bluetoothPermissionsGranted() {
+    return withJni([](JNIEnv* env, jobject activity) {
+        jclass cls;
+        if (!btClass(env, activity, cls)) return false;
+        jmethodID m = env->GetStaticMethodID(cls, "hasPermissions",
+                                             "(Landroid/app/Activity;)Z");
+        const bool ok = m && env->CallStaticBooleanMethod(cls, m, activity);
         env->DeleteLocalRef(cls);
         if (env->ExceptionCheck()) env->ExceptionClear();
         return ok;

@@ -29,6 +29,13 @@ inline float canvasOffsetX() {
     return (canvasWidth() - kVirtualWidth) * 0.5f;
 }
 
+// How far the felt (and the West/East hands) move outward on each side so the table
+// uses the extra width of a wide screen instead of leaving empty margins.
+// 0 on a 16:9 canvas; capped so the side hands stay clear of the table's middle.
+inline float tableSideShift() {
+    return std::min(canvasOffsetX() * 0.85f, 220.0f);
+}
+
 // Full-canvas rectangle expressed in design coordinates (after the translate).
 inline Rectangle canvasRect() {
     return {-canvasOffsetX(), 0, static_cast<float>(canvasWidth()),

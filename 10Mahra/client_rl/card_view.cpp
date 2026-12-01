@@ -6,6 +6,7 @@
 #include <cmath>
 #include <string>
 
+#include "layout.hpp"
 #include "theme.hpp"
 
 namespace nepali {
@@ -47,8 +48,8 @@ Slot trickSlot(int seat) {
 
 Vector2 miniFanOrigin(int seat) {
     if (seat == 2) return {kCenter.x - 130, 28};  // above the felt (the table now starts at y ~58)
-    if (seat == 1) return {70, kCenter.y - 60};
-    return {kVirtualWidth - 70.0f, kCenter.y - 60};  // seat 3: mirror of West (x = 70), outside the felt
+    if (seat == 1) return {70.0f - tableSideShift(), kCenter.y - 60};
+    return {kVirtualWidth - 70.0f + tableSideShift(), kCenter.y - 60};  // seat 3: mirror of West (x = 70), outside the felt
 }
 
 bool isBackKey(const std::string& id) {
@@ -205,8 +206,9 @@ void planAnimations(Timeline& timeline, const nlohmann::json& ev,
     if (type == "trick_complete") {
         const int winner = ev.value("winner", -1);
         if (winner < 0 || winner > 3) return;
-        static const Vector2 dest[4] = {{640, 560}, {100, 624},
-                                        {640, 190}, {1180, 624}};
+        const float sh = tableSideShift();  // not static: depends on the current screen
+        const Vector2 dest[4] = {{640, 560}, {100 - sh, 624},
+                                 {640, 190}, {1180 + sh, 624}};
         // Phase 8: let the four cards (and the winner's highlight) sit in their
         // slots for a beat before the sweep starts. The budget() clamp below
         // still keeps every tween inside this event's pacing window.

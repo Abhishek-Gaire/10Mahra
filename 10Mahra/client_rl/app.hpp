@@ -142,6 +142,8 @@ private:
     bool wasFocused_ = true;  // #26: pause/resume transition tracking
     bool wakeHeld_ = false;   // #26: FLAG_KEEP_SCREEN_ON state
     bool multicastHeld_ = false;  // #32: MulticastLock for UDP discovery
+    bool hostIntent_ = false;     // user opened Host (hosting with friends); cleared on Home
+    bool hostServiceOn_ = false;  // HostService (notification) currently running
 #endif
 
     Vector2 pointerScale_{1, 1};

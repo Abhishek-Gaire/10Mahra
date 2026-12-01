@@ -175,12 +175,10 @@ int App::run() {
     installPxTextAtlas();  // #38: shaped Devanagari inside px::Ui
     target_ = LoadRenderTexture(canvasWidth(), kVirtualHeight);
 #ifdef PLATFORM_ANDROID
-    // #31: foreground service keeps the worker-thread host alive when the
-    // Activity is backgrounded; ask for the notification permission first.
-    nepali::rl::android::requestNotificationPermission();
-    nepali::rl::android::startHostService();
-    // #35: Bluetooth permissions are dangerous on API 31+; ask once at launch.
-    nepali::rl::android::requestBluetoothPermissions();
+    // #31/#35: no permission prompts and no host notification at launch. The
+    // HostService (and its notification permission) is started only while the
+    // user is hosting for friends (see the hostIntent_ block in update());
+    // Bluetooth/nearby permissions are requested when Join or Bluetooth hosting is used.
     btAvailable_ = nepali::rl::android::bluetoothAvailable();
 #endif
     link_->start();
@@ -287,10 +285,8 @@ void App::connectToHost() {
 
 void App::connectToTable(const std::string& host, int port) {
     link_->stop();
-#ifdef PLATFORM_ANDROID
-    // #31: once we are a remote client there is no host on this device.
-    nepali::rl::android::stopHostService();
-#endif
+    // #31: once we are a remote client there is no host on this device; the
+    // hostIntent_ block in update() stops the service because options_.local is cleared.
     options_.local = false;
     options_.host = host;
     options_.port = port;
@@ -304,14 +300,18 @@ void App::connectToTable(const std::string& host, int port) {
 
 #ifdef PLATFORM_ANDROID
 void App::hostBluetooth() {
+    // Ask for Nearby devices / location only now that Bluetooth hosting is used.
+    if (!nepali::rl::android::bluetoothPermissionsGranted()) {
+        nepali::rl::android::requestBluetoothPermissions();
+        showToast("Allow Nearby devices, then tap Bluetooth host again");
+        return;
+    }
     link_->stop();
-    nepali::rl::android::stopHostService();  // #31: no Wi-Fi host while on RFCOMM
     auto bt = std::make_unique<BluetoothHostLink>();
     if (!bt->start()) {
         showToast("Bluetooth host could not start");
         link_ = std::make_unique<ThreadedLocalLink>();
         link_->start();
-        nepali::rl::android::startHostService();
         return;
     }
     link_ = std::move(bt);
@@ -322,13 +322,11 @@ void App::hostBluetooth() {
 
 void App::joinBluetooth(const std::string& address) {
     link_->stop();
-    nepali::rl::android::stopHostService();
     auto bt = std::make_unique<BluetoothLink>(address);
     if (!bt->start()) {
         showToast("Could not connect to " + address);
         link_ = std::make_unique<ThreadedLocalLink>();
         link_->start();
-        nepali::rl::android::startHostService();
         return;
     }
     link_ = std::move(bt);
@@ -511,7 +509,8 @@ void App::applyQueued(float dt) {
             winnerSpan_ = static_cast<float>(delayFor(ev));
         }
         if (winner >= 0) {
-            static const float dx[4] = {640, 100, 640, 1180};
+            const float sh = tableSideShift();
+            const float dx[4] = {640, 100 - sh, 640, 1180 + sh};
             static const float dy[4] = {560, 624, 190, 624};
             const unsigned seed = 0x47A11u + static_cast<unsigned>(state_.round()) * 131u +
                                   static_cast<unsigned>(state_.trickNumber());
@@ -667,6 +666,21 @@ void App::update(float dt) {
     if (actions_.cancel) { confirmLeave_ = false; logOpen_ = false; resetConfirm_ = false; }  // #6/#19
 
 #ifdef PLATFORM_ANDROID
+    // #31: the "hosting" notification belongs to hosting with friends only.
+    // Opening the Host screen starts it; going back Home (or becoming a remote
+    // client / Bluetooth host) stops it. Solo play against the AI never shows it.
+    if (state_.scene() == Scene::Host) hostIntent_ = true;
+    else if (state_.scene() == Scene::Home) hostIntent_ = false;
+    const bool wantHostService = hostIntent_ && options_.local;
+    if (wantHostService != hostServiceOn_) {
+        hostServiceOn_ = wantHostService;
+        if (wantHostService) {
+            nepali::rl::android::requestNotificationPermission();  // asked now, not at launch
+            nepali::rl::android::startHostService();
+        } else {
+            nepali::rl::android::stopHostService();
+        }
+    }
     // #26: raylib blocks its event loop while the Activity is paused and
     // rebinds the EGL context on resume (textures/shaders survive). Recreate
     // our render target in case the panel geometry changed, and make sure the
@@ -725,20 +739,31 @@ void App::render() {
     const float w = static_cast<float>(tw);
     const float h = static_cast<float>(th);
     pointerScale_ = {1.0f / scale, 1.0f / scale};
-    // The design space is drawn offset inside a wider canvas; compensate so
+    // Menu screens lay out across the whole canvas (W = canvas width, no offset). Only the table
+    // keeps the centred 1280 space, because card poses (card_view.cpp) are authored in it.
+    // The gameplay design space is drawn offset inside the wider canvas; compensate so
     // pointer/touch coordinates still land on the same widgets (#22/#30).
-    pointerOffset_ = {-(GetScreenWidth() - w) / (2.0f * scale) - canvasOffsetX(),
+    const bool fullWidth = state_.scene() != Scene::Gameplay;
+    const float offX = fullWidth ? 0.0f : canvasOffsetX();
+    pointerOffset_ = {-(GetScreenWidth() - w) / (2.0f * scale) - offX,
                       -(GetScreenHeight() - h) / (2.0f * scale)};
     const Pointer p = pointerTracker_.sample(pointerScale_, pointerOffset_);
 
-    pxUi_.bg = canvasRect();  // backgrounds/overlays cover the whole canvas
+    pxUi_.setWidth(fullWidth ? canvasWidth() : kVirtualWidth);
+    pxUi_.bg = fullWidth ? Rectangle{0, 0, canvasW, static_cast<float>(kVirtualHeight)} : canvasRect();
+    pxUi_.tableExtra = 2.0f * tableSideShift();  // widen the felt on wide screens
+#ifdef PLATFORM_ANDROID
+    pxUi_.modalScale = 1.4f;
+#else
+    pxUi_.modalScale = 1.0f;
+#endif
     pxUi_.scale = scale;      // scissor rects need design -> framebuffer conversion
 
     BeginTextureMode(target_);
     ClearBackground({0x06, 0x0F, 0x0B, 255});  // felt-deep: never show transparent/black bands
     rlPushMatrix();
     rlScalef(scale, scale, 1.0f);              // design space -> native pixels
-    rlTranslatef(canvasOffsetX(), 0, 0);
+    rlTranslatef(offX, 0, 0);
     drawPxScene(p);
     rlPopMatrix();
     EndTextureMode();
@@ -882,8 +907,7 @@ void App::handlePxInput(const Pointer& p) {
             logDragY_ = p.pos.y;
         }
         logScroll_ -= GetMouseWheelMove() * 42.0f;
-        logScroll_ = std::clamp(logScroll_, 0.0f,
-                                std::max(0.0f, static_cast<float>(state_.log().size()) * 26.0f - 260.0f));
+        logScroll_ = std::clamp(logScroll_, 0.0f, std::max(0.0f, pxUi_.logScrollMax));  // real range, set by modalLog()
         return;
     }
 
@@ -906,6 +930,11 @@ void App::handlePxInput(const Pointer& p) {
                 joinOpen_ = true;
                 joinFocus_ = true;
                 joinText_.clear();
+#ifdef PLATFORM_ANDROID
+                // The Join list shows paired Bluetooth devices: ask for the
+                // Nearby devices permission here, the first time it is needed.
+                if (btAvailable_) nepali::rl::android::requestBluetoothPermissions();
+#endif
                 return;
             }
         }

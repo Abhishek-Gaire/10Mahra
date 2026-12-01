@@ -1877,8 +1877,10 @@ void Ui::gameplay() {
         Canvas c(W, H); float cx = W * .5f, cy = H * .3f, rad = std::hypot(std::max(cx, W - cx), std::max(cy, H - cy));
         fillRR(c, 0, 0, (float)W, (float)H, 0, radialGradient(cx, cy, rad, rad, { { rgb(g_pal.feltDark), 0 }, { rgb(g_pal.feltMid), .7f }, { rgb(g_pal.feltDeep), 1 } })); return c; }), false);   // gameplay: the table has its own watermark
     // The table is a little shorter and starts lower so the North AI hand fits above it,
-    // outside the felt (like West/East at the sides). Width is unchanged.
-    const float tw = std::min(W * .96f, H * .94f * 1.6f), th = std::min(tw / 1.6f, H * .86f),
+    // outside the felt (like West/East at the sides).
+    // tableExtra widens only the felt (height unchanged) so wide phones use their full width.
+    const float baseTw = std::min(W * .96f, H * .94f * 1.6f), tw = baseTw + tableExtra,
+                th = std::min(baseTw / 1.6f, H * .86f),
                 tx = (W - tw) / 2.f, ty = std::max(H * .08f, (H - th) / 2.f);
     const float ix = tx + 2, iy = ty + 2, iw = tw - 4, ih = th - 4, cwid = clampf(W * .046f, 44, 64), chei = cwid * 1.42f, hcw = clampf(W * .062f, 52, 84), hch = hcw * 1.42f;
     // static table
@@ -2168,8 +2170,8 @@ void Ui::gameplay() {
 
 // ───────────────────────────── MODALS ─────────────────────────────
 namespace {
-Rectangle modalBox(int W, int H, float contentW, float contentH, float minW) {
-    float w = std::max(minW, contentW + 72), h = contentH + 56; float x = (W - w) / 2.f, y = (H - h) / 2.f;
+Rectangle modalBox(int W, int H, float contentW, float contentH, float minW, float m = 1.f) {
+    float w = std::max(minW, contentW + 72 * m), h = contentH + 56 * m; float x = (W - w) / 2.f, y = (H - h) / 2.f;
     return { (float)snap(x), (float)snap(y), (float)(snap(x + w) - snap(x)), (float)(snap(y + h) - snap(y)) };
 }
 void drawModalBox(Rectangle r) {
@@ -2186,86 +2188,94 @@ void drawModalBox(Rectangle r) {
 
 void Ui::modalTrump() {
     DrawRectangleRec(bg, C(0, .12f));
-    TextStyle h3 = TS(20, true, 2.f), ps = TS(16); std::string title = t("pickTrump"), body = t("pickTrumpBody");
-    int n = (int)S->hand.size(); float cw = 60, ch = cw * 1.42f, handW = n * cw + std::max(0, n - 1) * 8.f, btnRow = 4 * 64 + 3 * 16.f;
+    const float m = std::max(1.f, modalScale);
+    TextStyle h3 = TS(20 * m, true, 2.f * m), ps = TS(16 * m); std::string title = t("pickTrump"), body = t("pickTrumpBody");
+    int n = (int)S->hand.size(); float cw = 60 * m, ch = cw * 1.42f, cgap = 8 * m, handW = n * cw + std::max(0, n - 1) * cgap, bsz = 64 * m, bgap = 16 * m, btnRow = 4 * bsz + 3 * bgap;
     float contentW = std::max({ textWidth(title, h3), textWidth(body, ps), handW, btnRow });
-    float contentH = lh(title, h3) + 10 + lh(body, ps) + 16 + ch + 18 + 64;
-    Rectangle r = modalBox(W, H, contentW, contentH, std::min(420.f, W * .9f)); drawModalBox(r);
-    float cx = r.x + r.width / 2, y = r.y + 2 + 26;
-    textCenter(title, h3, cx, y, C(0xE8C98A)); y += lh(title, h3) + 10; textCenter(body, ps, cx, y, C(g_pal.cream, .82f)); y += lh(body, ps) + 16;
-    float x = cx - handW / 2; for (int i = 0; i < n; ++i) { Texture2D& tx_ = cardTex(S->hand[i], cw, ch, 4); drawCardTex(tx_, cw, ch, x + cw / 2 + i * (cw + 8), y + ch / 2, 0); }
-    y += ch + 18; x = cx - btnRow / 2; const char suits[4] = { 'S', 'H', 'D', 'C' };
+    float contentH = lh(title, h3) + 10 * m + lh(body, ps) + 16 * m + ch + 18 * m + bsz;
+    Rectangle r = modalBox(W, H, contentW, contentH, std::min(420.f, W * .9f) * m, m); drawModalBox(r);
+    float cx = r.x + r.width / 2, y = r.y + 2 * m + 26 * m;
+    textCenter(title, h3, cx, y, C(0xE8C98A)); y += lh(title, h3) + 10 * m; textCenter(body, ps, cx, y, C(g_pal.cream, .82f)); y += lh(body, ps) + 16 * m;
+    float x = cx - handW / 2; for (int i = 0; i < n; ++i) { Texture2D& tx_ = cardTex(S->hand[i], cw, ch, 4); drawCardTex(tx_, cw, ch, x + cw / 2 + i * (cw + cgap), y + ch / 2, 0); }
+    y += ch + 18 * m; x = cx - btnRow / 2; const char suits[4] = { 'S', 'H', 'D', 'C' };
     for (int i = 0; i < 4; ++i) {
         bool held = false; for (auto& c : S->hand) held |= c.suit == suits[i]; bool en = !(S->mustHoldTrump && !held);
-        Rectangle br{ (float)snap(x + i * 80), (float)snap(y), 64, 64 }; bool hov = en && CheckCollisionPointRec(M, br), act = hov && Down;
+        Rectangle br{ (float)snap(x + i * (bsz + bgap)), (float)snap(y), bsz, bsz }; bool hov = en && CheckCollisionPointRec(M, br), act = hov && Down;
         Texture2D& tx_ = cached(std::string("tbtn") + (act ? "a" : "n"), [&] { Canvas c(80, 80); float o = 8;
             shadowRR(c, o, o, 64, 64, 12, act ? 1.f : 4.f, act ? 1.f : 5.f, 0, 0, rgb(0, .35f), false, o, o, 64, 64, 12);
             fillRR(c, o, o, 64, 64, 12, linearGradient(145, 60, 60, { { rgb(0xFDF6E3), 0 }, { rgb(0xE8D9B0), 1 } }), 2, 2); ringRR(c, o, o, 64, 64, 12, 2, rgb(g_pal.border)); return c; });
-        float off = act ? 2.f : 0.f; DrawTexture(tx_, (int)br.x - 8 + (int)off, (int)br.y - 8 + (int)off, en ? WHITE : C(0xFFFFFF, .3f));
-        TextStyle gs = TS(32); std::string g = suitGlyph(suits[i]); float gw = textWidth(g, gs);
-        float base = std::round(br.y + 2 + (60 - lh(g, gs)) / 2.f + lineAsc(g, gs));
-        drawTextAt(g, gs, br.x + off + (64 - gw) / 2, base + off, (isRed(suits[i]) ? C(0xC0392B) : C(0x1A1A1A, 1)));
+        float off = act ? 2.f * m : 0.f;
+        DrawTexturePro(tx_, {0, 0, (float)tx_.width, (float)tx_.height},
+                       {br.x - 8 * m + off, br.y - 8 * m + off, 80 * m, 80 * m}, {0, 0}, 0, en ? WHITE : C(0xFFFFFF, .3f));
+        TextStyle gs = TS(32 * m); std::string g = suitGlyph(suits[i]); float gw = textWidth(g, gs);
+        float base = std::round(br.y + 2 * m + (60 * m - lh(g, gs)) / 2.f + lineAsc(g, gs));
+        drawTextAt(g, gs, br.x + off + (bsz - gw) / 2, base + off, (isRed(suits[i]) ? C(0xC0392B) : C(0x1A1A1A, 1)));
         hits.push_back({ "trump-btn", br, i, en });
     }
 }
 void Ui::modalConfirm() {
     DrawRectangleRec(bg, C(0, .58f));
-    TextStyle h3 = TS(20, true, 2.f), ps = TS(16), bs = TS(16, false, 1.28f);
+    const float m = std::max(1.f, modalScale);   // desktop sizes times m
+    TextStyle h3 = TS(20 * m, true, 2.f * m), ps = TS(16 * m), bs = TS(16 * m, false, 1.28f * m);
     std::string title = t("leaveTitle"), body = t("leaveBody"), a = t("yes"), b = t("no");
-    float bh = 2 + 20 + lh(a, bs), wa = textWidth(a, bs) + 56, wb = textWidth(b, bs) + 56, row = wa + wb + 14;
-    float contentW = std::max({ textWidth(title, h3), textWidth(body, ps), row }), contentH = lh(title, h3) + 10 + lh(body, ps) + 20 + bh;
-    Rectangle r = modalBox(W, H, contentW, contentH, std::min(360.f, W * .8f)); drawModalBox(r);
-    float cx = r.x + r.width / 2, y = r.y + 28;
-    textCenter(title, h3, cx, y, C(0xE8C98A)); y += lh(title, h3) + 10; textCenter(body, ps, cx, y, C(g_pal.cream, .82f)); y += lh(body, ps) + 20;
-    woodButton("btn-leave-yes", hits, cx - row / 2, y, wa, bh, a, bs, M, Down); woodButton("btn-leave-no", hits, cx - row / 2 + wa + 14, y, wb, bh, b, bs, M, Down);
+    float bh = (2 + 20) * m + lh(a, bs), wa = textWidth(a, bs) + 56 * m, wb = textWidth(b, bs) + 56 * m, bgap = 14 * m, row = wa + wb + bgap;
+    float contentW = std::max({ textWidth(title, h3), textWidth(body, ps), row }), contentH = lh(title, h3) + 10 * m + lh(body, ps) + 20 * m + bh;
+    Rectangle r = modalBox(W, H, contentW, contentH, std::min(360.f, W * .8f) * m, m); drawModalBox(r);
+    float cx = r.x + r.width / 2, y = r.y + 28 * m;
+    textCenter(title, h3, cx, y, C(0xE8C98A)); y += lh(title, h3) + 10 * m; textCenter(body, ps, cx, y, C(g_pal.cream, .82f)); y += lh(body, ps) + 20 * m;
+    woodButton("btn-leave-yes", hits, cx - row / 2, y, wa, bh, a, bs, M, Down); woodButton("btn-leave-no", hits, cx - row / 2 + wa + bgap, y, wb, bh, b, bs, M, Down);
 }
 void Ui::modalRound() {
     DrawRectangleRec(bg, C(0, .58f));
-    TextStyle h3 = TS(20, true, 2.f), ls = TS(15.2f), bs = TS(16, false, 1.28f);
+    const float m = std::max(1.f, modalScale);   // desktop sizes times m
+    TextStyle h3 = TS(20 * m, true, 2.f * m), ls = TS(15.2f * m), bs = TS(16 * m, false, 1.28f * m);
     std::string title = S->ro.tie ? t("tie") : S->ro.mine ? t("yourTeamWins") : t("opponentsWin");
     std::vector<std::string> lines;
     if (S->ro.tie) lines.push_back(t("sameDealer"));
     else { lines.push_back(g_ne ? t("tens") + " — " + t("you") + " " + std::to_string(S->ro.tens[0]) + " : " + std::to_string(S->ro.tens[1]) + " " + t("opponents")
                               : "Tens — Your team " + std::to_string(S->ro.tens[0]) + " : " + std::to_string(S->ro.tens[1]) + " Opponents"); if (S->ro.sweep) lines.push_back(t("sweep")); }
-    std::string a = t("nextRound"), b = t("home"); float bh = 2 + 20 + lh(a, bs), wa = textWidth(a, bs) + 56, wb = textWidth(b, bs) + 56, row = wa + wb + 14;
-    float liH = 6 + lh("A", ls) + 6 + 1, listH = lines.size() * liH - 1, listW = 0; for (auto& l : lines) listW = std::max(listW, textWidth(l, ls) + 8);
-    float contentW = std::max({ textWidth(title, h3), listW, row }), contentH = lh(title, h3) + 14 + listH + 20 + bh;   // h3 margin-bottom (10) collapses into ul margin-top (14)
-    Rectangle r = modalBox(W, H, contentW, contentH, std::min(360.f, W * .8f)); drawModalBox(r);
-    float cx = r.x + r.width / 2, y = r.y + 28, lx = r.x + 2 + 34;
-    textCenter(title, h3, cx, y, S->ro.tie ? C(0xE8C98A) : S->ro.mine ? C(g_pal.cyan) : C(0xE8C98A)); y += lh(title, h3) + 14;
-    float inner = r.width - 72;
-    for (size_t i = 0; i < lines.size(); ++i) { textTop(lines[i], ls, lx + 4, y + 6, C(0xE8C98A)); if (i + 1 < lines.size()) drawDashRow(lx, y + 6 + lh("A", ls) + 6, inner, rgb(g_pal.border, .4f)); y += liH; }
-    y += 20 - 1 + 0; woodButton("btn-again", hits, cx - row / 2, y, wa, bh, a, bs, M, Down); woodButton("btn-home", hits, cx - row / 2 + wa + 14, y, wb, bh, b, bs, M, Down);
+    std::string a = t("nextRound"), b = t("home"); float bh = (2 + 20) * m + lh(a, bs), wa = textWidth(a, bs) + 56 * m, wb = textWidth(b, bs) + 56 * m, bgap = 14 * m, row = wa + wb + bgap;
+    float liH = 12 * m + lh("A", ls) + 1, listH = lines.size() * liH - 1, listW = 0; for (auto& l : lines) listW = std::max(listW, textWidth(l, ls) + 8 * m);
+    float contentW = std::max({ textWidth(title, h3), listW, row }), contentH = lh(title, h3) + 14 * m + listH + 20 * m + bh;   // h3 margin-bottom (10) collapses into ul margin-top (14)
+    Rectangle r = modalBox(W, H, contentW, contentH, std::min(360.f, W * .8f) * m, m); drawModalBox(r);
+    float cx = r.x + r.width / 2, y = r.y + 28 * m, lx = r.x + 2 + 34 * m;
+    textCenter(title, h3, cx, y, S->ro.tie ? C(0xE8C98A) : S->ro.mine ? C(g_pal.cyan) : C(0xE8C98A)); y += lh(title, h3) + 14 * m;
+    float inner = r.width - 72 * m;
+    for (size_t i = 0; i < lines.size(); ++i) { textTop(lines[i], ls, lx + 4 * m, y + 6 * m, C(0xE8C98A)); if (i + 1 < lines.size()) drawDashRow(lx, y + 6 * m + lh("A", ls) + 6 * m, inner, rgb(g_pal.border, .4f)); y += liH; }
+    y += 20 * m - 1; woodButton("btn-again", hits, cx - row / 2, y, wa, bh, a, bs, M, Down); woodButton("btn-home", hits, cx - row / 2 + wa + bgap, y, wb, bh, b, bs, M, Down);
 }
 void Ui::modalMatch() {
     DrawRectangleRec(bg, C(0, .58f));
-    TextStyle h3 = TS(20, true, 2.f), ps = TS(16), bs = TS(16, false, 1.28f);
+    const float m = std::max(1.f, modalScale);   // desktop sizes times m
+    TextStyle h3 = TS(20 * m, true, 2.f * m), ps = TS(16 * m), bs = TS(16 * m, false, 1.28f * m);
     std::string title = S->matchOverMine ? t("youWonMatch") : t("opponentsWonMatch");
     std::string body = g_ne ? t("matchOver") : "Rounds won — You " + std::to_string(S->matchWins[0]) + " : " + std::to_string(S->matchWins[1]) + " Opponents · first to " + std::to_string(S->matchTarget);
-    std::string a = t("newMatch"), b = t("home"); float bh = 2 + 20 + lh(a, bs), wa = textWidth(a, bs) + 56, wb = textWidth(b, bs) + 56, row = wa + wb + 14;
-    float contentW = std::max({ textWidth(title, h3), textWidth(body, ps), row }), contentH = lh(title, h3) + 10 + lh(body, ps) + 20 + bh;
-    Rectangle r = modalBox(W, H, contentW, contentH, std::min(360.f, W * .8f)); drawModalBox(r);
-    float cx = r.x + r.width / 2, y = r.y + 28;
-    textCenter(title, h3, cx, y, S->matchOverMine ? C(g_pal.cyan) : C(0xE8C98A)); y += lh(title, h3) + 10; textCenter(body, ps, cx, y, C(g_pal.cream, .82f)); y += lh(body, ps) + 20;
-    woodButton("btn-newmatch", hits, cx - row / 2, y, wa, bh, a, bs, M, Down); woodButton("btn-match-home", hits, cx - row / 2 + wa + 14, y, wb, bh, b, bs, M, Down);
+    std::string a = t("newMatch"), b = t("home"); float bh = (2 + 20) * m + lh(a, bs), wa = textWidth(a, bs) + 56 * m, wb = textWidth(b, bs) + 56 * m, bgap = 14 * m, row = wa + wb + bgap;
+    float contentW = std::max({ textWidth(title, h3), textWidth(body, ps), row }), contentH = lh(title, h3) + 10 * m + lh(body, ps) + 20 * m + bh;
+    Rectangle r = modalBox(W, H, contentW, contentH, std::min(360.f, W * .8f) * m, m); drawModalBox(r);
+    float cx = r.x + r.width / 2, y = r.y + 28 * m;
+    textCenter(title, h3, cx, y, S->matchOverMine ? C(g_pal.cyan) : C(0xE8C98A)); y += lh(title, h3) + 10 * m; textCenter(body, ps, cx, y, C(g_pal.cream, .82f)); y += lh(body, ps) + 20 * m;
+    woodButton("btn-newmatch", hits, cx - row / 2, y, wa, bh, a, bs, M, Down); woodButton("btn-match-home", hits, cx - row / 2 + wa + bgap, y, wb, bh, b, bs, M, Down);
 }
 
 // #19: scrollable in-game log, built from public host events only.
 void Ui::modalLog() {
     DrawRectangleRec(bg, C(0, .58f));
-    TextStyle h3 = TS(20, true, 2.f), ls = TS(clampf(W * .0125f, 11.f, 14.f)), bs = TS(16, false, 1.28f);
+    const float m = std::max(1.f, modalScale);   // desktop sizes times m
+    TextStyle h3 = TS(20 * m, true, 2.f * m), ls = TS(clampf(W * .0125f, 11.f, 14.f) * m), bs = TS(16 * m, false, 1.28f * m);
     const std::string title = t("gameLog");
-    const float lineH = lh("Ag", ls) + 10;
+    const float lineH = lh("Ag", ls) + 10 * m;
     const float listH = std::floor(clampf(H * .5f, 180, 360) / lineH) * lineH;   // whole rows only: no half-cut line at the bottom
     const int n = static_cast<int>(S->log.size());
     const std::string closeLab = t("close");
-    const float contentH = lh(title, h3) + 14 + listH + 16 + 2 + 20 + lh(closeLab, bs);
-    Rectangle r = modalBox(W, H, std::min(720.f, W * .88f), contentH, std::min(460.f, W * .9f));
+    const float contentH = lh(title, h3) + 14 * m + listH + 16 * m + (2 + 20) * m + lh(closeLab, bs);
+    Rectangle r = modalBox(W, H, std::min(720.f, W * .88f) * m, contentH, std::min(460.f, W * .9f) * m, m);
     drawModalBox(r);
-    float cx = r.x + r.width / 2.f, y = r.y + 26;
-    textCenter(title, h3, cx, y, C(0xE8C98A)); y += lh(title, h3) + 14;
-    const float lx = r.x + 36, lw = r.width - 72;
+    float cx = r.x + r.width / 2.f, y = r.y + 26 * m;
+    textCenter(title, h3, cx, y, C(0xE8C98A)); y += lh(title, h3) + 14 * m;
+    const float lx = r.x + 36 * m, lw = r.width - 72 * m;
     const float maxScroll = std::max(0.f, n * lineH - listH);
+    logScrollMax = maxScroll;
     const float scroll = std::clamp(S->logScroll, 0.f, maxScroll);
     auto seatLabel = [&](int s) {
         if (s < 0 || s > 3) return std::string("–");
@@ -2278,7 +2288,7 @@ void Ui::modalLog() {
         return suitGlyph(id[0]) + rankLabel(std::atoi(id.c_str() + 1));
     };
     beginClip(snap(lx), snap(y), snap(lw), snap(listH));
-    if (n == 0) textCenter(t("logEmpty"), ls, cx, y + 10, C(g_pal.cream, .6f));
+    if (n == 0) textCenter(t("logEmpty"), ls, cx, y + 10 * m, C(g_pal.cream, .6f));
     for (int i = n - 1; i >= 0; --i) {  // newest first
         const float ly = y + (n - 1 - i) * lineH - scroll;
         if (ly + lineH < y || ly > y + listH) continue;
@@ -2300,26 +2310,26 @@ void Ui::modalLog() {
                    " " + t("won") + " " + std::to_string(e.tens[0]) + " : " + std::to_string(e.tens[1]);
         }
         if (e.kind == 2 || e.kind == 3) {   // trick / round summaries get a tinted band
-            DrawRectangleRec({ lx, ly + 1, lw, lineH - 3 }, C(g_pal.gold, e.kind == 3 ? .16f : .07f));
-            DrawRectangleRec({ lx, ly + 1, 3, lineH - 3 }, C(g_pal.gold, e.kind == 3 ? .95f : .6f));
+            DrawRectangleRec({ lx, ly + 1 * m, lw, lineH - 3 * m }, C(g_pal.gold, e.kind == 3 ? .16f : .07f));
+            DrawRectangleRec({ lx, ly + 1 * m, 3 * m, lineH - 3 * m }, C(g_pal.gold, e.kind == 3 ? .95f : .6f));
         } else {                            // plays: a dot in the team colour
-            DrawCircle(snap(lx + 8), snap(ly + lineH / 2 - 1), 3.f, col);
+            DrawCircle(snap(lx + 8 * m), snap(ly + lineH / 2 - 1 * m), 3.f * m, col);
         }
-        textTop(text, ls, lx + 20, ly + 4, col);
-        drawDashRow(lx, ly + lineH - 4, lw, rgb(g_pal.border, .3f));
+        textTop(text, ls, lx + 20 * m, ly + 4 * m, col);
+        drawDashRow(lx, ly + lineH - 4 * m, lw, rgb(g_pal.border, .3f));
     }
     EndScissorMode();
     if (maxScroll > 0.f) {   // soft fades where rows are clipped, plus a scrollbar
         const Color solid_ = C(g_pal.panel), clear_ = C(g_pal.panel, 0.f);
-        if (scroll > 1.f) DrawRectangleGradientV(snap(lx), snap(y), snap(lw), 18, solid_, clear_);
-        if (scroll < maxScroll - 1.f) DrawRectangleGradientV(snap(lx), snap(y + listH - 18), snap(lw), 18, clear_, solid_);
-        const float tx_ = lx + lw + 12.f, thumbH = std::max(28.f, listH * listH / (n * lineH));
-        DrawRectangleRounded({ tx_, y, 4.f, listH }, 1.f, 4, C(g_pal.cream, .10f));
-        DrawRectangleRounded({ tx_, y + (listH - thumbH) * (scroll / maxScroll), 4.f, thumbH }, 1.f, 4, C(g_pal.gold, .75f));
+        if (scroll > 1.f) DrawRectangleGradientV(snap(lx), snap(y), snap(lw), 18 * m, solid_, clear_);
+        if (scroll < maxScroll - 1.f) DrawRectangleGradientV(snap(lx), snap(y + listH - 18 * m), snap(lw), 18 * m, clear_, solid_);
+        const float tx_ = lx + lw + 12.f * m, thumbH = std::max(28.f, listH * listH / (n * lineH));
+        DrawRectangleRounded({ tx_, y, 4.f * m, listH }, 1.f, 4, C(g_pal.cream, .10f));
+        DrawRectangleRounded({ tx_, y + (listH - thumbH) * (scroll / maxScroll), 4.f * m, thumbH }, 1.f, 4, C(g_pal.gold, .75f));
     }
-    y += listH + 16;
-    float bw = textWidth(closeLab, bs) + 56 + 4;
-    woodButton("btn-log-close", hits, cx - bw / 2.f, y, bw, 2 + 20 + lh(closeLab, bs),
+    y += listH + 16 * m;
+    float bw = textWidth(closeLab, bs) + (56 + 4) * m;
+    woodButton("btn-log-close", hits, cx - bw / 2.f, y, bw, (2 + 20) * m + lh(closeLab, bs),
                closeLab, bs, M, Down);
 }
 

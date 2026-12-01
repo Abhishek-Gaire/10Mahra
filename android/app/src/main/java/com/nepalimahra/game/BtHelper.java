@@ -40,10 +40,15 @@ public final class BtHelper {
     public static native void onBtBytes(int id, byte[] data);
     public static native void onBtDisconnected(int id);
 
-    /** True when the device has Bluetooth and it is switched on. */
-    public static boolean available() {
+    /** True when Bluetooth can be offered; on Android 12+ check whether the adapter exists before permission. */
+    public static boolean available(Activity context) {
         BluetoothAdapter a = adapter();
-        return a != null && a.isEnabled();
+        if (a == null) return false;
+        if (Build.VERSION.SDK_INT >= 31 &&
+                context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT)
+                        != PackageManager.PERMISSION_GRANTED)
+            return true; // isEnabled() itself requires BLUETOOTH_CONNECT on Android 12+
+        return a.isEnabled();
     }
 
     /** "Name|address" strings for the Join screen (paired/bonded devices). */
@@ -63,7 +68,21 @@ public final class BtHelper {
         return out.toArray(new String[0]);
     }
 
-    /** Ask for the dangerous Bluetooth permissions (API 31+) once at startup. */
+    /** True when every runtime permission Bluetooth needs on this API level is granted. */
+    public static boolean hasPermissions(Activity context) {
+        if (Build.VERSION.SDK_INT >= 31) {
+            return context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT)
+                            == PackageManager.PERMISSION_GRANTED
+                    && context.checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN)
+                            == PackageManager.PERMISSION_GRANTED
+                    && context.checkSelfPermission(Manifest.permission.BLUETOOTH_ADVERTISE)
+                            == PackageManager.PERMISSION_GRANTED;
+        }
+        return context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)
+                == PackageManager.PERMISSION_GRANTED;
+    }
+
+    /** Ask for Bluetooth permissions when Join or Bluetooth hosting is first used. */
     public static void requestPermissions(Activity context) {
         List<String> needed = new ArrayList<>();
         if (Build.VERSION.SDK_INT >= 31) {

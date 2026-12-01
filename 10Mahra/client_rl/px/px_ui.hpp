@@ -138,10 +138,14 @@ public:
     // Full render-canvas rectangle in design coordinates. Backgrounds and dim
     // overlays fill this instead of 0,0,W,H (set per frame by the app).
     Rectangle bg{0, 0, 1280, 720};
+    float logScrollMax = 0;                                      // set by modalLog(): real scroll limit of the game log
+    float modalScale = 1.f;                                      // >1 enlarges all gameplay modals (phones), set per frame by the app
+    float tableExtra = 0;                                        // extra felt width (design px) on wide screens, set per frame by the app
     float scale = 1.f;                                           // framebuffer px per design px (set per frame by the app)
     // Scissor in DESIGN coordinates. raylib's BeginScissorMode works in framebuffer pixels and ignores the
     // scale/translate we draw with, so this converts (canvas offset + scale) before clipping.
     void beginClip(float x, float y, float w, float h);
+    void setWidth(int w) { W = w; }                              // layout width in design px (canvas width on non-table screens)
     void drawBg(const Texture2D& t, bool logo = true);   // logo: faint game-logo watermark centred on the canvas
     std::vector<HitRect> hits;                                   // rebuilt every draw()
     float settingsScrollMax = 0;                                 // set by settings(): real scroll limit
