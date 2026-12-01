@@ -3,11 +3,11 @@ plugins {
 }
 
 android {
-    namespace 'com.nepalimahra.game'
+    namespace = 'com.nepalimahra.game'
     compileSdk 36
     buildToolsVersion '36.1.0'
     // AGP 9 defaults to NDK 28; pin the one already installed locally.
-    ndkVersion '27.1.12297006'
+    ndkVersion = '27.1.12297006'
 
     defaultConfig {
         applicationId 'com.nepalimahra.game'
@@ -29,7 +29,7 @@ android {
     externalNativeBuild {
         cmake {
             path file('src/main/cpp/CMakeLists.txt')
-            version '3.22.1'
+            version = '3.22.1'
         }
     }
 
