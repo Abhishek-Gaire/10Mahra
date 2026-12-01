@@ -367,12 +367,24 @@ void App::markSceneWarm(int key) {
 // Splash pre-warm order: the first screen the player sees, then the rest.
 // Gameplay is deliberately absent — its card textures depend on live deal
 // state, so that path keeps the cold-scene veil as its fallback.
-struct PrewarmEntry { Scene scene; const char* tag; };
+struct PrewarmEntry { Scene scene; const char* tag; const char* status; };
 constexpr PrewarmEntry kPrewarm[] = {
-    {Scene::Home, "home"},     {Scene::Lobby, "lobby"},  {Scene::Host, "host"},
-    {Scene::Settings, "settings"}, {Scene::Stats, "stats"}, {Scene::HowTo, "howto"},
-    {Scene::Home, "join"},
+    {Scene::Home, "home", "splashHome"},
+    {Scene::Lobby, "lobby", "splashLobby"},
+    {Scene::Host, "host", "splashHost"},
+    {Scene::Settings, "settings", "splashSettings"},
+    {Scene::Stats, "stats", "splashStats"},
+    {Scene::HowTo, "howto", "splashHowTo"},
+    {Scene::Home, "join", "splashJoin"},
 };
+
+// Splash chrome. Everything below is GPU-only drawing (rects, gradients,
+// already-cached text textures), so it never competes with the pre-warm.
+constexpr const char* kAppVersion = "1.0.0";
+constexpr int kSplashTipCount = 6;
+constexpr float kSplashTipSeconds = 2.5f;   // tip rotation period
+constexpr float kSplashHintDelay = 1.0f;    // "tap to skip" appears after this
+constexpr float kSplashLeaveSeconds = 0.30f; // fade from splash into Home
 
 float App::speedFactor() const {
     const std::string speed = state_.settings().speed;
@@ -840,6 +852,9 @@ void App::render() {
 void App::renderSplash(float dt) {
     splashClock_ += dt;
     px::tickFrame();
+    if (splashTipSeed_ < 0)
+        splashTipSeed_ = static_cast<int>(static_cast<long long>(GetTime() * 1000.0) % kSplashTipCount);
+    if (splashLeaving_) splashLeave_ += dt / kSplashLeaveSeconds;
 
     const float canvasW = static_cast<float>(canvasWidth());
     const float scale = std::min(static_cast<float>(GetScreenWidth()) / canvasW,
@@ -854,9 +869,13 @@ void App::renderSplash(float dt) {
     // and in-game textures share the same cache keys.
     px::setRasterScale(std::clamp(std::ceil(scale * 4.0f) / 4.0f, 1.0f, 3.0f), scale);
     constexpr int kPrewarmCount = static_cast<int>(sizeof(kPrewarm) / sizeof(kPrewarm[0]));
+    const std::string& lang = state_.settings().language;
 
-    if (prewarmIndex_ < kPrewarmCount) {
-        const PrewarmEntry& e = kPrewarm[prewarmIndex_];
+    // While leaving, the (already warm) Home scene is drawn underneath the
+    // fading splash instead of the next cold scene, so the fade costs nothing.
+    const PrewarmEntry* e = splashLeaving_ ? &kPrewarm[0]
+                          : (prewarmIndex_ < kPrewarmCount ? &kPrewarm[prewarmIndex_] : nullptr);
+    if (e) {
         // Menu layout: scenes lay out across the whole canvas (cf. render()).
         pxUi_.setWidth(canvasWidth());
         pxUi_.bg = Rectangle{0, 0, canvasW, static_cast<float>(kVirtualHeight)};
@@ -873,54 +892,147 @@ void App::renderSplash(float dt) {
         rlScalef(scale, scale, 1.0f);
         Pointer p{};                    // parked far off-canvas: no hover variants
         p.pos = {-10000.f, -10000.f};
-        drawPxScene(p, e.tag);          // the actual pre-warm: rasterises + uploads
+        drawPxScene(p, e->tag);         // the actual pre-warm: rasterises + uploads
         rlPopMatrix();
         EndTextureMode();
-        markSceneWarm(static_cast<int>(e.scene) * 2 +
-                      (std::strcmp(e.tag, "join") == 0 ? 1 : 0));
-        ++prewarmIndex_;
+        if (!splashLeaving_) {
+            markSceneWarm(static_cast<int>(e->scene) * 2 +
+                          (std::strcmp(e->tag, "join") == 0 ? 1 : 0));
+            ++prewarmIndex_;
+        }
     }
 
+    // Progress: smoothed bar, percentage drawn inside it.
+    const float target = splashLeaving_ ? 1.0f
+        : static_cast<float>(std::min(prewarmIndex_, kPrewarmCount)) /
+          static_cast<float>(kPrewarmCount);
+    splashShown_ += (target - splashShown_) * std::min(1.0f, dt * 8.0f);
+    if (target >= 1.0f && splashShown_ > 0.995f) splashShown_ = 1.0f;
+    const int percent = std::clamp(static_cast<int>(std::lround(splashShown_ * 100.0f)), 0, 100);
+
     // Splash visuals over the pre-warmed scene, presented every frame so the
-    // Android ANR watchdog never sees a stalled frame.
+    // Android ANR watchdog never sees a stalled frame. `vis` fades everything
+    // (felt included) out once the splash is leaving.
+    const float vis = splashLeaving_ ? std::clamp(1.0f - splashLeave_, 0.0f, 1.0f) : 1.0f;
+    const auto A = [vis](float a) {   // alpha 0..255 scaled by the fade-out
+        return static_cast<unsigned char>(std::clamp(a * vis, 0.0f, 255.0f));
+    };
     const float w = static_cast<float>(tw), h = static_cast<float>(th);
+    const float cx = canvasW * 0.5f;
+    const float t = splashClock_;
     BeginTextureMode(target_);
-    DrawRectangle(0, 0, tw, th, Color{6, 15, 11, 255});   // opaque felt: hides the pre-warm draw
+    DrawRectangle(0, 0, tw, th, Color{6, 15, 11, A(255)});   // opaque felt: hides the pre-warm draw
     rlPushMatrix();
     rlScalef(scale, scale, 1.0f);
-    if (Texture2D* logo = px::brandTexture()) {
-        const float t = splashClock_;
+
+    // Icon: fade + scale-in (0.9 -> 1.0 over 0.4 s), then a gentle pulse/bob,
+    // over a soft red glow so it lifts off the felt.
+    const float iconCy = 215.0f;
+    {
+        const float in = std::clamp(t / 0.4f, 0.0f, 1.0f);
+        const float ease = 1.0f - (1.0f - in) * (1.0f - in);
         const float alpha = std::clamp(t / 0.5f, 0.0f, 1.0f);
-        const float pulse = 1.0f + 0.025f * std::sin(t * 2.2f);
-        const float bob = 4.0f * std::sin(t * 1.4f);
-        const float size = 220.0f * pulse;               // design px
-        const float cx = canvasW * 0.5f, cy = kVirtualHeight * 0.36f + bob;
-        const float aspect = logo->height > 0
-                                 ? static_cast<float>(logo->width) / static_cast<float>(logo->height)
-                                 : 1.0f;
-        DrawTexturePro(*logo,
-                       Rectangle{0, 0, static_cast<float>(logo->width), static_cast<float>(logo->height)},
-                       Rectangle{cx - size * aspect * 0.5f, cy - size * 0.5f, size * aspect, size},
-                       Vector2{0, 0}, 0.0f,
-                       Color{255, 255, 255, static_cast<unsigned char>(alpha * 255.0f)});
+        DrawCircleGradient(Vector2{cx, iconCy}, 190.0f,
+                           Color{200, 30, 55, A(70.0f * alpha)}, Color{200, 30, 55, 0});
+        if (Texture2D* logo = px::brandTexture()) {
+            const float pulse = 1.0f + 0.025f * std::sin(t * 2.2f);
+            const float bob = 3.0f * std::sin(t * 1.4f);
+            const float size = 200.0f * (0.9f + 0.1f * ease) * pulse;   // design px
+            const float aspect = logo->height > 0
+                                     ? static_cast<float>(logo->width) / static_cast<float>(logo->height)
+                                     : 1.0f;
+            DrawTexturePro(*logo,
+                           Rectangle{0, 0, static_cast<float>(logo->width), static_cast<float>(logo->height)},
+                           Rectangle{cx - size * aspect * 0.5f, iconCy + bob - size * 0.5f,
+                                     size * aspect, size},
+                           Vector2{0, 0}, 0.0f, Color{255, 255, 255, A(alpha * 255.0f)});
+        }
     }
     {
-        const px::TextStyle big{44, true, 0.0f, false};
-        const char* title = "10 Mahra";
-        const float twTitle = px::textWidth(title, big);
-        px::drawTextAt(title, big, canvasW * 0.5f - twTitle * 0.5f,
-                       kVirtualHeight * 0.58f, Color{240, 224, 184, 255});
-        const px::TextStyle small{16, false, 0.0f, false};
-        const char* sub = "Loading...";
-        const float sw = px::textWidth(sub, small);
-        px::drawTextAt(sub, small, canvasW * 0.5f - sw * 0.5f,
-                       kVirtualHeight * 0.62f, Color{200, 190, 160, 180});
-        const float done = static_cast<float>(std::min(prewarmIndex_, kPrewarmCount)) /
-                           static_cast<float>(kPrewarmCount);
-        const float barW = 220.0f, barX = canvasW * 0.5f - barW * 0.5f;
-        const float barY = kVirtualHeight * 0.70f;
-        DrawRectangle(barX - 1, barY - 1, barW + 2, 8, Color{212, 168, 67, 90});
-        DrawRectangle(barX, barY, barW * done, 6, Color{212, 168, 67, 230});
+        const float textIn = std::clamp((t - 0.15f) / 0.45f, 0.0f, 1.0f);
+        const auto centered = [&](const std::string& str, const px::TextStyle& st, float baseline,
+                                  Color c) {
+            px::drawTextAt(str, st, cx - px::textWidth(str, st) * 0.5f, baseline, c);
+        };
+
+        // Title: more air under the icon than before.
+        centered("10 Mahra", px::TextStyle{44, true, 0.0f, false}, 398.0f,
+                 Color{240, 224, 184, A(255.0f * textIn)});
+
+        // Status: tied to what the pre-warm is doing right now (the scene
+        // that is about to be rasterised while this frame stays on screen).
+        const char* statusKey = prewarmIndex_ < kPrewarmCount ? kPrewarm[prewarmIndex_].status
+                                                              : "splashReady";
+        centered(tr(lang, statusKey), px::TextStyle{18, false, 0.0f, false}, 442.0f,
+                 Color{226, 216, 186, A(225.0f * textIn)});
+
+        // Progress bar: dim track + gold fill + shimmer, percent inside.
+        const float barW = 360.0f, barH = 22.0f;
+        const float barX = cx - barW * 0.5f, barY = 468.0f;
+        const float fillW = barW * splashShown_;
+        DrawRectangleRounded(Rectangle{barX - 2, barY - 2, barW + 4, barH + 4}, 0.5f, 8,
+                             Color{212, 168, 67, A(70.0f * textIn)});
+        DrawRectangleRounded(Rectangle{barX, barY, barW, barH}, 0.5f, 8,
+                             Color{18, 32, 26, A(255.0f * textIn)});
+        if (fillW > barH) {
+            DrawRectangleRounded(Rectangle{barX, barY, fillW, barH}, 0.5f, 8,
+                                 Color{212, 168, 67, A(240.0f * textIn)});
+            const float sw = 36.0f;
+            const float sx = barX + std::fmod(t * 140.0f, fillW + sw) - sw;
+            const float x0 = std::max(sx, barX + barH * 0.5f);
+            const float x1 = std::min(sx + sw, barX + fillW - barH * 0.5f);
+            if (x1 > x0)
+                DrawRectangle(static_cast<int>(x0), static_cast<int>(barY + 2),
+                              static_cast<int>(x1 - x0), static_cast<int>(barH - 4),
+                              Color{255, 244, 205, A(60.0f * textIn)});
+        }
+        {
+            // Dark outline keeps the number readable on both the gold fill
+            // and the dark track.
+            const px::TextStyle ps{14, true, 0.0f, false};
+            const std::string pct = std::to_string(percent) + "%";
+            const float px0 = cx - px::textWidth(pct, ps) * 0.5f, py = barY + 16.0f;
+            const Color o{10, 14, 10, A(200.0f * textIn)};
+            px::drawTextAt(pct, ps, px0 - 1, py, o);
+            px::drawTextAt(pct, ps, px0 + 1, py, o);
+            px::drawTextAt(pct, ps, px0, py - 1, o);
+            px::drawTextAt(pct, ps, px0, py + 1, o);
+            px::drawTextAt(pct, ps, px0, py, Color{255, 248, 225, A(255.0f * textIn)});
+        }
+
+        // Rotating tip (picked at random on launch, rotates if the splash lingers).
+        {
+            const int tipIdx = (splashTipSeed_ + static_cast<int>(t / kSplashTipSeconds)) %
+                               kSplashTipCount;
+            const std::string label = tr(lang, "splashTip");
+            const std::string tip = tr(lang, "splashTip" + std::to_string(tipIdx + 1));
+            const px::TextStyle ts{17, false, 0.0f, false};
+            const px::TextStyle ls{17, true, 0.0f, false};
+            const float gap = 10.0f;
+            const float lw = px::textWidth(label, ls), tipW = px::textWidth(tip, ts);
+            const float x = cx - (lw + gap + tipW) * 0.5f;
+            const float inT = std::clamp((t - 0.5f) / 0.4f, 0.0f, 1.0f);
+            px::drawTextAt(label, ls, x, 580.0f, Color{212, 168, 67, A(230.0f * inT)});
+            px::drawTextAt(tip, ts, x + lw + gap, 580.0f, Color{214, 206, 178, A(210.0f * inT)});
+        }
+
+        // "Tap to skip": discoverable but quiet, shown after a short delay.
+        if (t > kSplashHintDelay) {
+            const float inH = std::clamp((t - kSplashHintDelay) / 0.4f, 0.0f, 1.0f);
+            const float breathe = 0.75f + 0.25f * std::sin(t * 3.0f);
+            centered(tr(lang, "splashSkip"), px::TextStyle{15, false, 0.0f, false}, 636.0f,
+                     Color{190, 182, 156, A(150.0f * inH * breathe)});
+        }
+
+        // Footer: version (left) and engine credit (right).
+        {
+            const px::TextStyle fs{13, false, 0.0f, false};
+            const Color fc{150, 146, 126, A(170.0f * textIn)};
+            const float margin = 32.0f, fy = 696.0f;
+            px::drawTextAt(std::string("v") + kAppVersion, fs, margin, fy, fc);
+            const std::string credit = tr(lang, "splashEngine");
+            px::drawTextAt(credit, fs, canvasW - margin - px::textWidth(credit, fs), fy, fc);
+        }
     }
     rlPopMatrix();
     EndTextureMode();
@@ -935,13 +1047,18 @@ void App::renderSplash(float dt) {
 
     // Leave once everything is warmed (and the logo had a moment to be seen),
     // when the player taps or presses a key to skip, or after a safety cap.
+    // Leaving is a short fade into Home (warm, so free) rather than a cut.
     // Skipped scenes simply stay cold: the cold-scene veil covers their first
     // draw later, so skipping only moves the cost, never breaks the flow.
-    const bool warmed = prewarmIndex_ >= kPrewarmCount;
-    const bool skipped = IsMouseButtonPressed(MOUSE_LEFT_BUTTON) ||
-                         GetTouchPointCount() > 0 || GetKeyPressed() != 0;
-    if ((warmed && splashClock_ >= 1.6f) || skipped || splashClock_ > 10.0f)
+    if (!splashLeaving_) {
+        const bool warmed = prewarmIndex_ >= kPrewarmCount;
+        const bool skipped = IsMouseButtonPressed(MOUSE_LEFT_BUTTON) ||
+                             GetTouchPointCount() > 0 || GetKeyPressed() != 0;
+        if ((warmed && splashClock_ >= 1.6f) || skipped || splashClock_ > 10.0f)
+            splashLeaving_ = true;
+    } else if (splashLeave_ >= 1.0f) {
         splashActive_ = false;
+    }
 }
 
 void App::drawPxScene(const Pointer& p, const char* prewarmTag) {

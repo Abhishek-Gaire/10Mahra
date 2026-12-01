@@ -97,6 +97,19 @@ const Table kEnglish = {
     {"joinHint", "Enter the host's IP or a short code, then connect:"},
     {"joinAddress", "IP / CODE"}, {"joinConnect", "CONNECT"},
     {"joinBad", "Invalid address or code"}, {"joinConnecting", "Connecting…"},
+    // Splash screen: status lines follow the pre-warm order, then tips.
+    {"splashHome", "Setting the table..."}, {"splashLobby", "Gathering players..."},
+    {"splashHost", "Preparing the host room..."}, {"splashSettings", "Tuning the settings..."},
+    {"splashStats", "Counting the scores..."}, {"splashHowTo", "Reading the rules..."},
+    {"splashJoin", "Opening the join screen..."}, {"splashReady", "Ready!"},
+    {"splashSkip", "Tap to skip"}, {"splashTip", "Tip"},
+    {"splashEngine", "Powered by raylib"},
+    {"splashTip1", "Follow the led suit if you can; if not, play any card."},
+    {"splashTip2", "Win three 10s and your team wins at once."},
+    {"splashTip3", "All four 10s is a sweep!"},
+    {"splashTip4", "The player right of the dealer picks trump."},
+    {"splashTip5", "Trump can be led at any time."},
+    {"splashTip6", "Tied on tens? Most captured cards wins."},
 };
 
 const Table kNepali = {
@@ -189,6 +202,19 @@ const Table kNepali = {
     {"joinHint", "होस्टको IP वा छोटो कोड लेख्नुहोस्, त्यसपछि जडान गर्नुहोस्:"},
     {"joinAddress", "IP / कोड"}, {"joinConnect", "जडान गर्नुहोस्"},
     {"joinBad", "ठेगाना वा कोड मान्य छैन"}, {"joinConnecting", "जडान हुँदैछ…"},
+    // Splash screen: status lines follow the pre-warm order, then tips.
+    {"splashHome", "टेबल सजाउँदै…"}, {"splashLobby", "खेलाडीहरू जम्मा गर्दै…"},
+    {"splashHost", "होस्ट कोठा तयार गर्दै…"}, {"splashSettings", "सेटिङ्ग्स मिलाउँदै…"},
+    {"splashStats", "स्कोर गन्दै…"}, {"splashHowTo", "नियम पढ्दै…"},
+    {"splashJoin", "जोड्ने स्क्रिन खोल्दै…"}, {"splashReady", "तयार!"},
+    {"splashSkip", "छोड्न ट्याप गर्नुहोस्"}, {"splashTip", "सुझाव"},
+    {"splashEngine", "raylib द्वारा सञ्चालित"},
+    {"splashTip1", "सकेसम्म सुरु भएकै रङ फलो गर्नुहोस्; नभए जुनसुकै पत्ता खेल्न सकिन्छ।"},
+    {"splashTip2", "तीन वटा दस जित्नुभयो भने तपाईंको टोली तुरुन्तै जित्छ।"},
+    {"splashTip3", "चारै दस जित्नु स्वीप हो!"},
+    {"splashTip4", "डिलरको दायाँका खेलाडीले ट्रम्प छान्छन्।"},
+    {"splashTip5", "ट्रम्पको पत्ता जुनसुकै बेला चलाउन सकिन्छ।"},
+    {"splashTip6", "दुई–दुई दस भए, बढी पत्ता जितेको टोली विजयी हुन्छ।"},
 };
 
 const std::string kEmpty;
