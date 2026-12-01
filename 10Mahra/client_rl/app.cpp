@@ -691,11 +691,17 @@ void App::update(float dt) {
         if (focused) {
             UnloadRenderTexture(target_);
             target_ = LoadRenderTexture(canvasWidth(), kVirtualHeight);
-            if (!IsAudioDeviceReady()) {
-                InitAudioDevice();
-                soundBank().unload();
-                soundBank().load();
-            }
+            // Android can close the miniaudio/AAudio stream while the Activity
+            // is paused (device switch / frozen app). IsAudioDeviceReady() only
+            // tracks raylib's own init flag and cannot notice, so rebuild the
+            // audio stack unconditionally. unload() -> stopMusic() drops the
+            // music stream as well, so restart it by hand: startMusic() is
+            // otherwise only wired to the welcome/settings host events.
+            soundBank().unload();
+            if (IsAudioDeviceReady()) CloseAudioDevice();
+            InitAudioDevice();
+            soundBank().load();
+            soundBank().startMusic(static_cast<float>(state_.settings().music));
         }
     }
     const bool keepAwake = focused && state_.scene() == Scene::Gameplay;
@@ -728,13 +734,13 @@ void App::render() {
     }
     // quarter steps keep the cache rebuilds rare while the window is being resized
     px::setRasterScale(std::clamp(std::ceil(scale * 4.0f) / 4.0f, 1.0f, 3.0f), scale);
-    // Panels are rasterised at up to 2x; drop the previous scene's shape textures
-    // so visiting every screen does not accumulate them. Text textures are kept.
-    const int sceneKey = static_cast<int>(state_.scene()) * 2 + (joinOpen_ ? 1 : 0);
-    if (sceneKey != pxCacheScene_) {
-        if (pxCacheScene_ >= 0) px::clearShapeCaches();
-        pxCacheScene_ = sceneKey;
-    }
+    // The shape cache is a byte-budgeted LRU (px::tickFrame below): it keeps
+    // every screen's rasterised panels/cards across scene changes. Re-rasterising
+    // a whole scene after a wipe stalled the Android render thread for hundreds
+    // of milliseconds, which looked like the app ignoring the tap (the CPU
+    // rasteriser costs grow with canvas size and shapeScale, up to 3x on phones).
+    // Only theme / raster-scale changes clear it now, inside px itself.
+    px::tickFrame();
 
     const float w = static_cast<float>(tw);
     const float h = static_cast<float>(th);

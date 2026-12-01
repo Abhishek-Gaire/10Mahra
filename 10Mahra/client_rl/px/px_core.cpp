@@ -1,6 +1,7 @@
 #include "px_core.hpp"
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
 #include <cstring>
 #include <map>
@@ -249,7 +250,14 @@ std::map<std::string, TextTex> g_text;
 float g_rasterScale = 1.f;   // text raster scale (see setRasterScale)
 float g_shapeScale = 1.f;    // card/box raster scale (mirrors g_rasterScale)
 float g_deviceScale = 1.f;   // screen px per design px
-std::map<std::string, Texture2D> g_tex;
+struct TexEntry { Texture2D tex{}; std::size_t bytes = 0; unsigned used = 0; };
+std::map<std::string, TexEntry> g_tex;
+std::size_t g_texBytes = 0;  // resident uploaded bytes (LRU budget, see cached())
+unsigned g_pxFrame = 0;      // bumped by tickFrame(); g_tex last-use stamps
+
+// The distinct widget/card keys are few and stable, so the cache normally
+// plateaus well below this. The budget guards pathological layouts.
+constexpr std::size_t kTexBudget = 160u * 1024 * 1024;
 
 bool loadFace(Face& f, const std::string& path) {
     // fopen(), not std::ifstream: raylib's Android build wraps fopen to read
@@ -415,10 +423,35 @@ void setRasterScale(float raster, float device) {
 float shapeScale() { return g_shapeScale; }
 
 Texture2D& cached(const std::string& key, const std::function<Canvas()>& make) {
-    auto it = g_tex.find(key); if (it != g_tex.end()) return it->second;
-    Canvas c = make(); return g_tex.emplace(key, c.upload()).first->second;
+    auto it = g_tex.find(key);
+    if (it != g_tex.end()) { it->second.used = g_pxFrame; return it->second.tex; }
+    Canvas c = make();
+    TexEntry e{};
+    e.tex = c.upload();
+    e.used = g_pxFrame;
+    e.bytes = static_cast<std::size_t>(e.tex.width) * static_cast<std::size_t>(e.tex.height) * 4u;
+    g_texBytes += e.bytes;
+    auto [ins, _] = g_tex.emplace(key, e);
+    // Evict stalest textures while over budget, but never ones touched this frame.
+    while (g_texBytes > kTexBudget && g_tex.size() > 1) {
+        auto oldest = g_tex.end();
+        for (auto jt = g_tex.begin(); jt != g_tex.end(); ++jt)
+            if (jt->second.used != g_pxFrame &&
+                (oldest == g_tex.end() || jt->second.used < oldest->second.used))
+                oldest = jt;
+        if (oldest == g_tex.end()) break;
+        g_texBytes -= oldest->second.bytes;
+        UnloadTexture(oldest->second.tex);
+        g_tex.erase(oldest);
+    }
+    return ins->second.tex;
 }
-void clearShapeCaches() { for (auto& kv : g_tex) UnloadTexture(kv.second); g_tex.clear(); }
+void tickFrame() { ++g_pxFrame; }
+void clearShapeCaches() {
+    for (auto& kv : g_tex) UnloadTexture(kv.second.tex);
+    g_tex.clear();
+    g_texBytes = 0;
+}
 void clearCaches() { clearShapeCaches(); for (auto& kv : g_text) UnloadTexture(kv.second.tex); g_text.clear(); }
 
 } // namespace px

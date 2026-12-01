@@ -94,8 +94,12 @@ int lineDesc(const std::string& t, const TextStyle& s);
 // texture cache so each distinct look is rasterised once
 Texture2D& cached(const std::string& key, const std::function<Canvas()>& make);
 void clearCaches();
-// Drop only the cached canvas textures (cards, panels), keeping the text atlas
-// textures. Used on a scene change so full-resolution panels do not pile up.
+// Bump the cache's LRU clock (call once per rendered frame). Textures unused
+// for many frames are evicted only when the byte budget is exceeded, so scene
+// changes no longer force a full re-rasterisation of the new screen.
+void tickFrame();
+// Drop ALL cached canvas textures (cards, panels), keeping the text atlas
+// textures. Only for theme/raster-scale changes, which change what every key means.
 void clearShapeCaches();
 
 } // namespace px
