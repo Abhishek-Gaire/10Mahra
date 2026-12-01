@@ -358,11 +358,10 @@ void Ui::home() {
     float menuTop = tgTop + lh(tag, tg) + clampf(H * .04f, 20, 40), gap = clampf(H * .012f, 6, 10);
     // wood buttons: play / join (#24) / settings / stats / how-to / host info
     TextStyle bs = TS(clampf(W * .022f, 15.2f, 24.f), true, clampf(W * .022f, 15.2f, 24.f) * .07f);
-    float bw = std::max(clampf(W * .30f, 210, 330), 0.f), bh = 12 + lh("PLAY", bs), by0 = menuTop;
+    float bw = std::max(clampf(W * .30f, 210, 330), 0.f), bh = 12 + lh("PLAY", bs);
     const char* ids[7] = { "btn-play", "btn-join", "btn-settings", "btn-stats", "btn-howto",
                           "btn-host", "btn-bt-host" };
     const char* keys[7] = { "play", "join", "settings", "stats", "howTo", "host", "btHost" };
-    const int count = S->btAvailable ? 7 : 6;  // #35: Bluetooth host on Android only
 
     // match length picker, drawn centred on `cx` starting at `top`; returns its bottom edge
     auto matchPicker = [&](float cx, float top) -> float {
@@ -385,11 +384,10 @@ void Ui::home() {
         return oTop + bh2;
     };
 
-    // Landscape (PC window, phone held sideways): two columns instead of one tall stack.
-    //   left  = play group   : PLAY, JOIN | HOST, BLUETOOTH HOST
+    // The game is landscape-only: two columns instead of one tall stack.
+    //   left  = play group   : PLAY, JOIN | HOST, BLUETOOTH HOST   (#35: Bluetooth host on Android only)
     //   right = match length + info group : SETTINGS, STATS, HOW TO PLAY
-    // Portrait / narrow windows keep the original single column.
-    if (W >= H * 1.3f) {
+    {
         const int leftIdx[4] = { 0, 1, 5, 6 };   // play, join, host, bt-host
         const int rightIdx[3] = { 2, 3, 4 };     // settings, stats, how-to
         const int nLeft = S->btAvailable ? 4 : 3;
@@ -424,13 +422,6 @@ void Ui::home() {
             const int i = rightIdx[k];
             woodButton(ids[i], hits, rx, ry, colW, rbh, t(keys[i]), bs, M, Down);
             ry += rbh + gap; }
-    } else {
-        for (int i = 0; i < count; ++i) {
-            float w = std::max(bw, textWidth(t(keys[i]), bs) + 4 + 88);
-            if (i == 0) goldButton(ids[i], hits, (W - w) / 2, by0, w, bh, t(keys[i]), bs, M, Down);   // primary action
-            else woodButton(ids[i], hits, (W - w) / 2, by0, w, bh, t(keys[i]), bs, M, Down);
-            by0 += bh + gap + (i == 1 ? 12.f : 0.f); }                                                 // extra gap: play group | info group
-        matchPicker(W / 2.f, by0 - gap + 16);
     }
     // #12: the LAN address / join QR lives on its own Host screen, not on Home.
     // Latin part goes through the crisp font; only the Devanagari word uses the
@@ -504,7 +495,7 @@ static void drawDashRow(float x, float y, float w, P col) {
 // A stepper: "<" steps to the previous value, ">" (or anywhere else on the box)
 // to the next one, so the control no longer pretends to open a list.
 // The "<" zone is registered first as "<id>-prev" so it wins the hit test.
-static void selectBox(std::vector<HitRect>& hits, const std::string& id, float x, float y, float w, float h, const std::string& text, Vector2 m, const char* icon = nullptr) {
+static void selectBox(std::vector<HitRect>& hits, const std::string& id, float x, float y, float w, float h, const std::string& text, Vector2 m, const char* icon = nullptr, float fontSize = 0.f) {
     Rectangle r{ (float)snap(x), (float)snap(y), (float)(snap(x + w) - snap(x)), (float)(snap(y + h) - snap(y)) };
     const float zone = 28.f;
     Texture2D& tx = cached("sel" + std::to_string((int)r.width) + "x" + std::to_string((int)r.height), [&] {
@@ -517,7 +508,7 @@ static void selectBox(std::vector<HitRect>& hits, const std::string& id, float x
     const Rectangle prev{ r.x, r.y, zone, r.height }, next{ r.x + r.width - zone, r.y, zone, r.height };
     if (CheckCollisionPointRec(m, prev)) DrawRectangleRounded(prev, .3f, 4, C(g_pal.gold, .16f));
     else if (CheckCollisionPointRec(m, next)) DrawRectangleRounded(next, .3f, 4, C(g_pal.gold, .16f));
-    TextStyle ts = TS(16);
+    TextStyle ts = fontSize > 0.f ? TS(fontSize, true) : TS(16);   // settings passes a size: bolder, larger values
     // Long labels (e.g. "Same dealer deals again") must fit between the arrows,
     // not overlap the right one. Shrink just this label when needed.
     const float avail = r.width - 2.f * zone - 6.f;
@@ -533,11 +524,11 @@ static void selectBox(std::vector<HitRect>& hits, const std::string& id, float x
     hits.push_back({ id + "-prev", prev, -1, true });
     hits.push_back({ id, r, -1, true });
 }
-static void textInput(std::vector<HitRect>& hits, const std::string& id, float x, float y, float w, float h, const std::string& text, bool focus, int maxLen = 0, float time = 0.f) {
+static void textInput(std::vector<HitRect>& hits, const std::string& id, float x, float y, float w, float h, const std::string& text, bool focus, int maxLen = 0, float time = 0.f, float fontSize = 0.f) {
     Rectangle r{ (float)snap(x), (float)snap(y), (float)(snap(x + w) - snap(x)), (float)(snap(y + h) - snap(y)) };
     drawBox(std::string(focus ? "txtf" : "txt") + std::to_string((int)r.width) + "x" + std::to_string((int)r.height), r.x, r.y, r.width, r.height, 6,
             focus ? rgb(0x1A0F07) : rgb(g_pal.panel), focus ? rgb(g_pal.gold) : rgb(g_pal.border), focus ? 2.f : 1.f);
-    TextStyle ts = TS(16); float tw = textTop(text, ts, r.x + 11, r.y + (r.height - lh(text, ts)) / 2.f, C(g_pal.cream));
+    TextStyle ts = TS(fontSize > 0.f ? fontSize : 16.f); float tw = textTop(text, ts, r.x + 11, r.y + (r.height - lh(text, ts)) / 2.f, C(g_pal.cream));
     if (focus && std::fmod(time, 1.f) < .6f) DrawRectangle((int)(r.x + 11 + tw), (int)(r.y + 10), 1, (int)r.height - 20, C(g_pal.cream));   // blinking caret
     if (focus && maxLen > 0) {
         const std::string cnt = std::to_string((int)text.size()) + "/" + std::to_string(maxLen);
@@ -548,7 +539,7 @@ static void textInput(std::vector<HitRect>& hits, const std::string& id, float x
 }
 // Slider of width `w` (box height 20): 8px track, 19px gold thumb with a dark rim.
 // If `readoutRight` > 0 the value is printed as a percentage, right-aligned to that x.
-static void rangeInput(std::vector<HitRect>& hits, const std::string& id, float x, float y, float v, float w = 238.f, float readoutRight = -1.f) {
+static void rangeInput(std::vector<HitRect>& hits, const std::string& id, float x, float y, float v, float w = 238.f, float readoutRight = -1.f, float fontSize = 14.f) {
     const int iw = (int)std::lround(w);
     Texture2D& tx = cached("range" + std::to_string(iw) + "_" + std::to_string(snap(v * 1000)), [&] {
         Canvas c(iw, 20); float tx0 = 1, tw = w - 2, ty = 6, th = 8; float cx = 10 + v * (w - 20);
@@ -557,7 +548,7 @@ static void rangeInput(std::vector<HitRect>& hits, const std::string& id, float 
     DrawTexture(tx, snap(x), snap(y), WHITE);
     if (readoutRight > 0.f) {
         const std::string pct = std::to_string((int)std::lround(v * 100.f)) + "%";
-        TextStyle ts = TS(14.f); const float tw = textWidth(pct, ts);
+        TextStyle ts = TS(fontSize); const float tw = textWidth(pct, ts);
         textTop(pct, ts, readoutRight - tw, snap(y) + (20 - lh(pct, ts)) / 2.f, C(g_pal.cream, .9f));
     }
     hits.push_back({ id, { (float)snap(x), (float)snap(y), (float)iw, 20 }, -1, true });
@@ -628,12 +619,12 @@ static void settingsIcon(const std::string& key, float x, float y, float box) {
 // one gold. Every segment is its own hit (`<id>-<i>`) so a tap sets the value
 // directly; the base `<id>` keeps cycling for keyboard/tests (see px_hits.cpp).
 static void segmented(std::vector<HitRect>& hits, const std::string& id, float x, float y, float w, float h,
-                      const std::vector<std::string>& labels, int selected, Vector2 m) {
+                      const std::vector<std::string>& labels, int selected, Vector2 m, float fontSize = 0.f) {
     const int n = (int)labels.size(); if (n <= 0) return;
     const float sw = w / n;
     drawBox("segc" + id + std::to_string(snap(w)) + "x" + std::to_string(snap(h)) + "_" + std::to_string(n),
             x, y, w, h, 8, rgb(0, .28f), rgb(g_pal.border), 1);
-    TextStyle ts = TS(std::clamp(h * .36f, 11.f, 15.f));
+    TextStyle ts = TS(fontSize > 0.f ? fontSize : std::clamp(h * .36f, 11.f, 15.f));
     for (int i = 0; i < n; ++i) {
         Rectangle sr{ x + i * sw + 2.f, y + 2.f, sw - 4.f, h - 4.f };
         const bool act = i == selected, hov = CheckCollisionPointRec(m, sr);
@@ -652,40 +643,54 @@ static void segmented(std::vector<HitRect>& hits, const std::string& id, float x
 // ───────────────────────────── SETTINGS ─────────────────────────────
 void Ui::settings() {
     drawBg(homeBg(W, H, false, true), false);   // logo is drawn inside the panel
-    backButton(hits, "btn-back", M);
-    const bool twoCol = W >= 1000;   // wide windows: two columns, no scrolling at 1280x720
-    float gap = clampf(H * .017f, 10, 18); const float pad = clampf(W * .022f, 14, 26), pw = twoCol ? std::min(1020.f, W * .94f) : std::min(560.f, W * .92f), maxH = H * .94f;
-    const float gutter = 32.f, inner = pw - 4 - 2 * pad, colInner = twoCol ? (inner - gutter) / 2 : inner;
-    const float colW = (colInner - 12) / 2, rowFS = clampf(W * .0165f, 14.f, 16.5f);
-    // Controls get the wider share of each column: "Same dealer deals again" no longer has to shrink.
-    const float ctlW = colW + 30.f, labW = colW - 24.f, iconW = 27.f;   // icon box + gap
-    TextStyle rl = TS(rowFS);
+    // Landscape-only: two columns of section "cards". Text is larger than on the other screens because this
+    // is the screen with the most labels; "(hint)" parts of a label go on a small second line.
+    float gap = clampf(H * .017f, 10, 18); const float pad = clampf(W * .022f, 14, 26), pw = std::min(1180.f, W * .94f), maxH = H * .94f;
+    const float gutter = 40.f, inner = pw - 4 - 2 * pad, colInner = (inner - gutter) / 2;
+    const float colW = (colInner - 12) / 2, rowFS = clampf(W * .0150f, 16.f, 19.f), ctlFS = rowFS - 1.5f, hintFS = rowFS - 4.5f;
+    const float ctlW = colW + 30.f, iconW = 27.f;                 // controls get the wider share of each column
+    const float segH = 40.f, boxH = 44.f, inH = 44.f;
+    const Color labCol = C(0xF6E7C8), hintCol = C(0xF6E7C8, .62f);   // brighter than the old dim gold
+    TextStyle nl = TS(rowFS - 3.5f);                              // caption above a name field
+    const float nameRowH = lh("Ag", nl) + 4.f + inH;
+    // Toggles only need room for the switch; every other row shares its column with a control.
+    auto labAvail = [&](const std::string& key) { return (key == "mustHoldTrump" || key == "requireFaceCard" ? colInner - 44.f - 20.f : colW - 24.f) - iconW; };
+    struct Lab { std::string main, hint; float mfs = 0, hfs = 0, h = 0; };
+    auto labelOf = [&](const std::string& key) {
+        Lab L; const std::string full = t(key); const size_t p = full.find(" (");
+        L.main = p == std::string::npos ? full : full.substr(0, p);
+        L.hint = p == std::string::npos ? std::string() : full.substr(p + 1);   // "(sweep = one)"
+        const float av = labAvail(key);
+        L.mfs = rowFS; while (L.mfs > 12.f && textWidth(L.main, TS(L.mfs)) > av) L.mfs -= .5f;
+        L.hfs = hintFS; while (L.hfs > 11.f && !L.hint.empty() && textWidth(L.hint, TS(L.hfs)) > av) L.hfs -= .5f;
+        L.h = (float)lh(L.main, TS(L.mfs)) + (L.hint.empty() ? 0.f : (float)lh(L.hint, TS(L.hfs)) + 1.f);
+        return L; };
     struct Row { std::string key; float h; };
-    auto labelH = [&](const std::string& s) { float w = textWidth(s, rl); return w > labW - iconW ? 2 * lh(s, rl) : lh(s, rl); };
     // Keys starting with '#' are section headers (translation key = the rest).
-    std::vector<Row> rows = { {"#secAudio", 0}, {"music", 22}, {"sfx", 22},
-        {"#secGame", 0}, {"speed", 42}, {"language", 37},
-        {"#secPlayers", 0}, {"yourName", 40}, {"westName", 40}, {"northName", 40}, {"eastName", 40},
-        {"#secRules", 0}, {"startingDealer", 42}, {"dealerRotation", 42}, {"tieRule", 42}, {"matchLength", 0}, {"mustHoldTrump", 24}, {"requireFaceCard", 0},
-        {"#secAI", 0}, {"aiDifficulty", 42}, {"aiMemory", 42} };
+    std::vector<Row> rows = { {"#secAudio", 0}, {"music", 28}, {"sfx", 28},
+        {"#secGame", 0}, {"speed", 46}, {"language", 46},
+        {"#secPlayers", 0}, {"nameRow1", 0}, {"nameRow2", 0},
+        {"#secRules", 0}, {"startingDealer", 46}, {"dealerRotation", 48}, {"tieRule", 48}, {"matchLength", 48}, {"mustHoldTrump", 30}, {"requireFaceCard", 30},
+        {"#secAI", 0}, {"aiDifficulty", 46}, {"aiMemory", 48} };
     size_t splitIdx = rows.size();   // first row of the right-hand column
     for (size_t i = 0; i < rows.size(); ++i) if (rows[i].key == "#secRules") splitIdx = i;
-    TextStyle secS = TS(14.f, true, 14.f * .14f);
+    TextStyle secS = TS(16.f, true, 16.f * .16f);
     const float secH = (float)lh("A", secS) + 6.f;
     TextStyle h2s = TS(clampf(W * .026f, 19.2f, 27.2f), true, clampf(W * .026f, 19.2f, 27.2f) * .14f);
-    float h2h = (float)lh(t("settings"), h2s), content = 0.f;
-    float btnH = 2 + 20 + lh(t("reset"), TS(16, false, 1.28f));
-    const float askH = (float)lh(t("resetAsk"), TS(16)) + 10.f;   // always reserved, so the panel never jumps
+    // Reset lives in the title row (top right) so it no longer eats height at the bottom.
+    TextStyle rs = TS(15, false, 15 * .06f);
+    const float btnH = 2 + 14 + lh(t("reset"), rs);
+    const float h2h = (float)lh(t("settings"), h2s), hdrH = std::max(h2h, btnH);
+    float content = 0.f;
     auto measure = [&]() {   // idempotent: row heights depend on labels, not on the gap
         float colH[2] = { 0.f, 0.f };   // per-column content height
-    for (size_t i = 0; i < rows.size(); ++i) { Row& r = rows[i];
-        const int cc = (twoCol && i >= splitIdx) ? 1 : 0;
-        const bool colTop = i == 0 || (twoCol && i == splitIdx);
-        if (r.key[0] == '#') { r.h = secH + (colTop ? 0.f : gap * .7f); colH[cc] += r.h + 6.f; continue; }   // header: extra air above all but a column's first
-        float lhh = labelH(t(r.key)); if (r.h == 0) r.h = std::max(lhh, (r.key == "matchLength" ? 42.f : 24.f)); else r.h = std::max(r.h, lhh); colH[cc] += r.h + gap; }
-    float c = h2h + 6 + gap; c += twoCol ? std::max(colH[0], colH[1]) : colH[0] + colH[1];
-        return c + btnH + askH;
-    };
+        for (size_t i = 0; i < rows.size(); ++i) { Row& r = rows[i];
+            const int cc = i >= splitIdx ? 1 : 0;
+            const bool colTop = i == 0 || i == splitIdx;
+            if (r.key[0] == '#') { r.h = secH + (colTop ? 0.f : 14.f); colH[cc] += r.h + 6.f; continue; }   // header: extra air above all but a column's first
+            if (r.key.rfind("nameRow", 0) == 0) { r.h = nameRowH; colH[cc] += r.h + gap; continue; }
+            r.h = std::max(r.h, labelOf(r.key).h); colH[cc] += r.h + gap; }
+        return hdrH + 6 + gap + std::max(colH[0], colH[1]); };
     content = measure();
     while (content + 4 + 2 * pad > maxH && gap > 6.f) { gap -= 1.f; content = measure(); }   // fit the window before resorting to scrolling
     float ph = std::min(maxH, content + 4 + 2 * pad), px_ = (W - pw) / 2.f, py = (H - ph) / 2.f;
@@ -699,19 +704,62 @@ void Ui::settings() {
         ringRR(c, x, y, w, h, r, 2 * s, rgb(g_pal.border)); return c; });
     drawScaledTex(panel, pr.x - 80, pr.y - 60, pr.width + 160, pr.height + 200);
     drawPanelLogo(*this, pr);
-    // The title stays pinned; only the rows below it scroll. The scroll limit is
+    // The title row stays pinned; only the rows below it scroll. The scroll limit is
     // derived from the real content height instead of a hard-coded constant.
-    const float sTop = py + 2 + pad + h2h + 6;                         // top of the scrolling viewport
+    const float sTop = py + 2 + pad + hdrH + 6;                        // top of the scrolling viewport
     const float sH = std::max(0.f, py + ph - 2 - sTop);                // its height
-    const float scrollMax = std::max(0.f, (content - h2h - 6) + pad - sH);
+    const float scrollMax = std::max(0.f, (content - hdrH - 6) + pad - sH);
     const float scroll = clampf(S->settingsScroll, 0.f, scrollMax);
     settingsScrollMax = scrollMax;
     const Rectangle view{ pr.x + 2, std::round(sTop), pr.width - 4, std::round(sH) };
     settingsView = view;
-    textCenter(t("settings"), h2s, W / 2.f, py + 2 + pad, C(0xE8C98A));
+    const float hy = py + 2 + pad, hRight = px_ + pw - 2 - pad;
+    textCenter(t("settings"), h2s, W / 2.f, hy + (hdrH - h2h) / 2.f, C(0xE8C98A));
+    // Reset is a quiet secondary button and asks before wiping anything.
+    auto smallBtn = [&](const std::string& hid, float bx, float by, float bw, float bh2, const std::string& label, P fill, P hoverFill, P border) {
+        Rectangle rr{ (float)snap(bx), (float)snap(by), (float)(snap(bx + bw) - snap(bx)), (float)(snap(by + bh2) - snap(by)) };
+        const bool hov = CheckCollisionPointRec(M, rr);
+        drawBox("rstb" + hid + (hov ? "h" : "n") + std::to_string((int)rr.width) + "x" + std::to_string((int)rr.height),
+                rr.x, rr.y, rr.width, rr.height, 8, hov ? hoverFill : fill, border, 1.5f);
+        TextStyle bts = TS(15, true, 15 * .06f); const float btw = textWidth(label, bts);
+        textTop(label, bts, rr.x + (rr.width - btw) / 2.f, rr.y + (rr.height - lh(label, bts)) / 2.f, C(g_pal.buttonText));
+        hits.push_back({ hid, rr, -1, true }); };
+    const float btnY = hy + (hdrH - btnH) / 2.f;
+    if (!S->confirmReset) {
+        const float rw = textWidth(t("reset"), rs) + 36 + 4;
+        smallBtn("btn-reset", hRight - rw, btnY, rw, btnH, t("reset"), rgb(0, .22f), rgb(0, .45f), rgb(g_pal.border));
+    } else {
+        const float noW = textWidth(t("no"), rs) + 36, yesW = textWidth(t("yes"), rs) + 36, gap2 = 10.f;
+        const float yesX = hRight - yesW, noX = yesX - gap2 - noW;
+        smallBtn("btn-reset-no", noX, btnY, noW, btnH, t("no"), rgb(0, .22f), rgb(0, .45f), rgb(g_pal.border));
+        smallBtn("btn-reset-yes", yesX, btnY, yesW, btnH, t("yes"), rgb(0x7a1f2b), rgb(0x9a2a38), rgb(0xC9553F));
+        const std::string ask = t("resetAsk");
+        const float askAvail = (noX - 14.f) - (W / 2.f + textWidth(t("settings"), h2s) / 2.f + 20.f);   // keep clear of the title
+        TextStyle as = TS(15.f); while (as.size > 11.f && textWidth(ask, as) > askAvail) as.size -= .5f;
+        textTop(ask, as, noX - 14.f - textWidth(ask, as), hy + (hdrH - lh(ask, as)) / 2.f, C(0xE8C98A));
+    }
     beginClip((int)view.x, (int)view.y, (int)view.width, (int)view.height);
     const float xBase = px_ + 2 + pad;
     float y = sTop + gap - scroll;
+    // Section cards: dark rounded plates behind each section. A first pass walks the rows exactly like
+    // the draw loop below (same cursor rules) to find where each section starts and ends.
+    {
+        float cy2[2] = { y, y }, cardTop[2] = { 0, 0 }; bool open[2] = { false, false };
+        auto closeCard = [&](int cc) {
+            if (!open[cc]) return;
+            open[cc] = false;
+            const float cxl = xBase + cc * (colInner + gutter) - 12.f, bottom = cy2[cc] - gap + 8.f;
+            const Rectangle cr{ std::round(cxl), std::round(cardTop[cc]), colInner + 24.f, std::round(bottom - cardTop[cc]) };
+            const float rr = 20.f / std::min(cr.width, cr.height);   // 10px corner radius
+            DrawRectangleRounded(cr, rr, 8, C(0, .16f));
+            DrawRectangleRoundedLinesEx(cr, rr, 8, 1.f, C(g_pal.border, .55f)); };
+        for (size_t i = 0; i < rows.size(); ++i) {
+            const int cc = i >= splitIdx ? 1 : 0;
+            if (rows[i].key[0] == '#') { closeCard(cc); cardTop[cc] = cy2[cc] + (rows[i].h - secH) - 8.f; open[cc] = true; cy2[cc] += rows[i].h + 6.f; }
+            else cy2[cc] += rows[i].h + gap;
+        }
+        closeCard(0); closeCard(1);
+    }
     float yc[2] = { y, y };          // running y of the left / right column
     const size_t hitStart = hits.size();
     const char* speeds[] = { "Slow", "Normal", "Fast" }; const char* dealers[] = { "South", "West", "North", "East" };
@@ -720,75 +768,61 @@ void Ui::settings() {
     std::string mlen = S->matchSelect == 0 ? t("unlimited") : std::to_string(S->matchSelect);
     for (size_t i = 0; i < rows.size(); ++i) {
         const Row& r = rows[i];
-        const bool rightCol = twoCol && i >= splitIdx;
+        const bool rightCol = i >= splitIdx;
         float& y = yc[rightCol ? 1 : 0];                                   // this row's column cursor
         const float x0 = xBase + (rightCol ? colInner + gutter : 0.f), cx0 = x0 + colInner - ctlW;
-        if (r.key[0] == '#') {   // section header: small gold caps + hairline to the right edge
+        if (r.key[0] == '#') {   // section header: gold caps + hairline to the right edge
             const std::string sec = upper(t(r.key.substr(1)));
             const float sy = y + r.h - secH, tw = textWidth(sec, secS);
             textTop(sec, secS, x0, sy + 3.f, C(g_pal.gold));
             DrawRectangle((int)(x0 + tw + 10), (int)(sy + secH / 2.f), std::max(0, (int)(colInner - tw - 10)), 1, C(g_pal.border, .9f));
             y += r.h + 6.f; continue;
         }
+        if (r.key.rfind("nameRow", 0) == 0) {   // 2x2 name grid: caption above each field (You | North, West | East)
+            const bool first = r.key == "nameRow1";
+            const int idxs[2] = { first ? 0 : 1, first ? 2 : 3 };
+            const float cell = (colInner - 14.f) / 2.f, capH = (float)lh("Ag", nl);
+            for (int c2 = 0; c2 < 2; ++c2) {
+                const int ni = idxs[c2]; const float cxl = x0 + c2 * (cell + 14.f);
+                const std::string kk = ni == 0 ? "yourName" : ni == 1 ? "westName" : ni == 2 ? "northName" : "eastName";
+                settingsIcon(kk, cxl, y + (capH - 16.f) / 2.f, 16.f);
+                textTop(t(kk), nl, cxl + 22.f, y, labCol);
+                textInput(hits, "name-" + std::to_string(ni), cxl, y + capH + 4.f, cell, inH, S->names[ni], S->focusName == ni, 20, S->time, ctlFS);
+            }
+            y += r.h + gap; continue;
+        }
         settingsIcon(r.key, x0, y + (r.h - 18.f) / 2.f, 18.f);   // small icon beside every value row
-        std::string lab = t(r.key); int lines = textWidth(lab, rl) > labW - iconW ? 2 : 1;
-        float ly = y + (r.h - lines * lh(lab, rl)) / 2.f;
-        if (lines == 1) textTop(lab, rl, x0 + iconW, ly, C(0xE8C98A));
-        else { // wrap at the last space that fits
-            std::string a = lab, b; size_t cut = lab.size(); while (cut > 0 && textWidth(lab.substr(0, cut), rl) > labW - iconW) cut = lab.rfind(' ', cut - 1);
-            a = lab.substr(0, cut); b = lab.substr(cut + 1); textTop(a, rl, x0 + iconW, ly, C(0xE8C98A)); textTop(b, rl, x0 + iconW, ly + lh(a, rl), C(0xE8C98A)); }
+        { const Lab L = labelOf(r.key); float ly = y + (r.h - L.h) / 2.f;
+          textTop(L.main, TS(L.mfs), x0 + iconW, ly, labCol);
+          if (!L.hint.empty()) textTop(L.hint, TS(L.hfs), x0 + iconW, ly + lh(L.main, TS(L.mfs)) + 1.f, hintCol); }
         float cy = y + r.h / 2.f; const std::string& k = r.key;
-        if (k == "music") rangeInput(hits, "music", cx0 + 2, std::ceil(cy - 10), S->music, ctlW - 4 - 46, cx0 + ctlW);
-        else if (k == "sfx") rangeInput(hits, "sfx", cx0 + 2, std::ceil(cy - 10), S->sfx, ctlW - 4 - 46, cx0 + ctlW);
-        else if (k == "speed") segmented(hits, "speed", cx0, cy - 18, ctlW, 36,
-                                         { speeds[0], speeds[1], speeds[2] }, S->speed, M);
+        if (k == "music") rangeInput(hits, "music", cx0 + 2, std::ceil(cy - 10), S->music, ctlW - 4 - 58, cx0 + ctlW, ctlFS);
+        else if (k == "sfx") rangeInput(hits, "sfx", cx0 + 2, std::ceil(cy - 10), S->sfx, ctlW - 4 - 58, cx0 + ctlW, ctlFS);
+        else if (k == "speed") segmented(hits, "speed", cx0, cy - segH / 2, ctlW, segH,
+                                         { speeds[0], speeds[1], speeds[2] }, S->speed, M, ctlFS);
         else if (k == "language") {
-            TextStyle ls = TS(15.f, true), lr = TS(15.f); float wE = textWidth("English", ls) + 30, wN = textWidth("नेपाली", TS(15.f, !S->nepali ? false : true)) + 30;
-            float xN = cx0 + ctlW - wN, xE = xN - 10 - wE; bool en = !S->nepali; float bh = 37;
+            TextStyle ls = TS(ctlFS, true); float wE = textWidth("English", ls) + 34, wN = textWidth("नेपाली", TS(ctlFS, S->nepali)) + 34;
+            float xN = cx0 + ctlW - wN, xE = xN - 10 - wE; bool en = !S->nepali; float bh = 40;
             auto btn = [&](const std::string& id, float x, float w, bool act, const std::string& txt) {
                 Rectangle rr{ (float)snap(x), (float)snap(cy - bh / 2), (float)(snap(x + w) - snap(x)), bh };
                 drawBox(std::string("lang") + (act ? "a" : "n") + std::to_string((int)rr.width), rr.x, rr.y, rr.width, rr.height, 6, act ? rgb(g_pal.gold) : rgb(g_pal.panel), act ? rgb(g_pal.gold) : rgb(g_pal.border), 1);
-                TextStyle ts = TS(15.f, act); float tw = textWidth(txt, ts);
+                TextStyle ts = TS(ctlFS, act); float tw = textWidth(txt, ts);
                 drawTextAt(txt, ts, rr.x + (rr.width - tw) / 2, std::round(rr.y + 1 + 8 + std::max(lineAsc("English", ts), lineAsc(txt, ts)) + (bh - 2 - 16 - std::max(lh("English", ts), lh(txt, ts))) / 2), act ? C(0x1A0A00) : C(g_pal.cream));
                 hits.push_back({ id, rr, -1, true }); };
             btn("lang-en", xE, wE, en, "English"); btn("lang-ne", xN, wN, !en, "नेपाली");
         }
-        else if (k == "yourName" || k == "westName" || k == "northName" || k == "eastName") { int ni = k == "yourName" ? 0 : k == "westName" ? 1 : k == "northName" ? 2 : 3;
-            textInput(hits, "name-" + std::to_string(ni), cx0, cy - 20, ctlW, 40, S->names[ni], S->focusName == ni, 20, S->time); }
-        else if (k == "startingDealer") segmented(hits, "dealer", cx0, cy - 18, ctlW, 36,
-                                                  { dealers[0], dealers[1], dealers[2], dealers[3] }, S->startDealer, M);
-        else if (k == "dealerRotation") selectBox(hits, "rotation", cx0, cy - 21, ctlW, 42, rots[S->rotation], M);
-        else if (k == "tieRule") selectBox(hits, "tie", cx0, cy - 21, ctlW, 42, ties[S->tie], M);
+        else if (k == "startingDealer") segmented(hits, "dealer", cx0, cy - segH / 2, ctlW, segH,
+                                                  { dealers[0], dealers[1], dealers[2], dealers[3] }, S->startDealer, M, ctlFS);
+        else if (k == "dealerRotation") selectBox(hits, "rotation", cx0, cy - boxH / 2, ctlW, boxH, rots[S->rotation], M, nullptr, ctlFS);
+        else if (k == "tieRule") selectBox(hits, "tie", cx0, cy - boxH / 2, ctlW, boxH, ties[S->tie], M, nullptr, ctlFS);
         else if (k == "mustHoldTrump") toggleSwitch(hits, "must-hold", cx0 + ctlW - 44 - 3, cy - 12, S->mustHoldTrump, { x0 - 8, y - 4, colInner + 16, r.h + 8 }, M);
         else if (k == "requireFaceCard") toggleSwitch(hits, "require-face", cx0 + ctlW - 44 - 3, cy - 12, S->requireFace, { x0 - 8, y - 4, colInner + 16, r.h + 8 }, M);
-        else if (k == "aiDifficulty") segmented(hits, "difficulty", cx0, cy - 18, ctlW, 36,
-                                                 { diffs[0], diffs[1], diffs[2] }, S->difficulty, M);
-        else if (k == "aiMemory") selectBox(hits, "memory", cx0, cy - 21, ctlW, 42,
-                                            std::to_string(S->aiMemoryTricks) + " " + t("tricks"), M);
-        else if (k == "matchLength") selectBox(hits, "match", cx0, cy - 21, ctlW, 42, mlen, M);
+        else if (k == "aiDifficulty") segmented(hits, "difficulty", cx0, cy - segH / 2, ctlW, segH,
+                                                 { diffs[0], diffs[1], diffs[2] }, S->difficulty, M, ctlFS);
+        else if (k == "aiMemory") selectBox(hits, "memory", cx0, cy - boxH / 2, ctlW, boxH,
+                                            std::to_string(S->aiMemoryTricks) + " " + t("tricks"), M, nullptr, ctlFS);
+        else if (k == "matchLength") selectBox(hits, "match", cx0, cy - boxH / 2, ctlW, boxH, mlen, M, nullptr, ctlFS);
         y += r.h + gap;
-    }
-    y = std::max(yc[0], yc[1]);   // the Reset block sits below both columns
-    // Reset is a quiet secondary button and asks before wiping anything.
-    auto smallBtn = [&](const std::string& hid, float bx, float by, float bw, float bh2, const std::string& label, P fill, P hoverFill, P border) {
-        Rectangle rr{ (float)snap(bx), (float)snap(by), (float)(snap(bx + bw) - snap(bx)), (float)(snap(by + bh2) - snap(by)) };
-        const bool hov = CheckCollisionPointRec(M, rr);
-        drawBox("rstb" + hid + (hov ? "h" : "n") + std::to_string((int)rr.width) + "x" + std::to_string((int)rr.height),
-                rr.x, rr.y, rr.width, rr.height, 8, hov ? hoverFill : fill, border, 1.5f);
-        TextStyle bts = TS(16, true, 16 * .06f); const float btw = textWidth(label, bts);
-        textTop(label, bts, rr.x + (rr.width - btw) / 2.f, rr.y + (rr.height - lh(label, bts)) / 2.f, C(g_pal.buttonText));
-        hits.push_back({ hid, rr, -1, true }); };
-    TextStyle rs = TS(16, false, 16 * .08f);
-    if (!S->confirmReset) {
-        const float rw = textWidth(t("reset"), rs) + 56 + 4;
-        smallBtn("btn-reset", (W - rw) / 2.f, y, rw, btnH, t("reset"), rgb(0, .22f), rgb(0, .45f), rgb(g_pal.border));
-    } else {
-        const std::string ask = t("resetAsk");
-        textCenter(ask, TS(16), W / 2.f, y, C(0xE8C98A));
-        const float by2 = y + askH, noW = textWidth(t("no"), rs) + 56, yesW = textWidth(t("yes"), rs) + 56, gap2 = 14.f;
-        const float bx = (W - (noW + gap2 + yesW)) / 2.f;
-        smallBtn("btn-reset-no", bx, by2, noW, btnH, t("no"), rgb(0, .22f), rgb(0, .45f), rgb(g_pal.border));
-        smallBtn("btn-reset-yes", bx + noW + gap2, by2, yesW, btnH, t("yes"), rgb(0x7a1f2b), rgb(0x9a2a38), rgb(0xC9553F));
     }
     // Rows scrolled out of the viewport must not be clickable: clip each hit to
     // the viewport and drop the ones that are completely hidden.
@@ -808,6 +842,7 @@ void Ui::settings() {
         DrawRectangleRounded({ view.x + view.width - 7, ty, 3.f, th }, 1.f, 4, C(g_pal.gold, .5f));
     }
     EndScissorMode();
+    backButton(hits, "btn-back", M);   // draw above the settings panel
 }
 
 // ───────────────────────────── STATS ─────────────────────────────
@@ -953,50 +988,50 @@ std::vector<std::string> wrapLines(const std::string& text, const TextStyle& s,
 static void howToArt(int idx, float x, float y, float w, float h) {
     DrawRectangleRounded({ x, y, w, h }, .22f, 8, C(0, .22f));
     DrawRectangleRoundedLinesEx({ x, y, w, h }, .22f, 8, 1, C(g_pal.gold, .45f));
-    auto smallCard = [&](float cx, float cy, float cw, float ch, const std::string& lab, char suit) {
-        Rectangle r{ cx - cw / 2, cy - ch / 2, cw, ch };
-        DrawRectangleRounded(r, .16f, 4, C(0xF5DEB3));
-        DrawRectangleRoundedLinesEx(r, .16f, 4, 1, C(g_pal.border));
-        TextStyle ls = TS(std::max(6.f, cw * .62f), true);
-        textTop(lab, ls, r.x + (cw - textWidth(lab, ls)) / 2.f,
-                r.y + (ch - lh(lab, ls)) / 2.f - (suit ? ch * .10f : 0.f), C(0x2A1A0E));
-        if (suit) {
-            TextStyle ss = TS(std::max(6.f, cw * .52f));
-            const std::string g = suitGlyph(suit);
-            textTop(g, ss, r.x + (cw - textWidth(g, ss)) / 2.f,
-                    r.y + ch - lh(g, ss) - ch * .06f, isRed(suit) ? C(0xB3323A) : C(0x2A1A0E));
-        }
+    // The same card faces / backs as the table (makeCard), just small. Centre (cx,cy), height ch, rotated by deg.
+    auto realCard = [&](float cx, float cy, float ch, const std::string& lab, char suit, float deg, bool back = false) {
+        const float cw = std::round(ch / 1.42f); ch = std::round(ch);
+        CardLook l; l.w = cw; l.h = ch; l.label = lab; l.suit = suit; l.black = !isRed(suit); l.back = back;
+        l.border = back ? 1.5f : 1.f; l.radius = 3.5f; l.outer = { { 1, 1, 3, 0, rgb(0, .5f) } };
+        Texture2D& tx = cached("htcard" + lab + std::string(1, suit) + (back ? "b" : "f") + std::to_string((int)cw) + "x" + std::to_string((int)ch) + "_" + rasterKey(),
+                               [&] { return makeCard(l); });
+        const float inv = 1.f / shapeScale(), tw = tx.width * inv, th = tx.height * inv;   // padded texture in design units
+        DrawTexturePro(tx, { 0, 0, (float)tx.width, (float)tx.height }, { cx, cy, tw, th }, { tw / 2.f, th / 2.f }, deg, WHITE);
     };
+    const float ch = h * .80f;
     if (idx == 0) {            // three of the four tens
-        smallCard(x + w * .32f, y + h * .55f, w * .30f, h * .62f, "10", 'S');
-        smallCard(x + w * .50f, y + h * .48f, w * .30f, h * .62f, "10", 'H');
-        smallCard(x + w * .68f, y + h * .55f, w * .30f, h * .62f, "10", 'D');
-    } else if (idx == 1) {     // partners linked, teams coloured
-        const float r = std::min(w, h) * .10f;
-        const float nx = x + w * .5f, ny = y + h * .24f, sx = x + w * .5f, sy = y + h * .76f;
-        const float wx = x + w * .18f, wy = y + h * .5f, ex = x + w * .82f, ey = y + h * .5f;
-        DrawLineEx({ nx, ny }, { sx, sy }, 2.f, C(g_pal.cyan, .6f));
-        DrawLineEx({ wx, wy }, { ex, ey }, 2.f, C(g_pal.gold, .6f));
-        DrawCircleV({ nx, ny }, r, C(g_pal.cyan)); DrawCircleV({ sx, sy }, r, C(g_pal.cyan));
-        DrawCircleV({ wx, wy }, r, C(g_pal.gold)); DrawCircleV({ ex, ey }, r, C(g_pal.gold));
+        realCard(x + w * .34f, y + h * .54f, ch, "10", 'S', -14.f);
+        realCard(x + w * .66f, y + h * .54f, ch, "10", 'D', 14.f);
+        realCard(x + w * .50f, y + h * .48f, ch, "10", 'H', 0.f);
+    } else if (idx == 1) {     // partners (N-S, cyan) and opponents (W-E, gold), seated round the table
+        const float nx = x + w * .5f, ny = y + h * .25f, sx = x + w * .5f, sy = y + h * .75f;
+        const float wx = x + w * .20f, wy = y + h * .5f, ex = x + w * .80f, ey = y + h * .5f;
+        DrawLineEx({ nx, ny }, { sx, sy }, 2.f, C(g_pal.cyan, .7f));
+        DrawLineEx({ wx, wy }, { ex, ey }, 2.f, C(g_pal.gold, .7f));
+        const float r = h * .27f;
+        DrawCircleV({ nx, ny }, r, C(g_pal.cyan, .28f)); DrawCircleV({ sx, sy }, r, C(g_pal.cyan, .28f));
+        DrawCircleV({ wx, wy }, r, C(g_pal.gold, .28f)); DrawCircleV({ ex, ey }, r, C(g_pal.gold, .28f));
+        realCard(nx, ny, h * .40f, "A", 'S', 0.f, true); realCard(sx, sy, h * .40f, "A", 'S', 0.f, true);
+        realCard(wx, wy, h * .40f, "A", 'S', 90.f, true); realCard(ex, ey, h * .40f, "A", 'S', 90.f, true);
     } else if (idx == 2) {     // a card and the named trump suit
-        smallCard(x + w * .38f, y + h * .52f, w * .34f, h * .66f, "A", 'S');
-        TextStyle gs = TS(h * .36f);
+        realCard(x + w * .36f, y + h * .52f, ch, "A", 'S', 0.f);
+        TextStyle gs = TS(h * .46f);
         const std::string g = suitGlyph('H');
-        textTop(g, gs, x + w * .64f, y + h * .28f, C(0xB3323A));
+        textTop(g, gs, x + w * .60f, y + h * .27f, C(0xB3323A));
     } else if (idx == 3) {     // A K Q ranking
-        smallCard(x + w * .24f, y + h * .54f, w * .22f, h * .52f, "A", 0);
-        smallCard(x + w * .50f, y + h * .48f, w * .22f, h * .52f, "K", 0);
-        smallCard(x + w * .76f, y + h * .54f, w * .22f, h * .52f, "Q", 0);
+        realCard(x + w * .30f, y + h * .54f, ch, "A", 'S', -12.f);
+        realCard(x + w * .70f, y + h * .54f, ch, "Q", 'S', 12.f);
+        realCard(x + w * .50f, y + h * .48f, ch, "K", 'S', 0.f);
     } else if (idx == 4) {     // all four tens
+        const char su[4] = { 'S', 'H', 'D', 'C' };
         for (int i = 0; i < 4; ++i)
-            smallCard(x + w * (.18f + i * .215f), y + h * .52f, w * .20f, h * .48f, "10", 0);
-    } else {                   // match target: first to N
-        const float cx = x + w * .5f, cy = y + h * .5f, rr = std::min(w, h) * .30f;
+            realCard(x + w * (.20f + i * .20f), y + h * (.54f - (i == 1 || i == 2 ? .05f : 0.f)), ch, "10", su[i], -9.f + i * 6.f);
+    } else {                   // match target: first to N (target ring behind a card back)
+        const float cx = x + w * .5f, cy = y + h * .5f, rr = std::min(w, h) * .40f;
         DrawCircleV({ cx, cy }, rr, C(g_pal.gold, .14f));
         DrawCircleLines((int)cx, (int)cy, rr, C(g_pal.gold, .55f));
         DrawCircleLines((int)cx, (int)cy, rr * .62f, C(g_pal.gold, .35f));
-        DrawCircleV({ cx, cy }, rr * .18f, C(g_pal.gold));
+        realCard(cx, cy, ch * .85f, "A", 'S', 0.f, true);
     }
 }
 
@@ -1005,23 +1040,29 @@ static void howToArt(int idx, float x, float y, float w, float h) {
 void Ui::howTo() {
     drawBg(homeBg(W, H, false, true), false);   // logo is drawn inside the panel
     backButton(hits, "btn-howto-back", M);
-    const float pad = clampf(W * .03f, 16, 30), pw = std::min(960.f, W * .92f), maxH = H * .92f, inner = pw - 4 - 2 * pad;
+    // Landscape-only: two columns of three rows (fits without cropping).
+    const float pad = clampf(W * .03f, 16, 30), pw = std::min(1040.f, W * .94f), maxH = H * .92f, inner = pw - 4 - 2 * pad;
+    const float gut = 32.f, colInner = (inner - gut) / 2.f;   // one column's width
+    const int perCol = 3;
     struct Item { const char* title; const char* body; };
     const Item items[] = {
         { "howToGoal", "howToGoalBody" }, { "howToTeams", "howToTeamsBody" },
         { "howToDeal", "howToDealBody" }, { "howToPlay", "howToPlayBody" },
         { "howToWin", "howToWinBody" }, { "howToMatch", "howToMatchBody" } };
-    const float artW = 52.f, artH = 38.f, indent = artW + 12.f;   // illustration plate instead of a numbered circle
+    const float artW = 68.f, artH = 50.f, indent = artW + 12.f;   // illustration plate instead of a numbered circle
     // Layout at a given body size; the loop below steps the size down until it fits the window.
-    struct Layout { TextStyle h2, h3, ps; std::vector<std::vector<std::string>> wrapped; float lineH = 0, content = 0; };
+    struct Layout { TextStyle h2, h3, ps; std::vector<std::vector<std::string>> wrapped; float lineH = 0, content = 0; };   // content = whole panel body
     auto build = [&](float body) {
         Layout L; L.h2 = TS(body + 10, true, 2.6f); L.h3 = TS(body + 2.5f, true, 1.5f); L.ps = TS(body);
         L.lineH = lh("Ag", L.ps) + 4.f;
         L.content = lh(t("howTo"), L.h2) + 24;
-        for (const Item& it : items) {
-            L.wrapped.push_back(wrapLines(t(it.body), L.ps, inner - indent - 8));
-            L.content += std::max((float)lh(t(it.title), L.h3), artH) + 6 + L.wrapped.back().size() * L.lineH + 16;
+        float colSum[2] = { 0, 0 };
+        for (size_t i = 0; i < 6; ++i) {
+            const Item& it = items[i];
+            L.wrapped.push_back(wrapLines(t(it.body), L.ps, colInner - indent - 8));
+            colSum[i / perCol] += std::max((float)lh(t(it.title), L.h3), artH) + 6 + L.wrapped.back().size() * L.lineH + 16;
         }
+        L.content += std::max(colSum[0], colSum[1]);                    // the taller column decides the height
         L.content += lh(t("howToTip"), L.ps) + 14 + 4;
         return L; };
     float body = clampf(W * .0145f, 13.f, 18.5f);
@@ -1041,15 +1082,22 @@ void Ui::howTo() {
     float x0 = px_ + 2 + pad, y = py + 2 + pad;
     textCenter(t("howTo"), L.h2, W / 2.f, y, C(0xE8C98A)); y += lh(t("howTo"), L.h2) + 8;
     DrawRectangle((int)(W / 2.f - 36), (int)y, 72, 2, C(g_pal.gold, .7f)); y += 16;
+    const float yTop = y;
+    float yc[2] = { y, y };                                              // running y of each column
     for (size_t i = 0; i < 6; ++i) {
+        const int c = (int)(i / perCol);
+        const float xc = x0 + c * (colInner + gut);
+        float yy = yc[c];
         const std::string title = t(items[i].title);
         const float titleH = std::max((float)lh(title, L.h3), artH);
-        howToArt((int)i, x0, y + (titleH - artH) / 2.f, artW, artH);   // small illustration: reading order at a glance
-        textTop(title, L.h3, x0 + indent, y + (titleH - lh(title, L.h3)) / 2.f, C(g_pal.gold)); y += titleH + 6;
-        for (const std::string& line : L.wrapped[i]) { textTop(line, L.ps, x0 + indent, y, C(g_pal.cream)); y += L.lineH; }
-        if (i + 1 < 6) drawDashRow(x0, y + 6, inner, rgb(g_pal.border, .4f));
-        y += 16;
+        howToArt((int)i, xc, yy + (titleH - artH) / 2.f, artW, artH);   // small illustration: reading order at a glance
+        textTop(title, L.h3, xc + indent, yy + (titleH - lh(title, L.h3)) / 2.f, C(g_pal.gold)); yy += titleH + 6;
+        for (const std::string& line : L.wrapped[i]) { textTop(line, L.ps, xc + indent, yy, C(g_pal.cream)); yy += L.lineH; }
+        if (i + 1 < 6 && (int)((i + 1) / perCol) == c) drawDashRow(xc, yy + 6, colInner, rgb(g_pal.border, .4f));
+        yc[c] = yy + 16;
     }
+    y = std::max(yc[0], yc[1]);
+    DrawRectangle((int)std::lround(x0 + colInner + gut / 2.f), (int)yTop, 1, (int)(y - 16 - yTop), C(g_pal.border, .5f));   // column divider
     const std::string tip = t("howToTip");
     const float tw = textWidth(tip, L.ps) + 40, th = lh(tip, L.ps) + 14;
     drawBox("httip" + std::to_string((int)tw) + "x" + std::to_string((int)th), W / 2.f - tw / 2.f, y - 2, tw, th, th / 2, rgb(g_pal.gold, .12f), rgb(g_pal.gold, .5f), 1);   // closing tip as a pill
@@ -1060,24 +1108,33 @@ void Ui::howTo() {
 void Ui::hostScreen() {
     drawBg(homeBg(W, H, false, true), false);   // logo is drawn inside the panel
     backButton(hits, "btn-back", M);   // same control as the other secondary screens
-    const float pw = std::min(520.f, W * .90f);
-    const float maxQr = std::min(220.f, H * .31f);
-    hostPanel((W - pw) / 2.f, std::max(56.f, H * .07f), pw, maxQr);
+    // Landscape-only: two sections side by side (details + hotspot | QR).
+    const float pw = std::min(1040.f, W * .94f);
+    const float maxQr = std::min(340.f, H * .52f);
+    hostPanel((W - pw) / 2.f, -1.f, pw, maxQr);   // y < 0: centre vertically
 }
 
 void Ui::hostPanel(float x, float y, float pw, float maxQr) {
     // Floor of 13px (was 9px): every line on this card has to be readable at arm's length.
-    TextStyle hs = TS(clampf(pw * .05f, 18, 26), true, 2.f),
-              ips = TS(clampf(pw * .048f, 18, 24), true),
-              small = TS(clampf(pw * .03f, 13.f, 15.f)),
-              smallB = TS(clampf(pw * .03f, 13.f, 15.f), true);
+    // Landscape gets a roomier card: more padding, text up to 1.3x, extra spacing. All of it scales with the
+    // available height (fs == 1 on short screens), so phones held sideways do not overflow.
+    const float fs = clampf((H - 140.f) / 460.f, 1.f, 1.3f);
+    const float g2 = (fs - 1.f) * 30.f;                         // extra vertical breathing room between blocks
+    const float padC = 36.f;                                    // outer padding and gutter
+    const float cw = (pw - 3 * padC) / 2.f;                    // width of one content column
+    const float fpw = 520.f;                                    // font sizing reference
+    const float lx = x + padC;                                   // left column origin
+    TextStyle hs = TS(clampf(fpw * .05f, 18, 26) * fs, true, 2.f),
+              ips = TS(clampf(fpw * .048f, 18, 24) * fs, true),
+              small = TS(clampf(fpw * .03f, 13.f, 15.f) * fs),
+              smallB = TS(clampf(fpw * .03f, 13.f, 15.f) * fs, true);
     nepali::QrCode qr;
     const bool ok = S->hasHost && nepali::encodeQr(S->hostUrl, qr);
     const int quiet = 3;
     int scale = 2, texSize = 0;
     if (ok) {
         const int cells = qr.size + 2 * quiet;
-        scale = std::max(2, std::min(static_cast<int>((pw - 40) / cells),
+        scale = std::max(2, std::min(static_cast<int>((cw - 40) / cells),
                                      static_cast<int>((maxQr - 18) / cells)));
         texSize = cells * scale;
     }
@@ -1095,12 +1152,12 @@ void Ui::hostPanel(float x, float y, float pw, float maxQr) {
         rows.push_back({ t("hotspotStep3"), "", 1, {}, 0 });
     }
     rows.push_back({ t("hotspotWarn"), "", 2, {}, 0 });
-    const float stepX = 34.f;
+    const float stepX = 40.f;
     float hotH = 0;
     for (auto& r : rows) {
-        const float wrapW = r.kind == 1 ? pw - 2 * stepX : r.kind == 2 ? pw - 24 - 40 : pw - 28;
+        const float wrapW = r.kind == 1 ? cw - 2 * stepX : r.kind == 2 ? cw - 24 - 40 : cw - 28;
         r.lines = wrapLines(r.text, r.kind == 0 ? smallB : small, wrapW);
-        const float lineH = lh("Ag", small) + (r.kind == 1 ? 4.f : 1.f);
+        const float lineH = lh("Ag", small) + (r.kind == 1 ? 4.f + g2 * .5f : 1.f);   // roomier steps in landscape
         r.h = r.kind == 2 ? 12.f + r.lines.size() * lineH + 12.f + 10.f      // amber box + gap above it
             : r.kind == 0 ? r.lines.size() * lineH + 6.f
             : r.lines.size() * lineH;
@@ -1112,12 +1169,16 @@ void Ui::hostPanel(float x, float y, float pw, float maxQr) {
     const float copyIpW = std::max(94.f, textWidth(copyIp, smallB) + 24.f);
     const float copyUrlW = std::max(108.f, textWidth(copyUrl, smallB) + 24.f);
     const float qrCardSize = texSize + 18.f;
-    float ph = 14 + lh(t("host"), hs) + 10;
-    if (ok) ph += lh(S->hostIp, ips) + 4 + (float)wrapLines(S->hostUrl, small, pw - 24).size() * lh("Ag", small)
-                  + 10 + copyH + 8 + qrCardSize + 10 + lh("Ag", small) + 6
-                  + lh(t("waitingPlayers"), small) + 6 + lh("Ag", small);
-    else    ph += lh(t("noLan"), ips) + 8;
-    ph += 12 + 1 + 12 + hotH + 20;
+    const float qrBlockH = qrCardSize + 10 + lh("Ag", small);   // QR card + "scan to join" caption
+    float colH = 0;                                              // left column (details + hotspot)
+    if (ok) colH += lh(S->hostIp, ips) + 4 + (float)wrapLines(S->hostUrl, small, cw - 24).size() * lh("Ag", small)
+                  + 10 + g2 + copyH + 8 + g2
+                  + lh(t("waitingPlayers"), small) + 6 + lh("Ag", small) + g2;
+    else    colH += lh(t("noLan"), ips) + 8;
+    colH += 12 + 1 + 12 + hotH;
+    if (ok) colH = std::max(colH, qrBlockH);              // right column (QR) may be the taller one
+    float ph = 14 + lh(t("host"), hs) + 10 + g2 + colH + 20 + g2;
+    if (y < 0) y = std::max(56.f, (H - ph) / 2.f);               // centre vertically when asked
     Rectangle pr{ (float)snap(x), (float)snap(y), (float)snap(pw), (float)snap(ph) };
     Texture2D& panel = cached("hostpanel" + std::to_string((int)pr.width) + "x" + std::to_string((int)pr.height) + "_" + rasterKey(), [&] {
         const float s = panelScale(); Canvas c((int)std::lround((pr.width + 40) * s), (int)std::lround((pr.height + 40) * s));
@@ -1127,17 +1188,19 @@ void Ui::hostPanel(float x, float y, float pw, float maxQr) {
         ringRR(c, ox, oy, w, h, r, 2 * s, rgb(g_pal.border)); return c; });
     drawScaledTex(panel, pr.x - 20, pr.y - 20, pr.width + 40, pr.height + 40);
     drawPanelLogo(*this, pr, true);
-    float cx = x + pw / 2.f, yy = y + 14;
-    textCenter(t("host"), hs, cx, yy, C(g_pal.gold)); yy += lh(t("host"), hs) + 10;
+    float cx = lx + cw / 2.f, yy = y + 14;                       // cx = centre of the left / only column
+    textCenter(t("host"), hs, x + pw / 2.f, yy, C(g_pal.gold)); yy += lh(t("host"), hs) + 10 + g2;
+    const float colTop = yy;
+    DrawRectangle(snap(x + pw / 2.f), snap(colTop + 4), 1, snap(colH - 8), C(g_pal.border, .5f));   // divider
     if (!ok) {
         textCenter(t("noLan"), ips, cx, yy, C(g_pal.cream, .85f));
         yy += lh(t("noLan"), ips) + 8;
     } else {
         textCenter(S->hostIp, ips, cx, yy, C(g_pal.cyan)); yy += lh(S->hostIp, ips) + 4;
-        for (const std::string& line : wrapLines(S->hostUrl, small, pw - 24)) {
+        for (const std::string& line : wrapLines(S->hostUrl, small, cw - 24)) {
             textCenter(line, small, cx, yy, C(g_pal.cream, .92f)); yy += lh("Ag", small);
         }
-        yy += 10;
+        yy += 10 + g2;
         const float copyGap = 8.f, copyTotal = copyIpW + copyUrlW + copyGap;
         const float copyX = cx - copyTotal / 2.f;
         const Rectangle ipCopy{(float)snap(copyX), (float)snap(yy), (float)snap(copyX + copyIpW) - snap(copyX), (float)snap(yy + copyH) - snap(yy)};
@@ -1152,7 +1215,9 @@ void Ui::hostPanel(float x, float y, float pw, float maxQr) {
         };
         copyButton("host-copy-ip", ipCopy, copyIp);
         copyButton("host-copy-url", urlCopy, copyUrl);
-        yy += copyH + 8;
+        yy += copyH + 8 + g2;
+        auto drawQr = [&](float qcx, float qy) {                  // QR card + caption, centred on qcx
+            float yy = qy;
         Texture2D& qrt = cached("qr" + S->hostUrl + "_" + std::to_string(scale), [&] {
             Canvas c(texSize, texSize);
             fillRR(c, 0, 0, (float)texSize, (float)texSize, 0, solid(rgb(0xFFFFFF)));
@@ -1170,11 +1235,12 @@ void Ui::hostPanel(float x, float y, float pw, float maxQr) {
             ringRR(c, pad, pad, size, size, rad, 1.5f * s, rgb(g_pal.gold));
             return c;
         });
-        drawScaledTex(qrCard, cx - qrCardSize / 2.f - 14, yy - 14, qrCardSize + 28, qrCardSize + 28);
-        DrawTexture(qrt, snap(cx - texSize / 2.f), snap(yy + 9), WHITE);
+        drawScaledTex(qrCard, qcx - qrCardSize / 2.f - 14, yy - 14, qrCardSize + 28, qrCardSize + 28);
+        DrawTexture(qrt, snap(qcx - texSize / 2.f), snap(yy + 9), WHITE);
         yy += qrCardSize + 10;
-        textCenter(t("scanToJoin"), small, cx, yy, C(g_pal.cream, .92f));
-        yy += lh("Ag", small) + 6;
+        textCenter(t("scanToJoin"), small, qcx, yy, C(g_pal.cream, .92f));
+        };
+        drawQr(x + pw - padC - cw / 2.f, colTop + (colH - qrBlockH) / 2.f);   // QR sits in the right column
         textCenter(t("waitingPlayers"), small, cx, yy, C(g_pal.cream, .72f));
         const float dotsX = cx + textWidth(t("waitingPlayers"), small) / 2.f + 9.f;
         for (int d = 0; d < 3; ++d)
@@ -1183,23 +1249,23 @@ void Ui::hostPanel(float x, float y, float pw, float maxQr) {
         yy += lh("Ag", small) + 6;
         const Segs tcp = { { tcpLab + " ", C(g_pal.cream, .8f) }, { tcpVal, C(g_pal.cyan, .95f) } };   // label dim, address highlighted
         segDraw(tcp, small, cx - segWidth(tcp, small) / 2.f, yy);
-        yy += lh("Ag", small);
+        yy += lh("Ag", small) + g2;
     }
     yy += 12;
-    drawDashRow(x + 12, yy, pw - 24, rgb(g_pal.border, .5f));
+    drawDashRow(lx + 12, yy, cw - 24, rgb(g_pal.border, .5f));
     yy += 1 + 12;
     int hotspotStep = 0;
     for (const auto& r : rows) {
         if (r.kind == 2) {                                              // warning: amber callout box instead of tiny orange text
             yy += 10;
             const float bh = r.h - 10.f;
-            drawBox("hostwarn" + std::to_string((int)(pw - 24)) + "x" + std::to_string((int)bh), x + 12, yy, pw - 24, bh, 8,
+            drawBox("hostwarn" + std::to_string((int)(cw - 24)) + "x" + std::to_string((int)bh), lx + 12, yy, cw - 24, bh, 8,
                     rgb(0xE8A05A, .13f), rgb(0xE8A05A, .55f), 1);
-            DrawCircle(snap(x + 27), snap(yy + bh / 2.f), 9.f, C(0xE8A05A, .24f));
-            DrawCircleLines(snap(x + 27), snap(yy + bh / 2.f), 9.f, C(0xE8A05A, .8f));
-            textCenter("!", smallB, x + 27, yy + bh / 2.f - lh("!", smallB) / 2.f, C(0xF2B87A));
+            DrawCircle(snap(lx + 27), snap(yy + bh / 2.f), 9.f, C(0xE8A05A, .24f));
+            DrawCircleLines(snap(lx + 27), snap(yy + bh / 2.f), 9.f, C(0xE8A05A, .8f));
+            textCenter("!", smallB, lx + 27, yy + bh / 2.f - lh("!", smallB) / 2.f, C(0xF2B87A));
             float ly = yy + 12;
-            for (const auto& l : r.lines) { textTop(l, small, x + 42, ly, C(0xF2B87A)); ly += lh("Ag", small) + 1; }
+            for (const auto& l : r.lines) { textTop(l, small, lx + 42, ly, C(0xF2B87A)); ly += lh("Ag", small) + 1; }
             yy += bh;
         } else if (r.kind == 0) {
             float ly = yy;
@@ -1209,16 +1275,16 @@ void Ui::hostPanel(float x, float y, float pw, float maxQr) {
             const bool numberedStep = !S->hotspotActive && r.kind == 1;
             if (numberedStep) {
                 ++hotspotStep;
-                DrawCircle(snap(x + 16), snap(yy + lh("Ag", small) / 2.f), 10.f, C(g_pal.gold, .2f));
-                DrawCircleLines(snap(x + 16), snap(yy + lh("Ag", small) / 2.f), 10.f, C(g_pal.gold, .85f));
+                DrawCircle(snap(lx + 16), snap(yy + lh("Ag", small) / 2.f), 10.f, C(g_pal.gold, .2f));
+                DrawCircleLines(snap(lx + 16), snap(yy + lh("Ag", small) / 2.f), 10.f, C(g_pal.gold, .85f));
                 const std::string badge = std::to_string(hotspotStep);
-                textCenter(badge, smallB, x + 16, yy + (lh("Ag", small) - lh(badge, smallB)) / 2.f, C(g_pal.gold));
+                textCenter(badge, smallB, lx + 16, yy + (lh("Ag", small) - lh(badge, smallB)) / 2.f, C(g_pal.gold));
             }
             float ly = yy;
-            for (const auto& l : r.lines) { textTop(l, small, x + stepX, ly, C(g_pal.cream, .95f)); ly += lh("Ag", small) + 4; }
+            for (const auto& l : r.lines) { textTop(l, small, lx + stepX, ly, C(g_pal.cream, .95f)); ly += lh("Ag", small) + 4 + g2 * .5f; }
             if (!r.value.empty()) {                                     // "IP  192.168.x.x" on one line, value highlighted
                 const float lw = textWidth(r.text, small) + 8;
-                textTop(r.value, smallB, x + stepX + lw, yy, C(g_pal.cyan));
+                textTop(r.value, smallB, lx + stepX + lw, yy, C(g_pal.cyan));
             }
             yy += r.h;
         }

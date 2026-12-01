@@ -103,6 +103,20 @@ int App::run() {
         return 1;
     }
 #ifndef PLATFORM_ANDROID
+    // Desktop: the layout is designed for a 1280x720 canvas, so the window may be maximised or made
+    // fullscreen freely but never dragged smaller than that. (FLAG_WINDOW_RESIZABLE is set above; raylib
+    // enforces the minimum on the window manager side.) A monitor smaller than 1280x720 is the only
+    // case where the limit is lowered, so the window can still fit on screen.
+    {
+        int minW = kVirtualWidth, minH = kVirtualHeight;
+        const int mon = GetCurrentMonitor();
+        if (GetMonitorWidth(mon) > 0)  minW = std::min(minW, GetMonitorWidth(mon));
+        if (GetMonitorHeight(mon) > 0) minH = std::min(minH, GetMonitorHeight(mon));
+        SetWindowMinSize(minW, minH);
+        // --width / --height (or a restored size) below the minimum are raised to it.
+        if (GetScreenWidth() < minW || GetScreenHeight() < minH)
+            SetWindowSize(std::max(GetScreenWidth(), minW), std::max(GetScreenHeight(), minH));
+    }
     // Window icon from the canonical brand assets; harmless if not installed.
     for (const char* path : {"../assets/icons/raylib/window_icon_256.png",
                              "assets/icons/raylib/window_icon_256.png"}) {
@@ -191,6 +205,9 @@ int App::run() {
     hotspotActive_ = nepali::hotspotActive(&hotspotIp_);
 
     while (!WindowShouldClose()) {
+#ifndef PLATFORM_ANDROID
+        if (IsKeyPressed(KEY_F11)) ToggleBorderlessWindowed();   // quick fullscreen toggle (maximise button also works)
+#endif
         const float dt = std::min(GetFrameTime(), 0.1f);
         update(dt);
         render();
