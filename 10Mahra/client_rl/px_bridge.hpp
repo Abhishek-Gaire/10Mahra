@@ -58,6 +58,9 @@ struct PxUiOverrides {
 };
 
 px::UiState toPxState(const ClientState& state, const PxUiOverrides& o = {});
+// UiState::scene tag for a client scene ("home", "lobby", ...). Exposed so the
+// cold-scene veil can keep drawing the previous scene via sceneOverride.
+const char* sceneName(Scene scene);
 
 }  // namespace rl
 }  // namespace nepali

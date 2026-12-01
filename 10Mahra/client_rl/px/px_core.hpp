@@ -98,6 +98,13 @@ void clearCaches();
 // for many frames are evicted only when the byte budget is exceeded, so scene
 // changes no longer force a full re-rasterisation of the new screen.
 void tickFrame();
+// Monotonic counter bumped whenever the shape cache is dropped (theme or
+// raster-scale change). Screens warmed before a bump are cold again.
+unsigned cacheGeneration();
+// New rasterisations performed during the last frame (cleared by tickFrame()).
+// Diagnostic for pre-warm/veil logic: a warm screen that still rasterises means
+// its warm flag was wrong.
+int lastFrameCacheMisses();
 // Drop ALL cached canvas textures (cards, panels), keeping the text atlas
 // textures. Only for theme/raster-scale changes, which change what every key means.
 void clearShapeCaches();

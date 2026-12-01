@@ -56,7 +56,7 @@ private:
     void applyQueued(float dt);
     void update(float dt);
     void render();
-    void drawPxScene(const Pointer& p);
+    void drawPxScene(const Pointer& p, const char* prewarmTag = nullptr);
     void handlePxInput(const Pointer& p);
 
     void enqueue(const nlohmann::json& ev);
@@ -96,11 +96,29 @@ private:
     // Phase 8: winning card of the trick being swept, and the clock driving its glow.
     std::string winnerId_;
     float winnerClock_ = 0.0f, winnerSpan_ = 0.0f;
-    int menuKey_ = -1;                // Phase 8: last Home/Host/Lobby/Join screen, for the fade-in
     double wait_ = 0.0;
     float fade_ = 0.0f;
     float fadeTarget_ = 0.0f;
-    int menuSceneKey() const;         // Home 0 / Host 1 / Lobby 2 / Join 3, otherwise -1
+    // ── Cold-scene veil + splash pre-warm ─────────────────────────────────
+    // px rasterises widgets on first draw (CPU, hundreds of ms on phones), so
+    // a scene whose textures are not cached yet is covered by an opaque veil
+    // before it is drawn for the first time; the stall then happens hidden.
+    // Warm scenes swap instantly. The splash screen pre-warms every menu scene
+    // so the veil is the fallback, not the norm (see diagnosis doc, part 2).
+    int drawSceneKeyOf(Scene s) const { return static_cast<int>(s) * 2 + (joinOpen_ ? 1 : 0); }
+    Scene drawnScene_ = Scene::Home;  // scene actually drawn this frame (may lag state during cover)
+    int drawnKey_ = 0;                // scene key of drawnScene_ (+join); init: Home, join closed
+    int curKey_ = -1;                 // scene key of state_.scene() (+join) last seen
+    bool coverActive_ = false;        // veil rising / fully covering; old scene still drawn
+    std::vector<int> warmScenes_;     // scene keys drawn at least once since warmGen_
+    unsigned warmGen_ = 0;            // px::cacheGeneration() the warm marks are valid for
+    bool sceneWarm(int key) const;
+    void markSceneWarm(int key);
+    // Splash: brand screen that draws one cold menu scene per frame (pre-warm).
+    bool splashActive_ = true;
+    float splashClock_ = 0.0f;
+    int prewarmIndex_ = 0;
+    void renderSplash(float dt);
     float retryTimer_ = 0.0f;
     float toastTimer_ = 0.0f;
     std::string localToast_;

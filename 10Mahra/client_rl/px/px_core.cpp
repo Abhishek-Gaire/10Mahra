@@ -254,6 +254,9 @@ struct TexEntry { Texture2D tex{}; std::size_t bytes = 0; unsigned used = 0; };
 std::map<std::string, TexEntry> g_tex;
 std::size_t g_texBytes = 0;  // resident uploaded bytes (LRU budget, see cached())
 unsigned g_pxFrame = 0;      // bumped by tickFrame(); g_tex last-use stamps
+unsigned g_cacheGen = 0;     // bumped by clearShapeCaches() (see cacheGeneration())
+int g_frameMisses = 0;       // rasterisations so far this frame (see cached())
+int g_lastFrameMisses = 0;   // rasterisations during the previous frame
 
 // The distinct widget/card keys are few and stable, so the cache normally
 // plateaus well below this. The budget guards pathological layouts.
@@ -425,6 +428,7 @@ float shapeScale() { return g_shapeScale; }
 Texture2D& cached(const std::string& key, const std::function<Canvas()>& make) {
     auto it = g_tex.find(key);
     if (it != g_tex.end()) { it->second.used = g_pxFrame; return it->second.tex; }
+    ++g_frameMisses;
     Canvas c = make();
     TexEntry e{};
     e.tex = c.upload();
@@ -446,11 +450,18 @@ Texture2D& cached(const std::string& key, const std::function<Canvas()>& make) {
     }
     return ins->second.tex;
 }
-void tickFrame() { ++g_pxFrame; }
+void tickFrame() {
+    ++g_pxFrame;
+    g_lastFrameMisses = g_frameMisses;
+    g_frameMisses = 0;
+}
+unsigned cacheGeneration() { return g_cacheGen; }
+int lastFrameCacheMisses() { return g_lastFrameMisses; }
 void clearShapeCaches() {
     for (auto& kv : g_tex) UnloadTexture(kv.second.tex);
     g_tex.clear();
     g_texBytes = 0;
+    ++g_cacheGen;
 }
 void clearCaches() { clearShapeCaches(); for (auto& kv : g_text) UnloadTexture(kv.second.tex); g_text.clear(); }
 

@@ -468,6 +468,17 @@ static Texture2D* logoTex() {
     }
     return t.id != 0 ? &t : nullptr;
 }
+// Full-colour app icon used by the splash; separate from the tintable table watermark.
+static Texture2D* brandTex() {
+    static Texture2D t{}; static bool tried = false;
+    if (!tried) {
+        tried = true;
+        const std::string path = (g_assetDir.empty() ? std::string() : g_assetDir + "/") + "icon_1024_rounded.png";
+        t = LoadTexture(path.c_str());
+        if (t.id != 0) { GenTextureMipmaps(&t); SetTextureFilter(t, TEXTURE_FILTER_TRILINEAR); }
+    }
+    return t.id != 0 ? &t : nullptr;
+}
 // Logo watermark inside a panel: call right after the panel's fill is drawn and before its text,
 // so the order is panel colour -> logo -> text. Dense panels use `corner`: a larger, partly
 // cropped bleed at the bottom-right edge that frames the panel instead of sitting under text.
@@ -2334,6 +2345,8 @@ void Ui::modalLog() {
 }
 
 void setAssetDir(const std::string& d) { g_assetDir = d; }
+Texture2D* logoTexture() { return logoTex(); }
+Texture2D* brandTexture() { return brandTex(); }
 void Ui::scene() {
     if (S->scene == "join") join();
     else if (S->scene == "home") home(); else if (S->scene == "lobby") lobby();

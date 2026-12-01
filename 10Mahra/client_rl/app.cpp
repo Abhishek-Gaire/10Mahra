@@ -6,6 +6,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <limits>
 #include <utility>  // std::move
 
@@ -183,6 +184,14 @@ int App::run() {
 #endif
     link_->start();
 
+    // Splash: brand screen that also pre-warms the px shape cache (see
+    // renderSplash). The TCP connect started above progresses behind it.
+    while (!WindowShouldClose() && splashActive_) {
+        const float dt = std::min(GetFrameTime(), 0.1f);
+        pumpNetwork(dt);
+        renderSplash(dt);
+    }
+
     // #12: the LAN address is local information; browser join still targets a
     // desktop host. The in-process host (#31) has no HTTP server yet.
     hostIp_ = nepali::preferredHostAddress();
@@ -338,15 +347,32 @@ void App::joinBluetooth(const std::string& address) {
 }
 #endif  // PLATFORM_ANDROID
 
-int App::menuSceneKey() const {
-    if (joinOpen_) return 3;
-    switch (state_.scene()) {
-        case Scene::Home: return 0;
-        case Scene::Host: return 1;
-        case Scene::Lobby: return 2;
-        default: return -1;
-    }
+// ── Cold-scene veil bookkeeping ─────────────────────────────────────────────
+// A scene key is warm once it has really been drawn; warm marks die with the
+// px cache generation (a theme or raster-scale change drops every texture).
+bool App::sceneWarm(int key) const {
+    return warmGen_ == px::cacheGeneration() &&
+           std::find(warmScenes_.begin(), warmScenes_.end(), key) != warmScenes_.end();
 }
+
+void App::markSceneWarm(int key) {
+    if (warmGen_ != px::cacheGeneration()) {
+        warmScenes_.clear();
+        warmGen_ = px::cacheGeneration();
+    }
+    if (std::find(warmScenes_.begin(), warmScenes_.end(), key) == warmScenes_.end())
+        warmScenes_.push_back(key);
+}
+
+// Splash pre-warm order: the first screen the player sees, then the rest.
+// Gameplay is deliberately absent — its card textures depend on live deal
+// state, so that path keeps the cold-scene veil as its fallback.
+struct PrewarmEntry { Scene scene; const char* tag; };
+constexpr PrewarmEntry kPrewarm[] = {
+    {Scene::Home, "home"},     {Scene::Lobby, "lobby"},  {Scene::Host, "host"},
+    {Scene::Settings, "settings"}, {Scene::Stats, "stats"}, {Scene::HowTo, "howto"},
+    {Scene::Home, "join"},
+};
 
 float App::speedFactor() const {
     const std::string speed = state_.settings().speed;
@@ -636,23 +662,41 @@ void App::update(float dt) {
         winnerClock_ += dt;
         if (winnerClock_ >= winnerSpan_) winnerId_.clear();
     }
-    // Phase 8: a short fade-in whenever the player moves between Home, Host, Lobby
-    // and Join. It is only a veil: input is never held back and hit rects do not move.
-    const int menuKey = menuSceneKey();
-    if (menuKey != menuKey_) {
-        if (menuKey_ >= 0 && menuKey >= 0) {
-            fade_ = 0.6f;
+    // Scene-change veil. px rasterises a scene's widgets on its FIRST draw
+    // (CPU cost grows with canvas size and shapeScale — hundreds of ms on
+    // phones), so a cold scene must not be drawn while visible: the veil rises
+    // to full opacity over the old scene first, the cold frame is drawn under
+    // the opaque cover, and only then does the veil fade away. Warm scenes
+    // (cached textures) swap instantly with no veil at all.
+    const int key = drawSceneKeyOf(state_.scene());
+    if (key != curKey_) {
+        curKey_ = key;
+        if (!coverActive_ && !sceneWarm(key) && drawnKey_ != key) {
+            coverActive_ = true;               // keep drawing the old scene below a rising veil
+            fade_ = 0.0f;
+            fadeTarget_ = 1.0f;
+        } else if (!coverActive_) {            // warm target: instant swap, no veil
+            drawnScene_ = state_.scene();
+            drawnKey_ = key;
+            fade_ = 0.0f;
             fadeTarget_ = 0.0f;
         }
-        menuKey_ = menuKey;
+    }
+    if (coverActive_ && fadeTarget_ > 0.5f && fade_ >= 1.0f) {
+        // Fully covered: swap the drawn scene now — the first-draw rasterisation
+        // stall happens while an opaque veil hides it — and start the reveal.
+        drawnScene_ = state_.scene();
+        drawnKey_ = curKey_;
+        fadeTarget_ = 0.0f;
+        coverActive_ = false;
     }
     // Linear, time-based fade that reaches its target exactly. The old exponential
     // ease (dt * 9) never got there: ~97% after 0.38 s, so the scene swapped while
-    // the old screen was still faintly visible. kFadeSeconds must stay below the
-    // host's transition duration + 0.03 s (see delayFor), so the cover is complete
-    // before the queued "scene" event is applied.
-    constexpr float kFadeSeconds = 0.30f;
-    const float fadeStep = dt / kFadeSeconds;
+    // the old screen was still faintly visible. Rising (cover) is quicker than the
+    // reveal so the input outage stays short.
+    constexpr float kCoverSeconds = 0.16f;
+    constexpr float kRevealSeconds = 0.30f;
+    const float fadeStep = dt / (fadeTarget_ > fade_ ? kCoverSeconds : kRevealSeconds);
     if (fade_ < fadeTarget_)      fade_ = std::min(fadeTarget_, fade_ + fadeStep);
     else if (fade_ > fadeTarget_) fade_ = std::max(fadeTarget_, fade_ - fadeStep);
     if (toastTimer_ > 0.0f) {
@@ -749,7 +793,7 @@ void App::render() {
     // keeps the centred 1280 space, because card poses (card_view.cpp) are authored in it.
     // The gameplay design space is drawn offset inside the wider canvas; compensate so
     // pointer/touch coordinates still land on the same widgets (#22/#30).
-    const bool fullWidth = state_.scene() != Scene::Gameplay;
+    const bool fullWidth = drawnScene_ != Scene::Gameplay;
     const float offX = fullWidth ? 0.0f : canvasOffsetX();
     pointerOffset_ = {-(GetScreenWidth() - w) / (2.0f * scale) - offX,
                       -(GetScreenHeight() - h) / (2.0f * scale)};
@@ -782,9 +826,125 @@ void App::render() {
                    {std::floor((GetScreenWidth() - w) / 2.0f), std::floor((GetScreenHeight() - h) / 2.0f), w, h},
                    {0, 0}, 0.0f, WHITE);
     EndDrawing();
+    // This frame really drew drawnScene_, so its textures are now cached: the
+    // scene is warm and future visits swap instantly (until the cache is
+    // dropped by a theme/raster-scale change, which bumps the generation).
+    markSceneWarm(drawSceneKeyOf(drawnScene_));
 }
 
-void App::drawPxScene(const Pointer& p) {
+// ── Splash pre-warm ──────────────────────────────────────────────────────────
+// Brand screen at startup. While the logo animates it draws ONE not-yet-warm
+// menu scene per frame, so every screen's CPU rasterisation is paid here,
+// time-sliced, instead of on the player's first button press (the LRU keeps
+// the textures resident for the whole session; see the diagnosis doc, part 2).
+void App::renderSplash(float dt) {
+    splashClock_ += dt;
+    px::tickFrame();
+
+    const float canvasW = static_cast<float>(canvasWidth());
+    const float scale = std::min(static_cast<float>(GetScreenWidth()) / canvasW,
+                                 static_cast<float>(GetScreenHeight()) / kVirtualHeight);
+    const int tw = std::max(1, static_cast<int>(std::lround(canvasW * scale)));
+    const int th = std::max(1, static_cast<int>(std::lround(kVirtualHeight * scale)));
+    if (target_.texture.width != tw || target_.texture.height != th) {
+        UnloadRenderTexture(target_);
+        target_ = LoadRenderTexture(tw, th);
+    }
+    // Same quarter-step raster scale as render(), so splash-warmed textures
+    // and in-game textures share the same cache keys.
+    px::setRasterScale(std::clamp(std::ceil(scale * 4.0f) / 4.0f, 1.0f, 3.0f), scale);
+    constexpr int kPrewarmCount = static_cast<int>(sizeof(kPrewarm) / sizeof(kPrewarm[0]));
+
+    if (prewarmIndex_ < kPrewarmCount) {
+        const PrewarmEntry& e = kPrewarm[prewarmIndex_];
+        // Menu layout: scenes lay out across the whole canvas (cf. render()).
+        pxUi_.setWidth(canvasWidth());
+        pxUi_.bg = Rectangle{0, 0, canvasW, static_cast<float>(kVirtualHeight)};
+        pxUi_.tableExtra = 2.0f * tableSideShift();
+#ifdef PLATFORM_ANDROID
+        pxUi_.modalScale = 1.4f;
+#else
+        pxUi_.modalScale = 1.0f;
+#endif
+        pxUi_.scale = scale;
+        BeginTextureMode(target_);
+        ClearBackground({0x06, 0x0F, 0x0B, 255});
+        rlPushMatrix();
+        rlScalef(scale, scale, 1.0f);
+        Pointer p{};                    // parked far off-canvas: no hover variants
+        p.pos = {-10000.f, -10000.f};
+        drawPxScene(p, e.tag);          // the actual pre-warm: rasterises + uploads
+        rlPopMatrix();
+        EndTextureMode();
+        markSceneWarm(static_cast<int>(e.scene) * 2 +
+                      (std::strcmp(e.tag, "join") == 0 ? 1 : 0));
+        ++prewarmIndex_;
+    }
+
+    // Splash visuals over the pre-warmed scene, presented every frame so the
+    // Android ANR watchdog never sees a stalled frame.
+    const float w = static_cast<float>(tw), h = static_cast<float>(th);
+    BeginTextureMode(target_);
+    DrawRectangle(0, 0, tw, th, Color{6, 15, 11, 255});   // opaque felt: hides the pre-warm draw
+    rlPushMatrix();
+    rlScalef(scale, scale, 1.0f);
+    if (Texture2D* logo = px::brandTexture()) {
+        const float t = splashClock_;
+        const float alpha = std::clamp(t / 0.5f, 0.0f, 1.0f);
+        const float pulse = 1.0f + 0.025f * std::sin(t * 2.2f);
+        const float bob = 4.0f * std::sin(t * 1.4f);
+        const float size = 220.0f * pulse;               // design px
+        const float cx = canvasW * 0.5f, cy = kVirtualHeight * 0.36f + bob;
+        const float aspect = logo->height > 0
+                                 ? static_cast<float>(logo->width) / static_cast<float>(logo->height)
+                                 : 1.0f;
+        DrawTexturePro(*logo,
+                       Rectangle{0, 0, static_cast<float>(logo->width), static_cast<float>(logo->height)},
+                       Rectangle{cx - size * aspect * 0.5f, cy - size * 0.5f, size * aspect, size},
+                       Vector2{0, 0}, 0.0f,
+                       Color{255, 255, 255, static_cast<unsigned char>(alpha * 255.0f)});
+    }
+    {
+        const px::TextStyle big{44, true, 0.0f, false};
+        const char* title = "10 Mahra";
+        const float twTitle = px::textWidth(title, big);
+        px::drawTextAt(title, big, canvasW * 0.5f - twTitle * 0.5f,
+                       kVirtualHeight * 0.58f, Color{240, 224, 184, 255});
+        const px::TextStyle small{16, false, 0.0f, false};
+        const char* sub = "Loading...";
+        const float sw = px::textWidth(sub, small);
+        px::drawTextAt(sub, small, canvasW * 0.5f - sw * 0.5f,
+                       kVirtualHeight * 0.62f, Color{200, 190, 160, 180});
+        const float done = static_cast<float>(std::min(prewarmIndex_, kPrewarmCount)) /
+                           static_cast<float>(kPrewarmCount);
+        const float barW = 220.0f, barX = canvasW * 0.5f - barW * 0.5f;
+        const float barY = kVirtualHeight * 0.70f;
+        DrawRectangle(barX - 1, barY - 1, barW + 2, 8, Color{212, 168, 67, 90});
+        DrawRectangle(barX, barY, barW * done, 6, Color{212, 168, 67, 230});
+    }
+    rlPopMatrix();
+    EndTextureMode();
+
+    BeginDrawing();
+    ClearBackground({0x06, 0x0F, 0x0B, 255});
+    DrawTexturePro(target_.texture, {0, 0, w, -h},
+                   {std::floor((GetScreenWidth() - w) / 2.0f),
+                    std::floor((GetScreenHeight() - h) / 2.0f), w, h},
+                   {0, 0}, 0.0f, WHITE);
+    EndDrawing();
+
+    // Leave once everything is warmed (and the logo had a moment to be seen),
+    // when the player taps or presses a key to skip, or after a safety cap.
+    // Skipped scenes simply stay cold: the cold-scene veil covers their first
+    // draw later, so skipping only moves the cost, never breaks the flow.
+    const bool warmed = prewarmIndex_ >= kPrewarmCount;
+    const bool skipped = IsMouseButtonPressed(MOUSE_LEFT_BUTTON) ||
+                         GetTouchPointCount() > 0 || GetKeyPressed() != 0;
+    if ((warmed && splashClock_ >= 1.6f) || skipped || splashClock_ > 10.0f)
+        splashActive_ = false;
+}
+
+void App::drawPxScene(const Pointer& p, const char* prewarmTag) {
     pxOverrides_ = PxUiOverrides{};
     pxOverrides_.time = static_cast<float>(GetTime());  // #1: pulse the turn cues
     pxOverrides_.leaving = leaving_;
@@ -801,13 +961,21 @@ void App::drawPxScene(const Pointer& p) {
     pxOverrides_.hotspotIp = hotspotIp_;
     pxOverrides_.btAvailable = btAvailable_;  // #35: Android-only home button
     pxOverrides_.btDevices = joinBt_;
-    if (joinOpen_) {  // #24: local screen, never sent to the host
+    // While the cold-scene veil covers the screen the previous scene is still
+    // drawn (its cache is warm, so this is cheap); route the px renderer to it
+    // via sceneOverride. The Join screen keeps its own local tag (#24). The
+    // splash pre-warm draws each cold scene through the same seam (prewarmTag).
+    if (prewarmTag) {
+        pxOverrides_.sceneOverride = prewarmTag;
+    } else if (joinOpen_ && drawnScene_ == Scene::Home) {
         pxOverrides_.sceneOverride = "join";
         pxOverrides_.joinText = joinText_;
         pxOverrides_.joinFocus = joinFocus_;
         pxOverrides_.tables = joinTables_;  // #33: discovered LAN tables
     } else {
         pxOverrides_.tables.clear();
+        if (drawnScene_ != state_.scene())
+            pxOverrides_.sceneOverride = sceneName(drawnScene_);
     }
     pxOverrides_.settingsScroll = pxScroll_;
     pxOverrides_.focusName = pxFocusName_;
@@ -826,7 +994,7 @@ void App::drawPxScene(const Pointer& p) {
                                  ? std::clamp(toastTimer_ / 0.4f, 0.0f, 1.0f)
                                  : 0.0f;
 
-    if (state_.scene() == Scene::Gameplay) {
+    if (drawnScene_ == Scene::Gameplay) {
         // Settled table + live tweens = the full card pose list (#18). Cards
         // currently tweening replace their settled pose; newly dealt cards
         // that have already left the hand are appended.
@@ -843,13 +1011,17 @@ void App::drawPxScene(const Pointer& p) {
             pxOverrides_.poses.push_back({pose.id, pose.x, pose.y, pose.width,
                                           pose.height, pose.rotation, pose.faceDown,
                                           pose.flipScale});  // #47: 3D-style flip
-    } else if (state_.scene() == Scene::Settings) {
+    } else if (drawnScene_ == Scene::Settings ||
+               (prewarmTag && std::strcmp(prewarmTag, "settings") == 0)) {
         if (pxFocusName_ < 0) pxNames_ = state_.settings().playerNames;
         pxOverrides_.names = pxNames_;
     }
 
     pxUi_.draw(toPxState(state_, pxOverrides_), {p.pos.x, p.pos.y}, p.down);
-    handlePxInput(p);
+    // Under the cold-scene veil the old scene's hit rects are still laid out;
+    // swallow taps so the covered screen cannot be operated while hidden. The
+    // splash pre-warm draws are never interactive.
+    if (!coverActive_ && fade_ <= 0.0f && !prewarmTag) handlePxInput(p);
 }
 
 void App::handlePxInput(const Pointer& p) {

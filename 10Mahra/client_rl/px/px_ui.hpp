@@ -108,6 +108,11 @@ struct UiState {
 };
 
 void setAssetDir(const std::string& dir);   // folder holding emoji_*.png sprites (default "assets")
+// Game-logo watermark texture (logo_watermark.png inside the asset dir); null
+// if the asset is missing. Shared path resolution for Android and desktop.
+Texture2D* logoTexture();
+// Full-colour rounded splash logo (icon_1024_rounded.png inside the asset dir).
+Texture2D* brandTexture();
 // #P4: use the client's live i18n table instead of the snapshot's baked copy.
 void setTranslator(std::function<std::string(const std::string&)> fn);
 

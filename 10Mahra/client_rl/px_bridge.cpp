@@ -3,18 +3,8 @@
 
 namespace nepali {
 namespace rl {
-namespace {
 
-char suitChar(Suit suit) { return "SHDC"[static_cast<int>(suit)]; }
-char suitChar(const std::optional<Suit>& suit) {
-    return suit ? suitChar(*suit) : char(0);
-}
-
-px::UiCard toUiCard(const Card& card) {
-    return {suitChar(card.suit), static_cast<int>(card.rank)};
-}
-
-const char* sceneName(Scene scene) {
+const char* sceneName(Scene scene) {  // exported via px_bridge.hpp (cold-scene veil)
     switch (scene) {
         case Scene::Lobby:    return "lobby";
         case Scene::Settings: return "settings";
@@ -25,6 +15,17 @@ const char* sceneName(Scene scene) {
         case Scene::Home:     break;
     }
     return "home";
+}
+
+namespace {
+
+char suitChar(Suit suit) { return "SHDC"[static_cast<int>(suit)]; }
+char suitChar(const std::optional<Suit>& suit) {
+    return suit ? suitChar(*suit) : char(0);
+}
+
+px::UiCard toUiCard(const Card& card) {
+    return {suitChar(card.suit), static_cast<int>(card.rank)};
 }
 
 const char* phaseName(Phase phase) {
