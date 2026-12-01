@@ -7,7 +7,7 @@ android {
     compileSdk 36
     buildToolsVersion '36.1.0'
     // AGP 9 defaults to NDK 28; pin the one already installed locally.
-    ndkVersion = '27.1.12297006'
+    ndkVersion = '28.2.13676358'
 
     defaultConfig {
         applicationId 'com.nepalimahra.game'
