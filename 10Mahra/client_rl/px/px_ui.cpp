@@ -363,28 +363,75 @@ void Ui::home() {
                           "btn-host", "btn-bt-host" };
     const char* keys[7] = { "play", "join", "settings", "stats", "howTo", "host", "btHost" };
     const int count = S->btAvailable ? 7 : 6;  // #35: Bluetooth host on Android only
-    for (int i = 0; i < count; ++i) {
-        float w = std::max(bw, textWidth(t(keys[i]), bs) + 4 + 88);
-        if (i == 0) goldButton(ids[i], hits, (W - w) / 2, by0, w, bh, t(keys[i]), bs, M, Down);   // primary action
-        else woodButton(ids[i], hits, (W - w) / 2, by0, w, bh, t(keys[i]), bs, M, Down);
-        by0 += bh + gap + (i == 1 ? 12.f : 0.f); }                                                 // extra gap: play group | info group
-    // match length picker
-    float mTop = by0 - gap + 16; TextStyle ms = TS(clampf(W * .0165f, 14.f, 17.f));
-    std::string lab = t("matchLength"); textCenter(lab, ms, W / 2.f, mTop, C(0xF0D9A0));
-    float oTop = mTop + lh(lab, ms) + 10; // values match the host's Rules.matchTarget cycle (#13)
-    const char* tg2[4] = { "unlimited", "3", "5", "7" }; int tv[4] = { 0, 3, 5, 7 };
-    float widths[4], total = 0;
-    for (int i = 0; i < 4; ++i) { std::string s = i == 0 ? t("unlimited") : tg2[i]; TextStyle b = TS(ms.size, S->matchSelect == tv[i]); widths[i] = textWidth(s, b) + 36 + 2; total += widths[i]; }
-    total += 10 * 3; float ox = (W - total) / 2.f; float bh2 = 2 + 16 + lh("Ag", ms);
-    for (int i = 0; i < 4; ++i) {
-        bool act = S->matchSelect == tv[i]; std::string s = i == 0 ? t("unlimited") : tg2[i]; TextStyle b = TS(ms.size, act);
-        Rectangle r{ (float)snap(ox), (float)snap(oTop), (float)(snap(ox + widths[i]) - snap(ox)), (float)(snap(oTop + bh2) - snap(oTop)) };
-        Texture2D& tx = cached("matchbtn" + std::to_string((int)r.width) + "x" + std::to_string((int)r.height) + (act ? "a" : "n"), [&] {
-            Canvas c((int)r.width, (int)r.height); fillRR(c, 0, 0, r.width, r.height, 999, solid(act ? rgb(g_pal.gold) : rgb(g_pal.panel)));
-            ringRR(c, 0, 0, r.width, r.height, 999, 1, act ? rgb(g_pal.gold) : rgb(g_pal.border)); return c; });
-        DrawTexture(tx, (int)r.x, (int)r.y, WHITE);
-        textTop(s, b, ox + (widths[i] - textWidth(s, b)) / 2.f, oTop + (bh2 - lh(s, b)) / 2.f, act ? C(0x1A0A00) : C(g_pal.cream));
-        hits.push_back({ "match-" + std::to_string(tv[i]), r, tv[i], true }); ox += widths[i] + 10; }
+
+    // match length picker, drawn centred on `cx` starting at `top`; returns its bottom edge
+    auto matchPicker = [&](float cx, float top) -> float {
+        float mTop = top; TextStyle ms = TS(clampf(W * .0165f, 14.f, 17.f));
+        std::string lab = t("matchLength"); textCenter(lab, ms, cx, mTop, C(0xF0D9A0));
+        float oTop = mTop + lh(lab, ms) + 10; // values match the host's Rules.matchTarget cycle (#13)
+        const char* tg2[4] = { "unlimited", "3", "5", "7" }; int tv[4] = { 0, 3, 5, 7 };
+        float widths[4], total = 0;
+        for (int i = 0; i < 4; ++i) { std::string s = i == 0 ? t("unlimited") : tg2[i]; TextStyle b = TS(ms.size, S->matchSelect == tv[i]); widths[i] = textWidth(s, b) + 36 + 2; total += widths[i]; }
+        total += 10 * 3; float ox = cx - total / 2.f; float bh2 = 2 + 16 + lh("Ag", ms);
+        for (int i = 0; i < 4; ++i) {
+            bool act = S->matchSelect == tv[i]; std::string s = i == 0 ? t("unlimited") : tg2[i]; TextStyle b = TS(ms.size, act);
+            Rectangle r{ (float)snap(ox), (float)snap(oTop), (float)(snap(ox + widths[i]) - snap(ox)), (float)(snap(oTop + bh2) - snap(oTop)) };
+            Texture2D& tx = cached("matchbtn" + std::to_string((int)r.width) + "x" + std::to_string((int)r.height) + (act ? "a" : "n"), [&] {
+                Canvas c((int)r.width, (int)r.height); fillRR(c, 0, 0, r.width, r.height, 999, solid(act ? rgb(g_pal.gold) : rgb(g_pal.panel)));
+                ringRR(c, 0, 0, r.width, r.height, 999, 1, act ? rgb(g_pal.gold) : rgb(g_pal.border)); return c; });
+            DrawTexture(tx, (int)r.x, (int)r.y, WHITE);
+            textTop(s, b, ox + (widths[i] - textWidth(s, b)) / 2.f, oTop + (bh2 - lh(s, b)) / 2.f, act ? C(0x1A0A00) : C(g_pal.cream));
+            hits.push_back({ "match-" + std::to_string(tv[i]), r, tv[i], true }); ox += widths[i] + 10; }
+        return oTop + bh2;
+    };
+
+    // Landscape (PC window, phone held sideways): two columns instead of one tall stack.
+    //   left  = play group   : PLAY, JOIN | HOST, BLUETOOTH HOST
+    //   right = match length + info group : SETTINGS, STATS, HOW TO PLAY
+    // Portrait / narrow windows keep the original single column.
+    if (W >= H * 1.3f) {
+        const int leftIdx[4] = { 0, 1, 5, 6 };   // play, join, host, bt-host
+        const int rightIdx[3] = { 2, 3, 4 };     // settings, stats, how-to
+        const int nLeft = S->btAvailable ? 4 : 3;
+        float colW = bw;
+        for (int i = 0; i < 7; ++i) colW = std::max(colW, textWidth(t(keys[i]), bs) + 4 + 88);
+        colW = std::max(colW, 300.f);            // wide enough for the match-length pills
+        const float colGap = clampf(W * .03f, 24, 56);
+        const float lx = W / 2.f - colGap / 2.f - colW, rx = W / 2.f + colGap / 2.f;
+        // vertical budget: from menuTop down to just above the bottom stripe
+        TextStyle pms = TS(clampf(W * .0165f, 14.f, 17.f));
+        const float pickerH = lh(t("matchLength"), pms) + 10 + 2 + 16 + lh("Ag", pms);
+        const float availH = (H - clampf(H * .08f, 40, 96) - 24.f) - menuTop;
+        float rbh = bh;                                    // right-column button height
+        float rightH = pickerH + 16.f + 3 * rbh + 2 * gap;
+        rbh = clampf(bh + (availH - rightH) * .25f / 3.f, bh, bh * 1.35f);   // grow a little if there is room
+        rightH = pickerH + 16.f + 3 * rbh + 2 * gap;
+        const float top = menuTop + std::max(0.f, (availH - rightH) * .35f); // sit lower, not glued to the tagline
+        // left buttons stay closer in size to the right column and are vertically centred against it
+        const float lbhFull = std::max(bh, (rightH - 12.f - (nLeft - 1) * gap) / nLeft);
+        const float lbh = std::min(lbhFull, rbh * 1.3f);                 // don't get much taller than the right column
+        const float leftH = nLeft * lbh + (nLeft - 1) * gap + 12.f;
+        // left column
+        float y = top + (rightH - leftH) / 2.f;                          // centre against the right column
+        for (int k = 0; k < nLeft; ++k) {
+            const int i = leftIdx[k];
+            if (i == 0) goldButton(ids[i], hits, lx, y, colW, lbh, t(keys[i]), bs, M, Down);
+            else woodButton(ids[i], hits, lx, y, colW, lbh, t(keys[i]), bs, M, Down);
+            y += lbh + gap + (k == 1 ? 12.f : 0.f); }                     // extra gap: PLAY/JOIN | HOST/BT
+        // right column
+        float ry = matchPicker(rx + colW / 2.f, top) + 16.f;
+        for (int k = 0; k < 3; ++k) {
+            const int i = rightIdx[k];
+            woodButton(ids[i], hits, rx, ry, colW, rbh, t(keys[i]), bs, M, Down);
+            ry += rbh + gap; }
+    } else {
+        for (int i = 0; i < count; ++i) {
+            float w = std::max(bw, textWidth(t(keys[i]), bs) + 4 + 88);
+            if (i == 0) goldButton(ids[i], hits, (W - w) / 2, by0, w, bh, t(keys[i]), bs, M, Down);   // primary action
+            else woodButton(ids[i], hits, (W - w) / 2, by0, w, bh, t(keys[i]), bs, M, Down);
+            by0 += bh + gap + (i == 1 ? 12.f : 0.f); }                                                 // extra gap: play group | info group
+        matchPicker(W / 2.f, by0 - gap + 16);
+    }
     // #12: the LAN address / join QR lives on its own Host screen, not on Home.
     // Latin part goes through the crisp font; only the Devanagari word uses the
     // baked atlas (which has no "(c)" / nbsp glyphs and is downscaled to ~13 px).
