@@ -104,8 +104,8 @@ private:
     // px rasterises widgets on first draw (CPU, hundreds of ms on phones), so
     // a scene whose textures are not cached yet is covered by an opaque veil
     // before it is drawn for the first time; the stall then happens hidden.
-    // Warm scenes swap instantly. The splash screen pre-warms every menu scene
-    // so the veil is the fallback, not the norm (see diagnosis doc, part 2).
+    // Warm scenes swap instantly. The splash pre-warms Home and Lobby; the veil
+    // hides first-visit rasterisation for less common menus.
     int drawSceneKeyOf(Scene s) const { return static_cast<int>(s) * 2 + (joinOpen_ ? 1 : 0); }
     Scene drawnScene_ = Scene::Home;  // scene actually drawn this frame (may lag state during cover)
     int drawnKey_ = 0;                // scene key of drawnScene_ (+join); init: Home, join closed
@@ -118,6 +118,7 @@ private:
     // Splash: brand screen that draws one cold menu scene per frame (pre-warm).
     bool splashActive_ = true;
     float splashClock_ = 0.0f;
+    int splashFrames_ = 0;         // number of splash frames painted before pre-warm
     int prewarmIndex_ = 0;
     float splashShown_ = 0.0f;     // smoothed progress 0..1 (bar + percentage)
     int splashTipSeed_ = -1;       // random first tip, set on the first splash frame

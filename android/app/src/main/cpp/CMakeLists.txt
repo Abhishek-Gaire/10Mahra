@@ -59,6 +59,11 @@ add_library(nepali_game SHARED
     "${NEPALI_SRC}/client_rl/px/px_ui.cpp"
 )
 
+# Android's toolchain may keep its own normal-scope Debug flags, so overriding
+# CMAKE_CXX_FLAGS_DEBUG in the cache does not reliably enable optimisation.
+# Apply it directly to our CPU-heavy client target while retaining debug symbols.
+target_compile_options(nepali_game PRIVATE $<$<CONFIG:Debug>:-O2>)
+
 target_include_directories(nepali_game PRIVATE
     "${NEPALI_SRC}/core"
     "${NEPALI_SRC}/net"

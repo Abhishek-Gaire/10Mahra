@@ -97,7 +97,12 @@ App::App(Options options) : options_(std::move(options)) {
 App::~App() = default;
 
 int App::run() {
+#ifdef PLATFORM_ANDROID
+    // Avoid raylib's Android event poll blocking the first frame until focus arrives.
+    SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_WINDOW_ALWAYS_RUN);
+#else
     SetConfigFlags(FLAG_WINDOW_RESIZABLE);
+#endif
     InitWindow(options_.windowWidth, options_.windowHeight, "10 Mahra");
     if (!IsWindowReady()) {
         std::fprintf(stderr, "raylib could not open a window\n");
@@ -143,8 +148,6 @@ int App::run() {
     }
 #endif
     SetTargetFPS(60);
-    if (!IsAudioDeviceReady()) InitAudioDevice();
-    if (IsAudioDeviceReady()) soundBank().load();
 
     // The px renderer rasterises text and the supplied card PNGs into its cache.
 #ifdef PLATFORM_ANDROID
@@ -169,12 +172,18 @@ int App::run() {
         return tr(state_.settings().language, key);
     });
     applyPxTheme(themeIndex(state_.settings().theme.c_str()));
+    target_ = LoadRenderTexture(canvasWidth(), kVirtualHeight);
+    // Present the brand screen before audio, atlas upload and host startup.
+    // The first few splash frames skip scene pre-warming so this frame stays cheap.
+    renderSplash(1.0f / 60.0f);
+    if (!IsAudioDeviceReady()) InitAudioDevice();
+    if (IsAudioDeviceReady()) soundBank().load();
+
     if (!textAtlas().load())
         std::fprintf(stderr,
                      "text atlas not found — falling back to raylib's font "
                      "(Nepali text will not be shaped)\n");
     installPxTextAtlas();  // #38: shaped Devanagari inside px::Ui
-    target_ = LoadRenderTexture(canvasWidth(), kVirtualHeight);
 #ifdef PLATFORM_ANDROID
     // #31/#35: no permission prompts and no host notification at launch. The
     // HostService (and its notification permission) is started only while the
@@ -364,7 +373,8 @@ void App::markSceneWarm(int key) {
         warmScenes_.push_back(key);
 }
 
-// Splash pre-warm order: the first screen the player sees, then the rest.
+// Splash pre-warm order: prepare the Home and Lobby path used to start a game.
+// Less common menus are rasterised on first visit behind the scene-change veil.
 // Gameplay is deliberately absent — its card textures depend on live deal
 // state. It is also exempt from the scene-change veil (see update()), so its
 // first draw happens on the first frame of the deal.
@@ -372,11 +382,6 @@ struct PrewarmEntry { Scene scene; const char* tag; const char* status; };
 constexpr PrewarmEntry kPrewarm[] = {
     {Scene::Home, "home", "splashHome"},
     {Scene::Lobby, "lobby", "splashLobby"},
-    {Scene::Host, "host", "splashHost"},
-    {Scene::Settings, "settings", "splashSettings"},
-    {Scene::Stats, "stats", "splashStats"},
-    {Scene::HowTo, "howto", "splashHowTo"},
-    {Scene::Home, "join", "splashJoin"},
 };
 
 // Splash chrome. Everything below is GPU-only drawing (rects, gradients,
@@ -386,6 +391,8 @@ constexpr int kSplashTipCount = 6;
 constexpr float kSplashTipSeconds = 2.5f;   // tip rotation period
 constexpr float kSplashHintDelay = 1.0f;    // "tap to skip" appears after this
 constexpr float kSplashLeaveSeconds = 0.30f; // fade from splash into Home
+constexpr float kSplashMinSeconds = 1.0f;    // brand screen is shown at least this long
+constexpr int kSplashPaintFirstFrames = 3;    // present the splash before CPU-heavy pre-warming
 
 float App::speedFactor() const {
     const std::string speed = state_.settings().speed;
@@ -852,12 +859,11 @@ void App::render() {
 }
 
 // ── Splash pre-warm ──────────────────────────────────────────────────────────
-// Brand screen at startup. While the logo animates it draws ONE not-yet-warm
-// menu scene per frame, so every screen's CPU rasterisation is paid here,
-// time-sliced, instead of on the player's first button press (the LRU keeps
-// the textures resident for the whole session; see the diagnosis doc, part 2).
+// Brand screen at startup. Once the first few frames are presented, it draws
+// the Home/Lobby play path one scene per frame; less common menus warm on visit.
 void App::renderSplash(float dt) {
     splashClock_ += dt;
+    ++splashFrames_;
     px::tickFrame();
     if (splashTipSeed_ < 0)
         splashTipSeed_ = static_cast<int>(static_cast<long long>(GetTime() * 1000.0) % kSplashTipCount);
@@ -882,6 +888,9 @@ void App::renderSplash(float dt) {
     // fading splash instead of the next cold scene, so the fade costs nothing.
     const PrewarmEntry* e = splashLeaving_ ? &kPrewarm[0]
                           : (prewarmIndex_ < kPrewarmCount ? &kPrewarm[prewarmIndex_] : nullptr);
+    // Heavy rasterisation can block a frame for hundreds of ms. Present the
+    // splash first so the user sees it instead of a blank window during that work.
+    if (!splashLeaving_ && splashFrames_ <= kSplashPaintFirstFrames) e = nullptr;
     if (e) {
         // Menu layout: scenes lay out across the whole canvas (cf. render()).
         pxUi_.setWidth(canvasWidth());
@@ -931,7 +940,9 @@ void App::renderSplash(float dt) {
     };
     const float w = static_cast<float>(tw), h = static_cast<float>(th);
     const float cx = canvasW * 0.5f;
-    const float t = splashClock_;
+    // The startup thread may be doing synchronous loading between splash frames;
+    // start the entrance animation complete so the first presented frame is visible.
+    const float t = splashClock_ + 1.0f;
     BeginTextureMode(target_);
     DrawRectangle(0, 0, tw, th, Color{6, 15, 11, A(255)});   // opaque felt: hides the pre-warm draw
     rlPushMatrix();
@@ -1064,14 +1075,13 @@ void App::renderSplash(float dt) {
                    {0, 0}, 0.0f, WHITE);
     EndDrawing();
 
-    // A skip request is remembered, but the splash stays up until every menu
-    // scene has been warmed. This keeps a quick tap from moving the first-draw
-    // cost onto the player's first visit to those screens.
+    // A skip request is remembered until the core Play path has been warmed.
+    // Less common menus warm on their first visit behind the scene-change veil.
     if (!splashLeaving_) {
         const bool warmed = prewarmIndex_ >= kPrewarmCount;
         splashSkipRequested_ |= IsMouseButtonPressed(MOUSE_LEFT_BUTTON) ||
                                 GetTouchPointCount() > 0 || GetKeyPressed() != 0;
-        if (warmed && (splashClock_ >= 1.6f || splashSkipRequested_))
+        if (warmed && (splashClock_ >= kSplashMinSeconds || splashSkipRequested_))
             splashLeaving_ = true;
     } else if (splashLeave_ >= 1.0f) {
         splashActive_ = false;
