@@ -341,6 +341,13 @@ TEST_CASE("deal animation: cards leave the dealer one at a time and all land in 
         for (const Pose& p : tl.poses()) if (p.faceDown && p.x < 100.0f) ++atDealer;
         CHECK(atDealer >= 8);                                  // West's fan origin, x ~ 70
 
+        // The waiting pile is small: your own cards start at opponent size and
+        // grow, while the texture size (width/height) stays fixed.
+        int shrunk = 0;
+        for (const Pose& p : tl.poses())
+            if (p.width > 60.0f && p.scale < 0.5f) ++shrunk;
+        CHECK(shrunk == 3);
+
         // Finished by the end of the deal window.
         for (int i = 0; i < 400; ++i) tl.update(dealSeconds(ev) * speed / 400.0f);
         CHECK(tl.empty());

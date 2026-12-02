@@ -39,6 +39,7 @@ struct CardPose {
     float rotation = 0;
     bool faceDown = false;
     float flipScale = 1.0f;         // #47: 0..1 horizontal squash of a flipping card
+    float scale = 1.0f;             // draw-size multiplier (texture stays w x h)
 };
 
 // #33: a table heard over UDP discovery; tap it to join host:port directly.

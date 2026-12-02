@@ -28,6 +28,11 @@ struct Pose {
     // #47: horizontal foreshortening of a face-down -> face-up flip. 1 = full
     // width, 0 = edge-on. The renderer multiplies the card width by this.
     float flipScale = 1.0f;
+    // Uniform draw-size multiplier. The renderer keeps the card texture at
+    // width x height (so tweening it never re-rasterises) and only scales how
+    // large that texture is drawn. The deal uses it to grow cards out of a
+    // small pile at the dealer.
+    float scale = 1.0f;
 };
 
 enum class Ease { Linear, InCubic, OutCubic, InOutCubic };
@@ -96,6 +101,7 @@ inline Pose interpolate(const Pose& from, const Pose& to, float t) {
                        ? from.faceDown
                        : (t < 0.5f ? from.faceDown : to.faceDown);
     out.flipScale = (from.faceDown == to.faceDown) ? 1.0f : flipScale(t);
+    out.scale = from.scale + (to.scale - from.scale) * t;
     return out;
 }
 

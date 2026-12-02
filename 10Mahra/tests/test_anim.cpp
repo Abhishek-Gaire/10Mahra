@@ -79,6 +79,16 @@ TEST_CASE("anim: #47 flip scale squashes a card to edge-on at the midpoint") {
     CHECK(Pose{}.flipScale == doctest::Approx(1.0f));
 }
 
+TEST_CASE("anim: scale interpolates and defaults to 1") {
+    Pose a, b;
+    a.scale = 0.4f;
+    b.scale = 1.0f;
+    CHECK(Pose{}.scale == doctest::Approx(1.0f));
+    CHECK(interpolate(a, b, 0.0f).scale == doctest::Approx(0.4f));
+    CHECK(interpolate(a, b, 0.5f).scale == doctest::Approx(0.7f));
+    CHECK(interpolate(a, b, 1.0f).scale == doctest::Approx(1.0f));
+}
+
 TEST_CASE("anim: timeline samples, completes and clears tweens") {
     Timeline timeline;
     CHECK(timeline.empty());

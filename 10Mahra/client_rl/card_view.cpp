@@ -166,8 +166,11 @@ float dealLaunchOffset(bool firstDeal, int k) {
         return k * ((kDealFirstSeconds - kDealFlightSeconds) / 19.0f);
     }
     k = std::clamp(k, 0, 31);                      // 2 batches of 16 cards, 2 s each
-    return (k / 16) * kDealBatchSeconds +
-           (k % 16) * ((kDealBatchSeconds - kDealFlightSeconds) / 15.0f);
+    const int batch = k / 16;
+    const int withinBatch = k % 16;
+    return static_cast<float>(batch) * kDealBatchSeconds +
+           static_cast<float>(withinBatch) *
+               ((kDealBatchSeconds - kDealFlightSeconds) / 15.0f);
 }
 
 void planAnimations(Timeline& timeline, const nlohmann::json& ev,
@@ -211,8 +214,12 @@ void planAnimations(Timeline& timeline, const nlohmann::json& ev,
             Pose from = target;
             from.x = origin.x;
             from.y = origin.y;
-            from.rotation = isBackKey(target.id) ? 0.0f : -8.0f;
+            from.rotation = isBackKey(target.id) ? target.rotation : -8.0f;
             from.faceDown = true;                  // flips face-up on arrival
+            // The pile at the dealer is made of small cards (opponent size);
+            // your own full-size cards grow to hand size as they fly. Only the
+            // draw size changes, so no texture is rasterised per frame.
+            from.scale = std::min(1.0f, kOppH / std::max(target.width, target.height));
             timeline.add({from, target, kDealFlightSeconds * scale,
                           dealLaunchOffset(firstDeal, k) * scale, Ease::OutCubic});
         }

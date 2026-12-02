@@ -1147,7 +1147,7 @@ void App::drawPxScene(const Pointer& p, const char* prewarmTag) {
         for (const Pose& pose : poses)
             pxOverrides_.poses.push_back({pose.id, pose.x, pose.y, pose.width,
                                           pose.height, pose.rotation, pose.faceDown,
-                                          pose.flipScale});  // #47: 3D-style flip
+                                          pose.flipScale, pose.scale});  // #47 flip, deal-pile scale
     } else if (drawnScene_ == Scene::Settings ||
                (prewarmTag && std::strcmp(prewarmTag, "settings") == 0)) {
         if (pxFocusName_ < 0) pxNames_ = state_.settings().playerNames;

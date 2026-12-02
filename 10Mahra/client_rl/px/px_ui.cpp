@@ -428,7 +428,10 @@ void Ui::home() {
     // #12: the LAN address / join QR lives on its own Host screen, not on Home.
     // Latin part goes through the crisp font; only the Devanagari word uses the
     // baked atlas (which has no "(c)" / nbsp glyphs and is downscaled to ~13 px).
-    TextStyle vs = TS(13.5f, false, 13.5f * .06f);
+    // Android only: modalScale is 1.0 on desktop and 1.4 on phones (set per frame by
+    // the app), so the footer grows on phones and stays 13.5 px on desktop.
+    const float fm = std::max(1.f, modalScale);
+    TextStyle vs = TS(13.5f * fm, false, 13.5f * fm * .06f);
     const std::string verLatin = "v1.0.0  |  \u00a9 2026  |  ", verDev = "नेपाली तास";
     const float wLat = textWidth(verLatin, vs), wDev = textWidth(verDev, vs);
     const int fAsc = std::max(lineAsc(verLatin, vs), lineAsc(verDev, vs));
@@ -1588,11 +1591,28 @@ void Ui::lobby() {
             textCenter(avatar, cs, avatarX, avatarY - lh(avatar, cs) / 2.f, C(team));
         }
         if (taken) DrawCircle(snap(avatarX + 12.f), snap(avatarY + 12.f), 4.f, C(0x2ECC71));  // joined indicator
-        const float textX = sx + 56.f, textW = seatW - 64.f;
-        const std::string displayName = wrapLines(name, ps, textW).empty() ? name : wrapLines(name, ps, textW).front();
-        textTop(displayName, ps, textX, sy + 25.f, C(g_pal.cream, taken || ai ? 1.f : .8f));
-        const float chipW = std::min(seatW - 62.f, textWidth(chip, chipStyle) + 18.f), chipH = lh("Ag", chipStyle) + 3.f;
-        const float chipX = textX, chipY = sy + 46.f;
+        const float textX = sx + 54.f, textW = seatW - 62.f;
+        // The role chip (AI / YOU / FRIEND) sits to the right of the name on one row, centred on
+        // the avatar. When the card is too narrow for both (small windows), it falls back to the
+        // old stacked layout with the chip under the name.
+        const float chipGap = 6.f;
+        const float chipW = std::min(textW, textWidth(chip, chipStyle) + 14.f), chipH = lh("Ag", chipStyle) + 3.f;
+        const float nameRoom = textW - chipW - chipGap;
+        const bool inlineChip = nameRoom >= std::min(textWidth(name, ps), 44.f);
+        std::string displayName = wrapLines(name, ps, textW).empty() ? name : wrapLines(name, ps, textW).front();
+        if (inlineChip && textWidth(displayName, ps) > nameRoom) {   // one line: shorten with an ellipsis
+            displayName = name;
+            while (!displayName.empty() && textWidth(displayName + "…", ps) > nameRoom) {
+                std::size_t cut = displayName.size() - 1;
+                while (cut > 0 && (static_cast<unsigned char>(displayName[cut]) & 0xC0) == 0x80) --cut;   // whole UTF-8 glyph
+                displayName.erase(cut);
+            }
+            displayName += "…";
+        }
+        textTop(displayName, ps, textX, inlineChip ? avatarY - lh(displayName, ps) / 2.f : sy + 25.f,
+                C(g_pal.cream, taken || ai ? 1.f : .8f));
+        const float chipX = inlineChip ? textX + textWidth(displayName, ps) + chipGap : textX;
+        const float chipY = inlineChip ? avatarY - chipH / 2.f : sy + 46.f;
         // Solid team-colour pill with dark text: readable in every language, never faint.
         DrawRectangleRounded({chipX, chipY, chipW, chipH}, .5f, 6, C(team, mine || canJoin ? 1.f : .92f));
         // Devanagari ink sits high in its line box (headline on top, empty descender room below),
@@ -1662,7 +1682,7 @@ Texture2D& backTexWon(float w, float h) {   // won trick slot can only be a face
     return backTex(w, h);
 }
 void drawCardTex(Texture2D& tx, float w, float h, float cx, float cy, float deg,
-                 Color tint = WHITE, float scaleX = 1.0f) {
+                 Color tint = WHITE, float scaleX = 1.0f, float drawScale = 1.0f) {
     // Textures are rasterised shapeScale()× larger than design size; draw them back
     // at design size so their texels land 1:1 on the device framebuffer.
     const float inv = 1.f / shapeScale();
@@ -1672,9 +1692,11 @@ void drawCardTex(Texture2D& tx, float w, float h, float cx, float cy, float deg,
         bool sideways = (std::abs(dq) / 90) % 2 == 1; float hx = sideways ? h / 2 : w / 2, hy = sideways ? w / 2 : h / 2;
         cx = std::round(cx - hx) + hx; cy = std::round(cy - hy) + hy; }
     scaleX = clampf(scaleX, 0.0f, 1.0f);
+    drawScale = std::max(0.0f, drawScale);
     const float tw = tx.width * inv, th = tx.height * inv;              // padded texture in design units
-    Rectangle src{ 0, 0, (float)tx.width, (float)tx.height }, dst{ cx, cy, tw * scaleX, th };
-    DrawTexturePro(tx, src, dst, { tw * .5f * scaleX, th * .5f }, deg, tint);
+    const float dw = tw * scaleX * drawScale, dh = th * drawScale;
+    Rectangle src{ 0, 0, (float)tx.width, (float)tx.height }, dst{ cx, cy, dw, dh };
+    DrawTexturePro(tx, src, dst, { dw * .5f, dh * .5f }, deg, tint);
 }
 Texture2D& miniTex(bool vertical, float w, float h) {
     const float s = shapeScale();
@@ -2056,7 +2078,7 @@ void Ui::gameplay() {
         for (const auto& pose : S->poses) {
             if (pose.w <= 0 || pose.h <= 0) continue;
             float cx = pose.x, cy = pose.y;
-            if (pose.faceDown) { drawCardTex(backTex(pose.w, pose.h), pose.w, pose.h, cx, cy, pose.rotation, WHITE, pose.flipScale); continue; }
+            if (pose.faceDown) { drawCardTex(backTex(pose.w, pose.h), pose.w, pose.h, cx, cy, pose.rotation, WHITE, pose.flipScale, pose.scale); continue; }
             const UiCard card = cardFromId(pose.id);
             int handIdx = -1;
             for (std::size_t i = 0; i < S->hand.size(); ++i)
@@ -2088,8 +2110,8 @@ void Ui::gameplay() {
                 drawGlow(cx - bw / 2 - 22, cy - bh / 2 - 22, bw + 44, bh + 44, C(0xF5C542, hl * .85f));
             }
             const float pop = 1.f + .08f * hl;
-            drawCardTex(tx_, pose.w * pop, pose.h * pop, cx, cy, pose.rotation,
-                        dim ? C(0x9C9C9C) : WHITE, pose.flipScale);  // #47: 3D flip
+            drawCardTex(tx_, pose.w, pose.h, cx, cy, pose.rotation,
+                        dim ? C(0x9C9C9C) : WHITE, pose.flipScale, pose.scale * pop);  // #47 flip + deal scale
             if (hl > 0.001f) {
                 const float r = pose.rotation * 3.14159265f / 180.f, co = std::cos(r), si = std::sin(r);
                 const float hw = pose.w * pop / 2 + 2, hh = pose.h * pop / 2 + 2;
