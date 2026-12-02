@@ -1935,10 +1935,12 @@ void Ui::gameplay() {
     if (S->tenFlash > 0.001f)  // #47: gold flash on a captured ten
         drawGlow(acx - 180, acy - 130, 360, 260, C(0xF5C542, S->tenFlash * .9f));
 
+    // Phones (Android) draw gameplay text, name tags and HUD buttons modalScale times larger.
+    const float ms = std::max(1.f, modalScale);
     // zones
     auto seatLabel = [&](int s) { return S->names[s].empty() ? std::string(s == 0 ? t("you") : s == 1 ? t("p1") : s == 2 ? t("p2") : t("p3")) : S->names[s]; };
     static const char* DIR[] = { "South", "West", "North", "East" };
-    TextStyle zl = TS(clampf(W * .0115f, 9.28f, 12.48f), false, clampf(W * .0115f, 9.28f, 12.48f) * .1f);
+    TextStyle zl = TS(14.f * ms, false, 14.f * ms * .1f);
     auto zoneLabel = [&](int s) { return upper(seatLabel(s) + " (" + DIR[s] + ")"); };
     auto zcol = [&](int s) {
         const bool act = S->turn == s && S->phase == "playing";
@@ -2014,7 +2016,10 @@ void Ui::gameplay() {
     // south zone + fan
     {
         std::string lab = zoneLabel(0); float lw = textWidth(lab, zl), lhh = (float)lh("A", zl), fanH = hch + 46, fanW = std::min(iw * .72f, 800.f);
-        float zb = iy + ih - ih * .02f, fanBottom = zb, fanTop = zb - fanH, lt = fanTop - 7 - lhh;
+        float zb = iy + ih - ih * .02f, fanBottom = zb;
+        // Centred in the gap between the South trick card (bottom edge y = 522) and the top of
+        // the hand fan (y ~ 552), so a played card never covers the label.
+        float lt = 522.f + (30.f - lhh) / 2.f;
         glow(0, W / 2.f, fanBottom - fanH * .26f, fanW, fanH * .82f);  // #1: under your fan
         textTop(lab, zl, W / 2.f - lw / 2, lt, C(g_pal.cyan));
         int n = (int)S->hand.size();
@@ -2108,47 +2113,90 @@ void Ui::gameplay() {
         DrawTexture(tx_, snap(bx) - 40, snap(by) - 40, bTint);
         textTop(txt, bs, bx + 17, by + 5, C(g_pal.cyan, breath));
     }
-    // chips
-    TextStyle cs = TS(clampf(W * .0105f, 9.6f, 11.84f), false, clampf(W * .0105f, 9.6f, 11.84f) * .04f);
-    struct Chip { int seat; float x, y; bool right, bottom; } chips[4] = { { 2, ix + iw * .03f, iy + ih * .04f, false, false }, { 0, ix + iw - iw * .03f, iy + ih - ih * .04f, true, true },
-        { 1, ix + iw - iw * .03f, iy + ih * .15f, true, false }, { 3, ix + iw * .03f, iy + ih - ih * .04f, false, true } };
-    for (auto& c : chips) {
-        std::string txt = seatLabel(c.seat) + " · T" + std::to_string(c.seat % 2); float w = textWidth(txt, cs) + 22, h = lh(txt, cs) + 8;
-        float x = c.right ? c.x - w : c.x, y = c.bottom ? c.y - h : c.y; bool me = c.seat == 0;
-        drawBox("chip" + std::to_string(snap(w)) + "x" + std::to_string(snap(h)) + (me ? "m" : "n"), x, y, (float)snap(w), (float)snap(h), 12, rgb(0, .38f), me ? rgb(g_pal.cyan, .35f) : rgb(g_pal.gold, .18f), 1);
-        textTop(txt, cs, x + 11, y + 4, me ? C(g_pal.cyan) : C(g_pal.cream)); }
-    // scoreboard
-    { TextStyle s1 = TS(11.2f, false, 11.2f * .12f), s2 = TS(20.8f, false, 2.08f), s3 = TS(13.12f), s4 = TS(10.88f);
+    // Player name tags — all outside the felt: North in the strip above it (right of the North
+    // hand), West / East in the side margins above their hands, You in the strip below it.
+    // 15 px on desktop, modalScale times that on phones. Long names are shortened (the team
+    // stays) so a tag never outgrows the space it has.
+    TextStyle cs = TS(15.f * ms, false, 15.f * ms * .04f);
+    {
+        const float tagH = lh("Ag", cs) + 8 * ms;
+        const float marginW = std::max(0.f, tx - bg.x);              // free width beside the felt
+        const float tableBottom = ty + th;
+        const float topY = std::max(2.f, (ty - tagH) / 2.f);          // centred in the strip above the felt
+        const float botY = std::min(tableBottom + std::max(1.f, (H - tableBottom - tagH) / 2.f), H - tagH - 1.f);   // ...and below it
+        const float sideY = 256.f - tagH;                             // above the West / East hands (they start at y ~ 268)
+        auto tag = [&](int seat, bool rightAligned, float ax, float y, float maxW) {
+            const std::string suffix = " · T" + std::to_string(seat % 2);
+            std::string txt = seatLabel(seat) + suffix;
+            if (textWidth(txt, cs) + 22 * ms > maxW) {
+                std::string name = seatLabel(seat);
+                while (name.size() > 1) {
+                    std::size_t cut = name.size() - 1;
+                    while (cut > 0 && (static_cast<unsigned char>(name[cut]) & 0xC0) == 0x80) --cut;   // whole UTF-8 glyph
+                    name.erase(cut);
+                    txt = name + "…" + suffix;
+                    if (textWidth(txt, cs) + 22 * ms <= maxW) break;
+                }
+            }
+            const float w = textWidth(txt, cs) + 22 * ms, x = rightAligned ? ax - w : ax;
+            const bool me = seat == 0;
+            drawBox("chip" + std::to_string(snap(w)) + "x" + std::to_string(snap(tagH)) + (me ? "m" : "n"), x, y, (float)snap(w), (float)snap(tagH), 12 * ms, rgb(0, .38f), me ? rgb(g_pal.cyan, .35f) : rgb(g_pal.gold, .18f), 1);
+            textTop(txt, cs, x + 11 * ms, y + 4 * ms, me ? C(g_pal.cyan) : C(g_pal.cream));
+        };
+        float northHandRight = W / 2.f +
+            (S->counts[2] * 13.4375f + std::max(0, S->counts[2] - 1) * 3.f) / 2.f;
+        const std::string northBackPrefix = "back:2:";
+        bool foundNorthPose = false;
+        float posedNorthRight = 0.f;
+        for (const auto& pose : S->poses) {
+            if (!pose.faceDown || pose.id.compare(0, northBackPrefix.size(), northBackPrefix) != 0) continue;
+            const float angle = pose.rotation * 3.14159265f / 180.f;
+            const float cardW = std::fabs(std::cos(angle)) * pose.w + std::fabs(std::sin(angle)) * pose.h;
+            posedNorthRight = foundNorthPose ? std::max(posedNorthRight, pose.x + cardW / 2.f)
+                                             : pose.x + cardW / 2.f;
+            foundNorthPose = true;
+        }
+        if (foundNorthPose) northHandRight = posedNorthRight;
+        const float northTagX = northHandRight + 10.f * ms;
+        tag(2, false, northTagX, topY, std::max(0.f, W - northTagX));  // North: follow its actual hand edge
+        tag(1, false, bg.x + 4.f, sideY, marginW + 6.f);                           // West: left margin
+        tag(3, true, bg.x + bg.width - 4.f, sideY, marginW + 6.f);                 // East: right margin
+        tag(0, true, bg.x + bg.width - 12.f * ms, botY, W);                        // You: bottom-right corner
+    }
+    // scoreboard — top-left of the felt (where the North name tag used to be). Drawn larger than
+    // the original design: 1.25x on desktop, modalScale on phones.
+    { const float k = ms > 1.f ? ms : 1.25f;
+      TextStyle s1 = TS(11.2f * k, false, 11.2f * k * .12f), s2 = TS(20.8f * k, false, 2.08f * k), s3 = TS(13.12f * k), s4 = TS(10.88f * k);
       std::string a = t("roundLabel") + " " + std::to_string(S->round), b = std::to_string(S->tens[0]) + " " + upper(t("tens")) + " " + std::to_string(S->tens[1]);
       std::string m = t("match") + " " + std::to_string(S->matchWins[0]) + " : " + std::to_string(S->matchWins[1]) + (S->matchTarget ? " · " + t("firstTo") + " " + std::to_string(S->matchTarget) : "");
       std::string d = t("teamVs") + " " + seatLabel(S->dealer);
-      float cw_ = std::max({ textWidth(a, s1), textWidth(b, s2), textWidth(m, s3), textWidth(d, s4) }), w = std::max(190.f, cw_ + 28 + 2);
-      float h = 2 + 20 + lh(a, s1) + 4 + lh(b, s2) + 2 + lh(m, s3) + 4 + lh(d, s4) + 34.f, x = ix + iw * .03f, y = iy + ih * .16f;   // + tens slots + match pips
-      drawBox("sb" + std::to_string(snap(w)) + "x" + std::to_string(snap(h)), x, y, (float)snap(w), (float)snap(h), 10, rgb(0, .4f), rgb(g_pal.gold, .4f), 1);
-      float cy = y + 11; textCenter(a, s1, x + w / 2, cy, C(0xE8C98A)); cy += lh(a, s1) + 4; textCenter(b, s2, x + w / 2, cy, C(g_pal.cream)); cy += lh(b, s2) + 2;
-      textCenter(m, s3, x + w / 2, cy, C(g_pal.cyan)); cy += lh(m, s3) + 4; textCenter(d, s4, x + w / 2, cy, C(0xC4A882));
+      float cw_ = std::max({ textWidth(a, s1), textWidth(b, s2), textWidth(m, s3), textWidth(d, s4) }), w = std::max(190.f * k, cw_ + 30 * k);
+      float h = (2 + 20 + 4 + 2 + 4 + 34) * k + lh(a, s1) + lh(b, s2) + lh(m, s3) + lh(d, s4), x = ix + iw * .03f, y = iy + ih * .04f;   // + tens slots + match pips
+      drawBox("sb" + std::to_string(snap(w)) + "x" + std::to_string(snap(h)), x, y, (float)snap(w), (float)snap(h), 10 * k, rgb(0, .4f), rgb(g_pal.gold, .4f), 1);
+      float cy = y + 11 * k; textCenter(a, s1, x + w / 2, cy, C(0xE8C98A)); cy += lh(a, s1) + 4 * k; textCenter(b, s2, x + w / 2, cy, C(g_pal.cream)); cy += lh(b, s2) + 2 * k;
+      textCenter(m, s3, x + w / 2, cy, C(g_pal.cyan)); cy += lh(m, s3) + 4 * k; textCenter(d, s4, x + w / 2, cy, C(0xC4A882));
       // Four ten slots: only per-team counts are public, so captured tens fill left-to-right
       // in team colour (cyan = your team, gold = opponents) instead of claiming a suit.
-      const float slotW = 17.f, slotH = 23.f, slotGap = 6.f, rowW = 4 * slotW + 3 * slotGap;
-      const float sy = cy + lh(d, s4) + 6;
-      TextStyle tenTs = TS(9.f, true);
+      const float slotW = 17.f * k, slotH = 23.f * k, slotGap = 6.f * k, rowW = 4 * slotW + 3 * slotGap;
+      const float sy = cy + lh(d, s4) + 6 * k;
+      TextStyle tenTs = TS(9.f * k, true);
       for (int i = 0; i < 4; ++i) {
           const bool mine = i < S->tens[0], theirs = !mine && i < S->tens[0] + S->tens[1];
           const int st = mine ? 1 : theirs ? 2 : 0;
           const float sx = x + (w - rowW) / 2.f + i * (slotW + slotGap);
           drawBox("tenslot" + std::to_string(st) + "_" + std::to_string(snap(slotW)),
-                  sx, sy, slotW, slotH, 4, rgb(0, mine ? .48f : theirs ? .44f : .28f),
+                  sx, sy, slotW, slotH, 4 * k, rgb(0, mine ? .48f : theirs ? .44f : .28f),
                   st == 1 ? rgb(g_pal.cyan, .9f) : st == 2 ? rgb(g_pal.gold, .9f) : rgb(g_pal.cream, .24f), 1);
-          textTop("10", tenTs, sx + (slotW - textWidth("10", tenTs)) / 2.f, sy + 6,
+          textTop("10", tenTs, sx + (slotW - textWidth("10", tenTs)) / 2.f, sy + 6 * k,
                   st == 1 ? C(g_pal.cyan) : st == 2 ? C(g_pal.gold) : C(g_pal.cream, .3f));
       }
       // Round-win pips (cyan = your team, gold = opponents).
       const int maxPips = S->matchTarget > 0 ? std::min(S->matchTarget, 5) : 3;
-      const float py2 = sy + slotH + 8, pgap = 10.f;
+      const float py2 = sy + slotH + 8 * k, pgap = 10.f * k;
       for (int i = 0; i < maxPips; ++i) {
-          const float lx = x + w * .5f - 14.f - (maxPips - 1 - i) * pgap, rx = x + w * .5f + 14.f + i * pgap;
-          DrawCircle(lx, py2, 4.f, i < S->matchWins[0] ? C(g_pal.cyan) : C(g_pal.cream, .16f));
-          DrawCircle(rx, py2, 4.f, i < S->matchWins[1] ? C(g_pal.gold) : C(g_pal.cream, .16f));
+          const float lx = x + w * .5f - 14.f * k - (maxPips - 1 - i) * pgap, rx = x + w * .5f + 14.f * k + i * pgap;
+          DrawCircle(lx, py2, 4.f * k, i < S->matchWins[0] ? C(g_pal.cyan) : C(g_pal.cream, .16f));
+          DrawCircle(rx, py2, 4.f * k, i < S->matchWins[1] ? C(g_pal.gold) : C(g_pal.cream, .16f));
       } }
     // trump badge
     { float fs = clampf(W * .019f, 16.f, 21.6f); TextStyle l = TS(fs, true, fs * .14f), sf = TS(fs * 1.7f, true, 0); std::string sg = S->trump ? suitGlyph(S->trump) : "?";
@@ -2161,23 +2209,26 @@ void Ui::gameplay() {
       drawTextAt(trumpWord, l, lx, lbase + 1, C(0, .6f)); drawTextAt(trumpWord, l, lx, lbase, C(0xE8C98A));
       float sbase = std::round(cy + std::floor((fs * 1.7f - (lineAsc("A", sf) + lineDesc("A", sf))) / 2.f) + lineAsc("A", sf)); Color sc = !S->trump ? C(0xE8C98A) : isRed(S->trump) ? C(0xE74C3C) : C(0xECF0F1);
       drawTextAt(sg, sf, lx + lw + 12, sbase + 1, C(0, .6f)); drawTextAt(sg, sf, lx + lw + 12, sbase, sc); }
-    // leave / game-log / hint buttons
-    // Keep the whole row in the top-left strip: the centre of the top edge is the
-    // North hand fan (up to 13 mini cards) and the top-right is the TRUMP badge,
-    // so a centred LOG or a right-hand Hint overlaps one of them.
-    TextStyle bs2 = TS(clampf(W * .0105f, 9.92f, 13.12f), false, clampf(W * .0105f, 9.92f, 13.12f) * .06f);
+    // leave / game-log / hint buttons — all outside the felt, in the strip above it:
+    // Leave and LOG in the top-left corner, Hint in the top-right corner. (The North hand
+    // fan sits in the middle of the strip, the TRUMP badge is inside the felt.) Phones draw
+    // them modalScale times larger; the corners follow the real screen edges (bg), so they
+    // also sit in the corners on wide phones.
+    TextStyle bs2 = TS(16.f * ms, false, 16.f * ms * .06f);   // 16 px on desktop, modalScale times that on phones
     const char* ids[3] = { "btn-leave", "btn-log", "btn-hint" };
     const std::string labels[3] = { t("leave"), t("log"), t("hint") };
+    const float cornerPad = 12.f * ms, btnGap = 8.f * ms;
+    float leftX = bg.x + cornerPad;
     for (int k = 0; k < 3; ++k) {
         std::string lab = labels[k];
-        float w = textWidth(lab, bs2) + 30, h = lh(lab, bs2) + 14;
-        float x = ix + iw * .03f;
-        for (int j = 0; j < k; ++j) x += textWidth(labels[j], bs2) + 30 + 8.f;
-        float y = iy + ih * .10f;
+        float w = textWidth(lab, bs2) + 36 * ms, h = lh(lab, bs2) + 12 * ms;
+        float x, y = std::max(4.f, (ty - h) / 2.f);   // centred in the strip above the table
+        if (k == 2) x = bg.x + bg.width - cornerPad - w;
+        else { x = leftX; leftX += w + btnGap; }
         bool en = k != 2 || (S->phase == "playing" && S->turn == 0 && !S->busy && S->connected);
         Rectangle r{ (float)snap(x), (float)snap(y), (float)(snap(x + w) - snap(x)), (float)(snap(y + h) - snap(y)) }; bool hov = en && CheckCollisionPointRec(M, r);
-        drawBox(std::string("lh") + (hov ? "h" : "n") + std::to_string((int)r.width), r.x, r.y, r.width, r.height, 8, rgb(0, hov ? .58f : .34f), hov ? rgb(g_pal.gold) : rgb(g_pal.gold, .45f), 1, en ? WHITE : C(0xFFFFFF, .35f));
-        textTop(lab, bs2, x + 15, y + 7, en ? C(g_pal.cream) : C(g_pal.cream, .35f)); hits.push_back({ ids[k], r, -1, en });
+        drawBox(std::string("lh") + (hov ? "h" : "n") + std::to_string((int)r.width) + "x" + std::to_string((int)r.height), r.x, r.y, r.width, r.height, 8 * ms, rgb(0, hov ? .58f : .34f), hov ? rgb(g_pal.gold) : rgb(g_pal.gold, .45f), 1, en ? WHITE : C(0xFFFFFF, .35f));
+        textTop(lab, bs2, x + 18 * ms, y + 6 * ms, en ? C(g_pal.cream) : C(g_pal.cream, .35f)); hits.push_back({ ids[k], r, -1, en });
     }
 }
 
