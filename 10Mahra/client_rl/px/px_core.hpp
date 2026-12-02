@@ -79,6 +79,8 @@ struct TextStyle { float size = 16; bool bold = false; float spacing = 0; bool s
 // unshaped stb_truetype raster for a string; used for Devanagari only.
 using TextTexProvider = std::function<bool(const std::string&, float, bool, TextTex&)>;
 void setTextTexProvider(TextTexProvider fn);
+// Resolve a relative path under the asset directory configured by the UI.
+std::string assetPath(const std::string& relative);
 // dir must hold NotoSans-{Regular,Bold}, NotoSansDevanagari-{Regular,Bold}, NotoSansSymbols2-Regular, DejaVuSans{,-Bold}, DejaVuSerif-Bold (.ttf)
 void initFonts(const std::string& dir, const std::string& serifTtf = "");
 void textToCanvas(Canvas& c, const std::string& t, const TextStyle& s, float x, float baseline, P col);

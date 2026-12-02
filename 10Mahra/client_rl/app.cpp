@@ -146,7 +146,7 @@ int App::run() {
     if (!IsAudioDeviceReady()) InitAudioDevice();
     if (IsAudioDeviceReady()) soundBank().load();
 
-    // The px renderer rasterises its own fonts/cards; these are its only deps.
+    // The px renderer rasterises text and the supplied card PNGs into its cache.
 #ifdef PLATFORM_ANDROID
     // raylib's Android fopen() wrapper resolves paths relative to the APK's
     // assets/ root — no "assets/" prefix (unlike the desktop paths below).
@@ -1064,16 +1064,14 @@ void App::renderSplash(float dt) {
                    {0, 0}, 0.0f, WHITE);
     EndDrawing();
 
-    // Leave once everything is warmed (and the logo had a moment to be seen),
-    // when the player taps or presses a key to skip, or after a safety cap.
-    // Leaving is a short fade into Home (warm, so free) rather than a cut.
-    // Skipped scenes simply stay cold: the cold-scene veil covers their first
-    // draw later, so skipping only moves the cost, never breaks the flow.
+    // A skip request is remembered, but the splash stays up until every menu
+    // scene has been warmed. This keeps a quick tap from moving the first-draw
+    // cost onto the player's first visit to those screens.
     if (!splashLeaving_) {
         const bool warmed = prewarmIndex_ >= kPrewarmCount;
-        const bool skipped = IsMouseButtonPressed(MOUSE_LEFT_BUTTON) ||
-                             GetTouchPointCount() > 0 || GetKeyPressed() != 0;
-        if ((warmed && splashClock_ >= 1.6f) || skipped || splashClock_ > 10.0f)
+        splashSkipRequested_ |= IsMouseButtonPressed(MOUSE_LEFT_BUTTON) ||
+                                GetTouchPointCount() > 0 || GetKeyPressed() != 0;
+        if (warmed && (splashClock_ >= 1.6f || splashSkipRequested_))
             splashLeaving_ = true;
     } else if (splashLeave_ >= 1.0f) {
         splashActive_ = false;

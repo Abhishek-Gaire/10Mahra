@@ -40,6 +40,33 @@ std::string readIcon(const char* name) {
     return {};
 }
 
+bool isCardAsset(const std::string& name) {
+    if (name == "back.png") return true;
+    static const char* suits[] = {"spades", "hearts", "diamonds", "clubs"};
+    static const char* ranks[] = {"2", "3", "4", "5", "6", "7", "8", "9", "10",
+                                  "J", "Q", "K", "A"};
+    for (const char* suit : suits)
+        for (const char* rank : ranks)
+            if (name == std::string(suit) + "_" + rank + ".png") return true;
+    return false;
+}
+
+std::string readCardAsset(const std::string& name) {
+    if (!isCardAsset(name)) return {};
+    const std::string paths[] = {
+        "ui/cards/" + name,
+        "../ui/cards/" + name,
+        "10Mahra/ui/cards/" + name,
+        "../10Mahra/ui/cards/" + name,
+    };
+    for (const std::string& path : paths) {
+        std::ifstream in(path, std::ios::binary);
+        if (in) return std::string(std::istreambuf_iterator<char>(in),
+                                   std::istreambuf_iterator<char>());
+    }
+    return {};
+}
+
 // Sounds come from the embedded table first (works in the single binary and on
 // Android). The disk paths are a convenience for running straight from source;
 // names are tightly validated because this is still a plain HTTP file route.
@@ -238,6 +265,15 @@ void GameServer::handleHttp(Conn& c, const std::string& request) {
         }
     }
     if (path == "/favicon.ico") { respond(c, "204 No Content", "text/plain", ""); return; }
+
+    if (path.rfind("/cards/", 0) == 0) {
+        const std::string name = path.substr(std::string("/cards/").size());
+        const std::string body = readCardAsset(name);
+        if (!body.empty()) {
+            respond(c, "200 OK", "image/png", body, true);
+            return;
+        }
+    }
 
     // Sound pack: every asset is embedded, so this works from the single
     // binary and on every host OS; disk is only a development fallback.

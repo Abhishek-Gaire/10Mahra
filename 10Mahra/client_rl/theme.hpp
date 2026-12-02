@@ -13,8 +13,8 @@ namespace rl {
 constexpr int kVirtualWidth = 1280;
 constexpr int kVirtualHeight = 720;
 
-// #7: complete colour schemes. Card art is procedural, so changing the
-// palette swaps the table and the card backs without any image assets.
+// #7: complete colour schemes. Card artwork is shared across palettes; these
+// colours change the table and UI, not the supplied card images.
 struct Palette {
     const char* key;
     const char* labelKey;

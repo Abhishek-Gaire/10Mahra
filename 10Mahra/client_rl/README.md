@@ -30,8 +30,8 @@ rectangles come entirely from `px/`.
 
 - `px/px_core.*` — CPU rasteriser (gradients, shadows, SVG paths, `stb_truetype`
   text, texture cache). Needs the pinned TTFs in `assets/fonts/`.
-- `px/px_cards.*` — procedural card faces/backs from the same SVG data as the
-  browser (dark navy black suits, cream red suits, striped backs).
+- `px/px_cards.*` — loads the supplied PNG faces/backs from `assets/cards/`
+  and rasterizes them into the existing cached card canvases.
 - `px/px_ui.*` — all scenes (including #9's bilingual `howto` rules scene),
   modals, toast, status dot and the `hits` list.
 - `px_bridge.*` — maps `ClientState` + app-owned fields onto `px::UiState`,
@@ -40,7 +40,8 @@ rectangles come entirely from `px/`.
 - `px_text_bridge.*` — routes Devanagari through the `#38` RAQM text atlas so
   Nepali stays correctly shaped; Latin keeps stb's pixel-exact metrics.
 
-Assets: `assets/fonts/` (8 TTFs, 4.1 MB) and `assets/emoji_*.png`. Gradle packs
+Assets: `assets/cards/` (52 faces plus the back), `assets/fonts/` (8 TTFs,
+4.1 MB) and `assets/emoji_*.png`. Gradle packs
 the whole `client_rl/assets/` tree into the APK; desktop and phone both use the
 same px UI.
 

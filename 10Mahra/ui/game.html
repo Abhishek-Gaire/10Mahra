@@ -144,7 +144,7 @@ button, input, select { font-family: inherit; }
   border: 1px solid currentColor; border-radius: 6%;
   opacity: .22; pointer-events: none;
 }
-.dcard.front svg { pointer-events: none; }
+.dcard.front .card-image { width: 100%; height: 100%; object-fit: fill; pointer-events: none; }
 
 /* ─────────────────────────────────────────────────────────────────────
    Wooden buttons (Unity tutorial step 3.4, CSS edition)
@@ -294,8 +294,7 @@ input[type=checkbox] { accent-color: #D4A843; width: 18px; height: 18px; cursor:
   background: linear-gradient(180deg, transparent, rgba(212, 168, 67, .16), transparent);
 }
 
-/* cards — face design ported from card-designs.html:
-   red suits on ivory, black suits on dark slate, SVG pips and crests */
+/* Card faces and backs are the supplied PNG artwork. */
 .card {
   position: relative;
   container-type: inline-size;
@@ -306,46 +305,22 @@ input[type=checkbox] { accent-color: #D4A843; width: 18px; height: 18px; cursor:
   overflow: hidden;
 }
 .card-back {
-  background:
-    repeating-linear-gradient(45deg, #7a1f2b 0 6px, #5e1620 6px 12px);
-  border: 2px solid #f0e0b8;
-  box-shadow:
-    inset 0 0 0 3px #7a1f2b,
-    inset 0 0 0 4px rgba(240, 224, 184, .5),
-    2px 3px 8px var(--shadow);
+  background: #681b2a url('/cards/back.png') center / 100% 100% no-repeat;
+  border: 0;
+  box-shadow: 2px 3px 8px var(--shadow);
 }
 .card-front {
-  background: linear-gradient(160deg, #fbf6ea, #f5eee0);
-  border: 1.5px solid #d9cdb4;
-  color: #c5302b;
+  background: transparent;
+  border: 0;
 }
-.card-front.black {
-  background: linear-gradient(160deg, #2a3441, #1e2733);
-  border-color: #0c1118;
-  color: #ece4d2;
+.card-front::after { display: none; }
+.card-image {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
 }
-.card-front::after {
-  content: ""; position: absolute; inset: 7%;
-  border: 1px solid currentColor; border-radius: 6%;
-  opacity: .22; pointer-events: none;
-}
-.card-front svg { pointer-events: none; }
-.cf-index {
-  position: absolute; left: 8%; top: 6%; z-index: 1;
-  display: flex; flex-direction: column; align-items: center;
-  line-height: 1; font-family: Georgia, "Fraunces", serif;
-  font-weight: 700; font-size: 21cqw;
-}
-.cf-index svg { width: 13cqw; height: 13cqw; margin-top: 1cqw; }
-.cf-index.br {
-  left: auto; top: auto; right: 8%; bottom: 6%;
-  transform: rotate(180deg);
-}
-.cf-art {
-  position: absolute; inset: 19% 17%;
-  display: flex; align-items: center; justify-content: center;
-}
-.cf-art > svg { width: 100%; height: 100%; overflow: visible; }
 
 /* zones */
 .zone { position: absolute; display: flex; align-items: center; gap: 7px; z-index: 4; }
@@ -1334,67 +1309,19 @@ function cardWidth() {
   return w || 64;
 }
 
-// ── Card-face art (ported from card-designs.html) ───────────────────
-// The server sends {id, rank, suit(glyph), red}; everything visual is drawn
-// here as SVG so cards scale from the 40px trick cards to the 84px hand fan.
-const SUIT_PATH = {
-  H: '<path d="M50 90C8 58 4 32 24 20c12-7 22-1 26 10 4-11 14-17 26-10 20 12 16 38-26 70z"/>',
-  D: '<path d="M50 6 88 50 50 94 12 50z"/>',
-  S: '<path d="M50 6C50 6 92 40 88 62c-3 16-24 18-34 6 1 12 5 18 14 24H32c9-6 13-12 14-24-10 12-31 10-34-6C8 40 50 6 50 6z"/>',
-  C: '<circle cx="50" cy="30" r="19"/><circle cx="29" cy="62" r="19"/><circle cx="71" cy="62" r="19"/><path d="M50 52l10 40H40z"/>',
-};
-const GLYPH_KEY = { '♠': 'S', '♥': 'H', '♦': 'D', '♣': 'C' };
-const CREST = {
-  K: '<path d="M18 62 12 26l22 18 16-26 16 26 22-18-6 36z" fill="currentColor"/><rect x="18" y="66" width="64" height="8" rx="2" fill="currentColor"/>',
-  Q: '<path d="M18 62 14 36q18 12 36-14 18 26 36 14l-4 26z" fill="currentColor"/><circle cx="14" cy="32" r="5" fill="currentColor"/><circle cx="50" cy="18" r="6" fill="currentColor"/><circle cx="86" cy="32" r="5" fill="currentColor"/><rect x="18" y="66" width="64" height="8" rx="2" fill="currentColor"/>',
-  J: '<path d="M24 16h52v36q0 18-26 30-26-12-26-30z" fill="currentColor"/><path d="M50 26v40M34 40h32" stroke="var(--cardbg)" stroke-width="5" fill="none"/>',
-};
-// pip positions as [x%, y%] inside the pip field
-const PIPS = {
-  2:  [[.5,.22],[.5,.78]],
-  3:  [[.5,.22],[.5,.5],[.5,.78]],
-  4:  [[0,0],[1,0],[0,1],[1,1]],
-  5:  [[0,0],[1,0],[.5,.5],[0,1],[1,1]],
-  6:  [[0,0],[1,0],[0,.5],[1,.5],[0,1],[1,1]],
-  7:  [[0,0],[1,0],[.5,.25],[0,.5],[1,.5],[0,1],[1,1]],
-  8:  [[0,0],[1,0],[.5,.25],[0,.5],[1,.5],[.5,.75],[0,1],[1,1]],
-  9:  [[0,0],[1,0],[0,.33],[1,.33],[.5,.5],[0,.67],[1,.67],[0,1],[1,1]],
-  10: [[0,0],[1,0],[.5,.17],[0,.33],[1,.33],[0,.67],[1,.67],[.5,.83],[0,1],[1,1]],
-};
-const suitSvg = (k) => `<svg viewBox="0 0 100 100" fill="currentColor">${SUIT_PATH[k]}</svg>`;
-
-function pipSvg(k, x, y, big) {
-  const px = 12 + x * 76, py = 8 + y * 84, size = big ? 34 : 26;
-  const flip = y > .5 ? ` transform="rotate(180 ${px} ${py})"` : '';
-  return `<svg class="cf-pip" x="${px - size / 2}" y="${py - size / 2}"` +
-         ` width="${size}" height="${size}" viewBox="0 0 100 100"` +
-         ` fill="currentColor"${flip}>${SUIT_PATH[k]}</svg>`;
-}
-
-function cardArt(label, n, k) {
-  if (label === 'A') return `<svg viewBox="0 0 100 100" fill="currentColor">${SUIT_PATH[k]}</svg>`;
-  if ('JQK'.includes(label)) {
-    const bg = (k === 'H' || k === 'D') ? '#f5eee0' : '#1e2733';
-    const crest = CREST[label].replace(/var\(--cardbg\)/g, bg);
-    return `<svg viewBox="0 0 100 160" preserveAspectRatio="xMidYMid meet">` +
-           `<rect x="3" y="3" width="94" height="154" rx="10" fill="none" stroke="currentColor" stroke-width="2" opacity=".5"/>` +
-           `<g transform="translate(0,6)">${crest}</g>` +
-           `<line x1="14" y1="80" x2="86" y2="80" stroke="currentColor" stroke-width="2" opacity=".5"/>` +
-           `<g transform="translate(26,92) scale(.48)" fill="currentColor">${SUIT_PATH[k]}</g></svg>`;
-  }
-  const layout = PIPS[n] || PIPS[10];
-  const middle = Math.floor(layout.length / 2);
-  return `<svg viewBox="0 0 100 100" fill="currentColor">` +
-         layout.map(([x, y], i) => pipSvg(k, x, y, layout.length % 2 === 1 && i === middle)).join('') +
-         `</svg>`;
-}
+// ── PNG card faces ───────────────────────────────────────────────────
+// Keep the filenames constrained to the assets shipped in ui/cards/.
+const SUIT_ASSET = { '♠': 'spades', '♥': 'hearts', '♦': 'diamonds', '♣': 'clubs' };
+const CARD_RANKS = new Set(['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A']);
 
 function cardFaceMarkup(card) {
-  const k = GLYPH_KEY[card.suit] || 'S';
-  const n = parseInt(String(card.id).slice(1), 10) || 11;
-  const label = card.rank || String(n);
-  const corner = (br) => `<div class="cf-index${br ? ' br' : ''}">${label}${suitSvg(k)}</div>`;
-  return corner(false) + `<div class="cf-art">${cardArt(label, n, k)}</div>` + corner(true);
+  const rankByValue = { 11: 'J', 12: 'Q', 13: 'K', 14: 'A' };
+  const value = parseInt(String(card.id).slice(1), 10);
+  const rank = card.rank || rankByValue[value] || String(value);
+  const safeRank = CARD_RANKS.has(rank) ? rank : 'A';
+  const suit = SUIT_ASSET[card.suit] || 'spades';
+  const glyph = SUIT_ASSET[card.suit] ? card.suit : '♠';
+  return `<img class="card-image" src="/cards/${suit}_${safeRank}.png" alt="${safeRank} ${glyph}" draggable="false">`;
 }
 
 function cardElement(card) {

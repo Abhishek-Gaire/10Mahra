@@ -122,6 +122,7 @@ private:
     float splashShown_ = 0.0f;     // smoothed progress 0..1 (bar + percentage)
     int splashTipSeed_ = -1;       // random first tip, set on the first splash frame
     bool splashLeaving_ = false;   // fading the splash out over (warm) Home
+    bool splashSkipRequested_ = false; // leave after the menu prewarm queue completes
     float splashLeave_ = 0.0f;     // 0..1 fade-out progress
     void renderSplash(float dt);
     float retryTimer_ = 0.0f;

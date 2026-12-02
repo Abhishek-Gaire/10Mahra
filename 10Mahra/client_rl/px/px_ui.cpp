@@ -2437,6 +2437,9 @@ void Ui::modalLog() {
 }
 
 void setAssetDir(const std::string& d) { g_assetDir = d; }
+std::string assetPath(const std::string& relative) {
+    return (g_assetDir.empty() ? std::string() : g_assetDir + "/") + relative;
+}
 Texture2D* logoTexture() { return logoTex(); }
 Texture2D* brandTexture() { return brandTex(); }
 void Ui::scene() {
