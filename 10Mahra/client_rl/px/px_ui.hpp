@@ -16,7 +16,7 @@ namespace px {
 struct UiCard { char suit = 'S'; int rank = 14; };              // suit S/H/D/C, rank 2..14
 struct HitRect { std::string id; Rectangle r; int index = -1; bool enabled = true; };
 
-struct RoundOverInfo { bool tie = false; bool mine = true; int tens[2] = {3, 1}; bool sweep = false; };
+struct RoundOverInfo { bool tie = false; bool mine = true; int tens[2] = {3, 1}; bool sweep = false; bool cardCount = false; int cards[2] = {0, 0}; };
 
 // #19: draw-only copy of one ClientState log line. Kind matches
 // GameLogEntry::Kind; the renderer formats the bilingual text.

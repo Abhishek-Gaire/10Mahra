@@ -119,6 +119,11 @@ px::UiState toPxState(const ClientState& state, const PxUiOverrides& o) {
     u.ro.tens[0] = tens[0];
     u.ro.tens[1] = tens[1];
     u.ro.sweep = state.reason() == "four_tens";
+    // 2:2 tens is decided on cards won: show each team's card count.
+    u.ro.cardCount = state.reason() == "card_count";
+    const auto cards = state.teamCards();
+    u.ro.cards[0] = cards[0];
+    u.ro.cards[1] = cards[1];
     u.matchOverMine = wins[0] >= state.matchTarget();
 
     u.music = o.music ? *o.music : static_cast<float>(state.settings().music);

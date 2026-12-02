@@ -50,7 +50,7 @@ const Dict EN = {
     {"match","MATCH"},{"firstTo","first to"},{"matchOver","Match Over"},{"newMatch","New Match"},{"youWonMatch","You won the match!"},
     {"opponentsWonMatch","Opponents won the match"},{"statsTitle","Statistics"},{"roundsPlayed","Rounds played"},{"yourWins","Your wins"},
     {"opponentWins","Opponent wins"},{"winRate","Your win rate"},{"ties","Ties"},{"sweeps","Sweeps"},{"matchesWon","Matches won (you : opponents)"},
-    {"recentRounds","Recent rounds"},{"noRounds","No rounds played yet"},{"resetStats","Reset Stats"},{"yourTeam","Your team"},{"opponents","Opponents"},{"tens","Tens"},{"sweepShort","sweep"},
+    {"recentRounds","Recent rounds"},{"noRounds","No rounds played yet"},{"resetStats","Reset Stats"},{"yourTeam","Your team"},{"opponents","Opponents"},{"tens","Tens"},{"sweepShort","sweep"},{"cardsWon","Cards won"},
     {"you","You"},{"p1","Player 1"},{"p2","Player 2"},{"p3","Player 3"},
     {"roundLabel","ROUND"},{"trickArea","TRICK AREA"},
     {"teamVs","Your Team vs Opponents · dealer:"},{"trump","TRUMP"},
@@ -83,7 +83,7 @@ const Dict NE = {
     {"newMatch","नयाँ म्याच"},{"youWonMatch","तपाईंले म्याच जित्नुभयो!"},{"opponentsWonMatch","प्रतिद्वन्द्वीले म्याच जिते"},{"statsTitle","तथ्याङ्क"},
     {"roundsPlayed","खेलेको राउन्ड"},{"yourWins","तपाईंको जित"},{"opponentWins","प्रतिद्वन्द्वीको जित"},{"winRate","तपाईंको जित दर"},{"ties","बराबरी"},
     {"sweeps","स्वीप"},{"matchesWon","जितेको म्याच (तपाईं : प्रतिद्वन्द्वी)"},{"recentRounds","हालका राउन्ड"},{"resetStats","तथ्याङ्क मेटाउनुहोस्"},
-    {"yourTeam","तपाईंको टोली"},{"opponents","प्रतिद्वन्द्वी"},{"tens","दस"},{"sweepShort","स्वीप"},{"you","तपाईं"},{"p1","खेलाडी १"},{"p2","खेलाडी २"},{"p3","खेलाडी ३"},
+    {"yourTeam","तपाईंको टोली"},{"opponents","प्रतिद्वन्द्वी"},{"tens","दस"},{"sweepShort","स्वीप"},{"cardsWon","कार्ड"},{"you","तपाईं"},{"p1","खेलाडी १"},{"p2","खेलाडी २"},{"p3","खेलाडी ३"},
     {"roundLabel","राउन्ड"},{"trickArea","ट्रिक क्षेत्र"},
     {"teamVs","तपाईंको टोली बनाम प्रतिद्वन्द्वी · डिलर:"},{"trump","ट्रम्प"},
     {"lobby","लबी"},{"lobbyBody","खाली सिट कम्प्युटरले खेल्छ। साथीहरू अर्को यन्त्रबाट जोडिन सक्छन्।"},
@@ -2336,7 +2336,10 @@ void Ui::modalRound() {
     std::vector<std::string> lines;
     if (S->ro.tie) lines.push_back(t("sameDealer"));
     else { lines.push_back(g_ne ? t("tens") + " — " + t("you") + " " + std::to_string(S->ro.tens[0]) + " : " + std::to_string(S->ro.tens[1]) + " " + t("opponents")
-                              : "Tens — Your team " + std::to_string(S->ro.tens[0]) + " : " + std::to_string(S->ro.tens[1]) + " Opponents"); if (S->ro.sweep) lines.push_back(t("sweep")); }
+                              : "Tens — Your team " + std::to_string(S->ro.tens[0]) + " : " + std::to_string(S->ro.tens[1]) + " Opponents");
+        if (S->ro.cardCount) lines.push_back(g_ne ? t("cardsWon") + " — " + t("you") + " " + std::to_string(S->ro.cards[0]) + " : " + std::to_string(S->ro.cards[1]) + " " + t("opponents")
+                                                   : "Cards won — Your team " + std::to_string(S->ro.cards[0]) + " : " + std::to_string(S->ro.cards[1]) + " Opponents");
+        if (S->ro.sweep) lines.push_back(t("sweep")); }
     std::string a = t("nextRound"), b = t("home"); float bh = (2 + 20) * m + lh(a, bs), wa = textWidth(a, bs) + 56 * m, wb = textWidth(b, bs) + 56 * m, bgap = 14 * m, row = wa + wb + bgap;
     float liH = 12 * m + lh("A", ls) + 1, listH = lines.size() * liH - 1, listW = 0; for (auto& l : lines) listW = std::max(listW, textWidth(l, ls) + 8 * m);
     float contentW = std::max({ textWidth(title, h3), listW, row }), contentH = lh(title, h3) + 14 * m + listH + 20 * m + bh;   // h3 margin-bottom (10) collapses into ul margin-top (14)
