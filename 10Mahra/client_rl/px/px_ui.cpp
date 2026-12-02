@@ -38,7 +38,8 @@ using Dict = std::map<std::string, std::string>;
 const Dict EN = {
     {"secAudio","AUDIO"},{"secGame","GAME"},{"secPlayers","PLAYERS"},{"secRules","RULES"},{"secAI","AI"},{"resetAsk","Reset all settings to defaults?"},
     {"play","PLAY"},{"join","JOIN"},{"howTo","HOW TO PLAY"},{"settings","SETTINGS"},{"stats","STATS"},{"back","← Back"},{"leave","Leave Game"},{"leaveTitle","Leave Game?"},
-    {"leaveBody","Are you sure you want to return to the main menu?"},{"yes","Yes"},{"no","No"},{"reset","Reset to Defaults"},
+    {"leaveBody","Are you sure you want to return to the main menu?"},
+    {"resumeTitle","Unfinished game"},{"resumeBody","Pick up where you left off?"},{"resumeContinue","Continue previous game"},{"resumeNew","New game"},{"cancel","Cancel"},{"yes","Yes"},{"no","No"},{"reset","Reset to Defaults"},
     {"music","Music Volume"},{"sfx","Sound FX"},{"speed","Game Speed"},{"language","Language"},{"yourName","Your name"},
     {"westName","West (AI)"},{"northName","North (partner)"},{"eastName","East (AI)"},{"yourTurn","YOUR TURN"},{"playAgain","Play Again"},
     {"home","Home"},{"hint","Hint"},{"pickTrump","Pick Trump"},{"pickTrumpBody","Choose the trump suit from your 5 cards."},
@@ -69,7 +70,8 @@ const Dict EN = {
 const Dict NE = {
     {"secAudio","AUDIO"},{"secGame","GAME"},{"secPlayers","PLAYERS"},{"secRules","RULES"},{"secAI","AI"},{"resetAsk","Reset all settings to defaults?"},
     {"play","खेल सुरु"},{"join","जोड्नुहोस्"},{"howTo","कसरी खेल्ने"},{"settings","सेटिङ"},{"stats","तथ्याङ्क"},{"back","← फर्कनुहोस्"},{"leave","खेल छोड्नुहोस्"},{"leaveTitle","खेल छोड्नुहोस्?"},
-    {"leaveBody","के तपाईं मुख्य मेनुमा फर्कन चाहनुहुन्छ?"},{"yes","हो"},{"no","होइन"},{"reset","पूर्वनिर्धारितमा फर्काउनुहोस्"},
+    {"leaveBody","के तपाईं मुख्य मेनुमा फर्कन चाहनुहुन्छ?"},
+    {"resumeTitle","अधुरो खेल"},{"resumeBody","जहाँ छोड्नुभएको थियो त्यहीँबाट जारी राख्ने?"},{"resumeContinue","अघिल्लो खेल जारी राख्नुहोस्"},{"resumeNew","नयाँ खेल"},{"cancel","रद्द गर्नुहोस्"},{"yes","हो"},{"no","होइन"},{"reset","पूर्वनिर्धारितमा फर्काउनुहोस्"},
     {"music","सङ्गीत भोल्युम"},{"sfx","ध्वनि प्रभाव"},{"speed","खेल गति"},{"language","भाषा"},{"yourName","तपाईंको नाम"},
     {"westName","पश्चिम (कम्प्युटर)"},{"northName","उत्तर (साथी)"},{"eastName","पूर्व (कम्प्युटर)"},{"yourTurn","तपाईंको पालो"},
     {"playAgain","फेरि खेल्नुहोस्"},{"home","गृह"},{"hint","सुझाव"},{"pickTrump","ट्रम्प छान्नुहोस्"},{"pickTrumpBody","ट्रम्प रंग छान्नुहोस्।"},
@@ -2236,6 +2238,23 @@ void Ui::modalConfirm() {
     textCenter(title, h3, cx, y, C(0xE8C98A)); y += lh(title, h3) + 10 * m; textCenter(body, ps, cx, y, C(g_pal.cream, .82f)); y += lh(body, ps) + 20 * m;
     woodButton("btn-leave-yes", hits, cx - row / 2, y, wa, bh, a, bs, M, Down); woodButton("btn-leave-no", hits, cx - row / 2 + wa + bgap, y, wb, bh, b, bs, M, Down);
 }
+void Ui::modalResume() {
+    DrawRectangleRec(bg, C(0, .58f));
+    const float m = std::max(1.f, modalScale);   // desktop sizes times m
+    TextStyle h3 = TS(20 * m, true, 2.f * m), ps = TS(16 * m), bs = TS(16 * m, false, 1.28f * m);
+    std::string title = t("resumeTitle"), body = t("resumeBody");
+    std::string a = t("resumeContinue"), b = t("resumeNew"), c = t("cancel");
+    float bh = (2 + 20) * m + lh(a, bs), bgap = 10 * m;
+    float bw = std::max({ textWidth(a, bs), textWidth(b, bs), textWidth(c, bs) }) + 56 * m;   // three equal-width stacked buttons
+    float contentW = std::max({ textWidth(title, h3), textWidth(body, ps), bw });
+    float contentH = lh(title, h3) + 10 * m + lh(body, ps) + 20 * m + 3 * bh + 2 * bgap;
+    Rectangle r = modalBox(W, H, contentW, contentH, std::min(360.f, W * .8f) * m, m); drawModalBox(r);
+    float cx = r.x + r.width / 2, y = r.y + 28 * m;
+    textCenter(title, h3, cx, y, C(0xE8C98A)); y += lh(title, h3) + 10 * m; textCenter(body, ps, cx, y, C(g_pal.cream, .82f)); y += lh(body, ps) + 20 * m;
+    goldButton("btn-resume-continue", hits, cx - bw / 2, y, bw, bh, a, bs, M, Down); y += bh + bgap;
+    woodButton("btn-resume-new", hits, cx - bw / 2, y, bw, bh, b, bs, M, Down); y += bh + bgap;
+    woodButton("btn-resume-cancel", hits, cx - bw / 2, y, bw, bh, c, bs, M, Down);
+}
 void Ui::modalRound() {
     DrawRectangleRec(bg, C(0, .58f));
     const float m = std::max(1.f, modalScale);   // desktop sizes times m
@@ -2354,6 +2373,7 @@ void Ui::scene() {
     else if (S->scene == "howto") howTo(); else if (S->scene == "host") hostScreen(); else gameplay();
 }
 void Ui::overlays() {
+    if (S->scene == "home" && S->resumeModal) modalResume();
     if (S->scene == "gameplay") {
         if (S->trumpModal) modalTrump(); if (S->leaveModal) modalConfirm(); if (S->roundOverModal) modalRound(); if (S->matchOverModal) modalMatch();
         if (S->logOpen) modalLog();

@@ -605,7 +605,7 @@ TEST_CASE("a hint goes only to the seat that asked, and only on its turn") {
     CHECK(findFor(sent, south, "hint") == nullptr);
 }
 
-TEST_CASE("a saved snapshot resumes the round after the host restarts") {
+TEST_CASE("a saved snapshot is offered, and resumed only on resume_game, after a restart") {
     TempFile file("nepali_snapshot_test.json");
     {
         LoopbackTransport net;
@@ -627,19 +627,67 @@ TEST_CASE("a saved snapshot resumes the round after the host restarts") {
     {
         LoopbackTransport net;
         GameRoom room(net, file.path, "");          // fresh host reads the save
-        CHECK(room.session().phase() == Phase::Playing);
-        CHECK(room.session().roundNumber() == 1);
-        CHECK(room.session().hand(0).size() == 13);
+        CHECK(room.hasSavedGame());
+        CHECK(room.session().phase() == Phase::Idle);   // NOT auto-resumed
 
         PeerId south = net.connect();
         net.clearSent();
         room.pump();
         const auto sent2 = net.sent();
-        const auto* st = findFor(sent2, south, "state");
+        const auto* welcome = findFor(sent2, south, "welcome");
+        REQUIRE(welcome != nullptr);
+        CHECK((*welcome)["scene"] == "home");           // stays on Home after launch
+        CHECK((*welcome)["resume"] == true);            // ...but offers Continue
+        CHECK(findFor(sent2, south, "state") == nullptr);
+
+        // Pressing PLAY -> "New game" -> lobby must not destroy the save.
+        room.enqueueMessage(south, nlohmann::json{{"type", "goto_scene"}, {"scene", "lobby"}});
+        room.pump();
+        {
+            std::ifstream in(file.path);
+            REQUIRE(in.good());
+            CHECK(nlohmann::json::parse(in)["phase"] == "playing");
+        }
+        CHECK(room.hasSavedGame());
+
+        // "Continue previous game".
+        net.clearSent();
+        room.enqueueMessage(south, nlohmann::json{{"type", "resume_game"}});
+        room.pump();
+        const auto sent3 = net.sent();
+        const auto* st = findFor(sent3, south, "state");
         REQUIRE(st != nullptr);
         CHECK((*st)["phase"] == "playing");
         CHECK((*st)["you"].size() == 13);
+        CHECK(room.session().phase() == Phase::Playing);
+        CHECK(room.session().roundNumber() == 1);
+        CHECK_FALSE(room.hasSavedGame());
     }
+}
+
+TEST_CASE("start_game discards a pending saved game") {
+    TempFile file("nepali_snapshot_discard_test.json");
+    {
+        LoopbackTransport net;
+        GameRoom room(net, file.path, "");
+        PeerId south = net.connect();
+        room.pump();
+        room.enqueueMessage(south, nlohmann::json{{"type", "start_game"}});
+        room.pump();
+        pickUntilPlaying(room, net, south);
+    }
+    LoopbackTransport net;
+    GameRoom room(net, file.path, "");
+    REQUIRE(room.hasSavedGame());
+    PeerId south = net.connect();
+    room.pump();
+    room.enqueueMessage(south, nlohmann::json{{"type", "start_game"}});
+    room.pump();
+    CHECK_FALSE(room.hasSavedGame());
+    CHECK(room.session().phase() != Phase::Idle);
+    room.enqueueMessage(south, nlohmann::json{{"type", "resume_game"}});   // nothing left to resume
+    room.pump();
+    CHECK_FALSE(room.hasSavedGame());
 }
 
 // #31: the Android host link pumps GameRoom on its own thread. The caller

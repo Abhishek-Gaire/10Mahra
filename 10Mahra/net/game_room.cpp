@@ -27,12 +27,17 @@ GameRoom::GameRoom(Transport& transport, std::string snapshotPath,
     audio_.applySettings(store_.get());
     stats_.load();                       // #20: lifetime stats survive restarts
 
-    // #15: resume an in-progress round if a valid save exists. An empty
-    // snapshot path (tests) leaves the host in its normal fresh-game state.
+    // #15: remember an in-progress round if a valid save exists, but do NOT
+    // resume it here. The player chooses Continue / New game after pressing
+    // PLAY; until then the host stays on Home with an idle session. An empty
+    // snapshot path (tests) means there is never anything to resume.
     nlohmann::json saved;
-    if (snapshots_.load(saved) && session_.fromJson(saved) &&
-        session_.phase() != Phase::Idle)
-        scenes_.loadScene("gameplay", 0.f);
+    GameSession probe;                   // validate without touching session_
+    if (snapshots_.load(saved) && probe.fromJson(saved) &&
+        probe.phase() != Phase::Idle) {
+        saved_ = std::move(saved);
+        hasSaved_ = true;
+    }
 
     // Optional pacing for every host (server, --local, threaded, Bluetooth)
     // without plumbing: NEPALI_AI_DELAY_MS="2000,5000" (min,max in ms).
@@ -101,7 +106,8 @@ void GameRoom::pump() {
     if (snapshotDirty_) {
         snapshotDirty_ = false;
         driveAi();
-        snapshots_.save(session_.toJson());
+        // Keep the pending save intact until it is resumed or replaced.
+        if (!hasSaved_) snapshots_.save(session_.toJson());
     }
     if (aiPaced_) stepPacedAi();
 }
@@ -290,9 +296,12 @@ nlohmann::json GameRoom::statsEvent() const {
 }
 
 nlohmann::json GameRoom::welcomeEvent(int seat) const {
-    return {{"type", "welcome"}, {"scene", scenes_.current()}, {"seat", seat},
-            {"settings", store_.get().toJson()},
-            {"stats", stats_.get().toJson()}};
+    nlohmann::json ev = {{"type", "welcome"}, {"scene", scenes_.current()},
+                         {"seat", seat},
+                         {"settings", store_.get().toJson()},
+                         {"stats", stats_.get().toJson()}};
+    if (hasSaved_) ev["resume"] = true;   // client offers Continue / New game
+    return ev;
 }
 
 nlohmann::json GameRoom::seatsEvent() const {
@@ -315,10 +324,31 @@ void GameRoom::processMessage(PeerId peer, const nlohmann::json& msg) {
 
     if (type == "start_game") {
         std::vector<nlohmann::json> events;
+        hasSaved_ = false;                         // "New game": drop the old save
+        saved_ = nlohmann::json();
         session_.setRules(store_.get().rules);     // #14: lock rules before play
         session_.newGame(events);                  // chosen dealer, match reset
         scenes_.loadScene("gameplay");
         for (const auto& ev : events) emit(ev);
+        snapshotDirty_ = true;
+    } else if (type == "resume_game") {
+        // "Continue previous game": only a seated player, only when a valid
+        // save is waiting. Seats stay as they are now (humanSeats_ is not
+        // part of the snapshot), so reconnecting peers keep their seats.
+        if (!hasSaved_ || seat < 0 || gameActive()) return;
+        if (!session_.fromJson(saved_)) {
+            hasSaved_ = false;
+            saved_ = nlohmann::json();
+            sendToPeer(peer, {{"type", "error"},
+                              {"message", "Saved game could not be loaded."}});
+            return;
+        }
+        hasSaved_ = false;
+        saved_ = nlohmann::json();
+        scenes_.loadScene("gameplay");
+        for (const auto& kv : seats_)
+            if (kv.second >= 0) emit(session_.stateEvent(kv.second));
+        seatsDirty_ = true;
         snapshotDirty_ = true;
     } else if (type == "next_round") {
         // Every round is independent; only the dealer carries over.

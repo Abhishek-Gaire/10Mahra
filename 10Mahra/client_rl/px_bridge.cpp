@@ -107,9 +107,11 @@ px::UiState toPxState(const ClientState& state, const PxUiOverrides& o) {
     const Rules& rules = state.settings().rules;
     u.mustHoldTrump = rules.mustHoldTrumpSuit;
     u.trumpModal = state.phase() == Phase::Trump &&
-                   state.picker() == state.mySeat() && !o.leaving;
+                   state.picker() == state.mySeat() && !o.leaving &&
+                   !state.uiBusy();  // not while the 5 cards are still being dealt
     u.leaveModal = o.confirmLeave;
     u.confirmReset = o.confirmReset;
+    u.resumeModal = o.resumeModal;
     u.roundOverModal = state.roundOverVisible() && !o.leaving;
     u.matchOverModal = state.matchOverVisible() && !o.leaving;
     u.ro.tie = state.tie();

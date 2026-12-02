@@ -80,6 +80,8 @@ public:
     void setMySeat(int seat) { mySeat_ = seat; }
     void setConnected(bool on) { connected_ = on; }
     bool connected() const { return connected_; }
+    // Host has an unfinished saved game; PLAY then offers Continue / New game.
+    bool resumeAvailable() const { return resumeAvailable_; }
     // Set by the app while queued events are still animating; mirrors the
     // browser's `busy` flag so input is disabled until the table settles.
     void setUiBusy(bool busy) { uiBusy_ = busy; }
@@ -154,6 +156,7 @@ private:
 
     int mySeat_ = 0;
     bool connected_ = false;
+    bool resumeAvailable_ = false;
     bool uiBusy_ = false;
 
     Scene scene_ = Scene::Home;

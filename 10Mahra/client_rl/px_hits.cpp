@@ -44,7 +44,8 @@ void sendRules(PxHitContext& ctx, const PxSend& send, Rules rules) {
 // for everything else. Sliders are handled in App (they commit on release).
 const char* uiSoundFor(const std::string& id) {
     if (id == "btn-lobby-back" || id == "btn-join-back" || id == "btn-back" || id == "btn-stats-back" ||
-        id == "btn-howto-back" || id == "btn-leave-no" || id == "btn-log-close" || id == "btn-reset-no")
+        id == "btn-howto-back" || id == "btn-leave-no" || id == "btn-log-close" || id == "btn-reset-no" ||
+        id == "btn-resume-cancel")
         return "sfx/ui_back.wav";
     if (id == "speed" || id == "dealer" || id == "rotation" || id == "tie" ||
         id == "difficulty" || id == "match" || id == "memory" ||
@@ -85,8 +86,20 @@ bool dispatchPxHit(const px::HitRect& hit, PxHitContext& ctx, const PxSend& send
 
     if (id == "btn-play") {
         // #23: the lobby is the host/join entry point; `start_game` is sent by
-        // the lobby's Start button once the seats are set.
-        send({{"type", "goto_scene"}, {"scene", "lobby"}});
+        // the lobby's Start button once the seats are set. With an unfinished
+        // saved game, ask first: Continue previous game or New game.
+        if (ctx.resumeOpen && ctx.state.resumeAvailable())
+            *ctx.resumeOpen = true;
+        else
+            send({{"type", "goto_scene"}, {"scene", "lobby"}});
+    } else if (id == "btn-resume-continue") {
+        if (ctx.resumeOpen) *ctx.resumeOpen = false;
+        send({{"type", "resume_game"}});
+    } else if (id == "btn-resume-new") {
+        if (ctx.resumeOpen) *ctx.resumeOpen = false;
+        send({{"type", "goto_scene"}, {"scene", "lobby"}});   // the save is dropped at Start
+    } else if (id == "btn-resume-cancel") {
+        if (ctx.resumeOpen) *ctx.resumeOpen = false;
     } else if (id == "btn-lobby-back") {
         send({{"type", "goto_scene"}, {"scene", "home"}});
     } else if (id == "btn-start") {

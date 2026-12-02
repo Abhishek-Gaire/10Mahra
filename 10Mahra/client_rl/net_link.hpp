@@ -59,10 +59,10 @@ private:
     ClientTransport link_;
 };
 
-// Default AI thinking time for in-process hosts (1-3 s). NEPALI_AI_DELAY_MS
+// Default AI thinking time for in-process hosts (0.25-2 s). NEPALI_AI_DELAY_MS
 // ("min,max" ms, "0,0" = off) is read by GameRoom itself and wins over this.
 inline void applyDefaultAiPacing(GameRoom& room) {
-    if (!std::getenv("NEPALI_AI_DELAY_MS")) room.setAiPacing(1000, 3000);
+    if (!std::getenv("NEPALI_AI_DELAY_MS")) room.setAiPacing(250, 2000);
 }
 
 class LocalLink : public NetLink {

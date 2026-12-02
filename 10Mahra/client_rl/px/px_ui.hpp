@@ -81,6 +81,7 @@ struct UiState {
     std::string toast; float toastShow = 0;                      // 0..1
     float fade = 0;                                              // transition wipe coverage
     bool confirmReset = false;                                   // settings: "reset to defaults?" step is showing
+    bool resumeModal = false;                                    // home: Continue previous game / New game
     // #47: purely local effects from public host events (no hands).
     std::vector<FxParticle> particles;
     float tenFlash = 0;                                          // 1 at a captured ten, decays to 0
@@ -160,7 +161,7 @@ private:
     const UiState* S = nullptr; Vector2 M{}; bool Down = false;
     void home(); void hostScreen(); void hostPanel(float x, float y, float pw, float maxQr);
     void join(); void lobby(); void settings(); void stats(); void howTo(); void gameplay();
-    void modalTrump(); void modalConfirm(); void modalRound(); void modalMatch(); void modalLog();
+    void modalTrump(); void modalConfirm(); void modalResume(); void modalRound(); void modalMatch(); void modalLog();
     void statusDot(); void toastLayer();
     void scene(); void overlays();
     // #47: visual polish helpers (all drawing only).

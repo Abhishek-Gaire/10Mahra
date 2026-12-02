@@ -56,6 +56,10 @@ bool isBackKey(const std::string& id) {
     return id.rfind("back:", 0) == 0;
 }
 
+int seatOfBackKey(const std::string& id) {   // "back:<seat>:<index>"
+    return id.size() > 5 && id[5] >= '0' && id[5] <= '3' ? id[5] - '0' : -1;
+}
+
 const Pose* findPose(const std::vector<Pose>& poses, const std::string& id) {
     for (const Pose& p : poses)
         if (p.id == id) return &p;
@@ -150,6 +154,22 @@ std::vector<Pose> tablePoses(const ClientState& state) {
     return out;
 }
 
+float dealSeconds(const nlohmann::json& ev) {
+    if (ev.value("type", std::string()) != "deal_part") return 0.0f;
+    return ev.value("phase", std::string()) == "trump_pick" ? kDealFirstSeconds
+                                                            : 2.0f * kDealBatchSeconds;
+}
+
+float dealLaunchOffset(bool firstDeal, int k) {
+    if (firstDeal) {                               // 20 cards inside 3 s
+        k = std::clamp(k, 0, 19);
+        return k * ((kDealFirstSeconds - kDealFlightSeconds) / 19.0f);
+    }
+    k = std::clamp(k, 0, 31);                      // 2 batches of 16 cards, 2 s each
+    return (k / 16) * kDealBatchSeconds +
+           (k % 16) * ((kDealBatchSeconds - kDealFlightSeconds) / 15.0f);
+}
+
 void planAnimations(Timeline& timeline, const nlohmann::json& ev,
                     const ClientState& state, const std::vector<Pose>& before,
                     float speedScale, double maxSeconds) {
@@ -164,19 +184,37 @@ void planAnimations(Timeline& timeline, const nlohmann::json& ev,
     const std::vector<Pose> after = tablePoses(state);
 
     if (type == "deal_part") {
-        float stagger = 0.0f;
+        // The dealer hands cards out one by one, starting with the player on
+        // their left. Cards that have not left yet wait, face-down, in the
+        // dealer's spot. The event's hold (dealSeconds + settle) is set by the
+        // app, so this plan is not squeezed into `maxSeconds`.
+        const bool firstDeal = ev.value("phase", std::string()) == "trump_pick";
+        const int me = state.mySeat();
+        const int dealer = ((state.dealer() % 4) + 4) % 4;
+        const int firstSeat = (dealer + 1) % 4;
+        const Vector2 origin = dealer == me ? Vector2{kCenter.x, kVirtualHeight - kHandH}
+                                            : miniFanOrigin(dealer);
+        int fresh[4] = {0, 0, 0, 0};               // new cards seen so far, per seat
         for (const Pose& target : after) {
             const Pose* old = findPose(before, target.id);
-            Pose from = old ? *old : target;
-            if (!old) {
-                // New cards fly in from the deck and flip face-up on arrival.
-                from.x = kCenter.x;
-                from.y = kCenter.y - 20.0f;
-                from.rotation = isBackKey(target.id) ? 0.0f : -8.0f;
-                from.faceDown = true;
+            if (old) {  // already on the table: own hand re-sorts as the rest arrive
+                if (std::fabs(old->x - target.x) + std::fabs(old->y - target.y) > 0.5f)
+                    timeline.add({*old, target, 0.40f * scale, 0.0f, Ease::OutCubic});
+                continue;
             }
-            timeline.add({from, target, budget(0.28f, stagger), stagger, Ease::OutCubic});
-            if (!old) stagger += 0.008f * scale;
+            const int seat = isBackKey(target.id) ? seatOfBackKey(target.id) : me;
+            if (seat < 0 || seat > 3) continue;
+            const int turn = (seat - firstSeat + 4) % 4;   // 0 = dealer's left
+            const int n = fresh[seat]++;
+            const int k = firstDeal ? n * 4 + turn
+                                    : (n / 4) * 16 + turn * 4 + n % 4;
+            Pose from = target;
+            from.x = origin.x;
+            from.y = origin.y;
+            from.rotation = isBackKey(target.id) ? 0.0f : -8.0f;
+            from.faceDown = true;                  // flips face-up on arrival
+            timeline.add({from, target, kDealFlightSeconds * scale,
+                          dealLaunchOffset(firstDeal, k) * scale, Ease::OutCubic});
         }
         return;
     }

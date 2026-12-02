@@ -27,7 +27,7 @@ int main(int argc, char** argv) {
     int port = 8080;
     int tcpPort = 0;  // #36/#29: opt-in native TCP (length-prefixed JSON)
     int simulateGames = 0;
-    int aiDelayMinMs = 1000, aiDelayMaxMs = 3000;  // AI thinking time; --ai-delay 0 0 = off
+    int aiDelayMinMs = 250, aiDelayMaxMs = 2000;   // AI thinking time; --ai-delay 0 0 = off
     bool aiDelaySpecified = false;
     std::string htmlPath;  // optional override; default: ui/game.html next to cwd
     std::string snapshotPath = "snapshot.json";  // #15 save/resume file

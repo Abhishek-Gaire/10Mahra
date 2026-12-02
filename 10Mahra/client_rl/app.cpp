@@ -366,7 +366,8 @@ void App::markSceneWarm(int key) {
 
 // Splash pre-warm order: the first screen the player sees, then the rest.
 // Gameplay is deliberately absent — its card textures depend on live deal
-// state, so that path keeps the cold-scene veil as its fallback.
+// state. It is also exempt from the scene-change veil (see update()), so its
+// first draw happens on the first frame of the deal.
 struct PrewarmEntry { Scene scene; const char* tag; const char* status; };
 constexpr PrewarmEntry kPrewarm[] = {
     {Scene::Home, "home", "splashHome"},
@@ -403,7 +404,9 @@ double App::delayFor(const nlohmann::json& ev) const {
     // local veil in update() and never delays events.
     if (type == "transition") return 0.0;
     if (type == "scene") return 0.0;
-    if (type == "deal_part") return 0.5 * f;
+    // The deal plays out card by card; the next event (trump pick, the second
+    // deal, play start) waits until the last card has landed.
+    if (type == "deal_part") return (dealSeconds(ev) + kDealSettleSeconds) * f;
     if (type == "trump_picked") return 0.42 * f;
     if (type == "round_over" || type == "match_over") return 0.5 * f;
     if (type == "play_start") return 0.3 * f;
@@ -464,6 +467,7 @@ void App::applyQueued(float dt) {
         winnerClock_ = winnerSpan_ = 0.0f;
         logOpen_ = false;  // #19: never leave the log open across scenes
         resetConfirm_ = false;
+        resumeOpen_ = false;
         logScroll_ = 0.0f;
     }
     // Capture the settled table *before* this event so tweens can interpolate
@@ -502,16 +506,15 @@ void App::applyQueued(float dt) {
     }
     const int myTeam = state_.mySeat() % 2;
     if (type == "deal_part") {
-        // Same as the browser: shuffle once per fresh deal, then one deal
-        // flick per newly dealt card, 60 ms apart.
-        const std::size_t dealt = state_.hand().size() > prevHandSize
-                                ? state_.hand().size() - prevHandSize : 0;
+        // Shuffle once per fresh deal, then one deal flick for every card
+        // that leaves the dealer (all four seats), timed with its tween.
         const bool freshDeal = prevHandSize == 0 || prevRound != state_.round() ||
                               state_.hand().size() < prevHandSize;
         if (freshDeal) soundBank().play(SoundKind::Shuffle, sfx * 0.5f);
-        for (std::size_t i = 0; i < dealt; ++i)
+        const bool firstDeal = ev.value("phase", std::string()) == "trump_pick";
+        for (int k = 0; k < (firstDeal ? 20 : 32); ++k)
             soundBank().playVariationLater("card_deal", 3, sfx * 0.4f,
-                                           static_cast<float>(i) * 0.06f);
+                                           dealLaunchOffset(firstDeal, k) * speedFactor());
     } else if (type == "trump_picked") {
         soundBank().play(SoundKind::TrumpPicked, sfx * 0.8f);
     } else if (type == "play_start") {
@@ -683,7 +686,11 @@ void App::update(float dt) {
     const int key = drawSceneKeyOf(state_.scene());
     if (key != curKey_) {
         curKey_ = key;
-        if (!coverActive_ && !sceneWarm(key) && drawnKey_ != key) {
+        // Gameplay never gets the veil: the table appears instantly and the
+        // deal animation is the only transition. (dt is capped at 0.1 s, so a
+        // slow first draw cannot swallow the start of the deal.)
+        if (!coverActive_ && !sceneWarm(key) && drawnKey_ != key &&
+            state_.scene() != Scene::Gameplay) {
             coverActive_ = true;               // keep drawing the old scene below a rising veil
             fade_ = 0.0f;
             fadeTarget_ = 1.0f;
@@ -719,7 +726,7 @@ void App::update(float dt) {
             lastServerToast_.clear();
         }
     }
-    if (actions_.cancel) { confirmLeave_ = false; logOpen_ = false; resetConfirm_ = false; }  // #6/#19
+    if (actions_.cancel) { confirmLeave_ = false; logOpen_ = false; resetConfirm_ = false; resumeOpen_ = false; }  // #6/#19
 
 #ifdef PLATFORM_ANDROID
     // #31: the "hosting" notification belongs to hosting with friends only.
@@ -1067,6 +1074,7 @@ void App::drawPxScene(const Pointer& p, const char* prewarmTag) {
     pxOverrides_.leaving = leaving_;
     pxOverrides_.confirmLeave = confirmLeave_;
     pxOverrides_.confirmReset = resetConfirm_;
+    pxOverrides_.resumeModal = resumeOpen_ && !joinOpen_ && state_.scene() == Scene::Home;
     pxOverrides_.local = options_.local;
     pxOverrides_.logOpen = logOpen_;
     pxOverrides_.logScroll = logScroll_;
@@ -1184,8 +1192,24 @@ void App::handlePxInput(const Pointer& p) {
                          soundBank().play(name,
                              static_cast<float>(state_.settings().sfx) * 0.6f);
                      },
-                     &resetConfirm_};
+                     &resetConfirm_, &resumeOpen_};
     const auto emit = [this](const nlohmann::json& msg) { this->send(msg); };
+
+    // Home: the Continue / New game modal owns input while it is open, so the
+    // menu buttons underneath cannot be pressed through it.
+    if (resumeOpen_) {
+        if (state_.scene() != Scene::Home) {
+            resumeOpen_ = false;
+        } else {
+            for (const auto& hit : pxUi_.hits) {
+                if (!hit.enabled || !p.pressed || hit.id.rfind("btn-resume-", 0) != 0 ||
+                    !CheckCollisionPointRec(p.pos, hit.r)) continue;
+                handlePxHit(hit, ctx, emit);
+                break;
+            }
+            return;
+        }
+    }
 
     // #19: while the log is open it owns input — card/fan hits underneath must
     // not play a card, and the wheel or a touch drag scrolls the list.

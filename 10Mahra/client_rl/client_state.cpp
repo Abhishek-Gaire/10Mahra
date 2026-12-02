@@ -194,6 +194,8 @@ bool ClientState::apply(const nlohmann::json& ev) {
         const nlohmann::json* st = field(ev, "stats");
         if (st) stats_.merge(*st);
         phase_ = Phase::Idle;
+        resumeAvailable_ = ev.contains("resume") && ev["resume"].is_boolean() &&
+                           ev["resume"].get<bool>();
         log_.clear();  // a new session starts a new log (#19)
         return true;
     }
@@ -236,6 +238,7 @@ bool ClientState::apply(const nlohmann::json& ev) {
             return true;
 
         resetTable();
+        resumeAvailable_ = false;  // a game is on the table: nothing left to resume
         hand_ = cardsFrom(ev, "you");
         if (const nlohmann::json* c = field(ev, "counts")) {
             if (c->is_array()) {

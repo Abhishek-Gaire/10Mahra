@@ -36,6 +36,10 @@ struct PxHitContext {
     // Settings: when set, "btn-reset" only arms the confirmation step; the host
     // is told after "btn-reset-yes". Null = old behaviour (reset immediately).
     bool* confirmReset = nullptr;
+    // Home: when the host reports a saved game, PLAY opens the Continue / New
+    // game modal (this flag) instead of going straight to the lobby. Null =
+    // old behaviour (PLAY always goes to the lobby).
+    bool* resumeOpen = nullptr;
 };
 
 // Handle one hit. Returns true when it consumed the input so the caller can

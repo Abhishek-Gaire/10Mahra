@@ -306,3 +306,53 @@ TEST_CASE("card view: Phase 8 trick sweep holds first and stays inside its windo
         CHECK(tl.empty());
     }
 }
+
+TEST_CASE("deal pacing: 3 s for the first five, 2 s per batch of four after trump") {
+    CHECK(dealSeconds(deal(0, "trump_pick")) == doctest::Approx(3.0f));
+    CHECK(dealSeconds(deal(0, "playing")) == doctest::Approx(4.0f));
+    CHECK(dealSeconds({{"type", "card_played"}}) == 0.0f);
+
+    // First deal: 20 cards, the last one lands exactly at 3 s.
+    CHECK(dealLaunchOffset(true, 0) == 0.0f);
+    CHECK(dealLaunchOffset(true, 19) + kDealFlightSeconds == doctest::Approx(3.0f));
+    for (int k = 1; k < 20; ++k)
+        CHECK(dealLaunchOffset(true, k) > dealLaunchOffset(true, k - 1));  // never all at once
+    // Second deal: batch 1 (16 cards) ends at 2 s, batch 2 starts then and ends at 4 s.
+    CHECK(dealLaunchOffset(false, 15) + kDealFlightSeconds == doctest::Approx(2.0f));
+    CHECK(dealLaunchOffset(false, 16) == doctest::Approx(2.0f));
+    CHECK(dealLaunchOffset(false, 31) + kDealFlightSeconds == doctest::Approx(4.0f));
+}
+
+TEST_CASE("deal animation: cards leave the dealer one at a time and all land in time") {
+    for (float speed : {0.55f, 1.0f, 1.6f}) {
+        ClientState state;
+        state.setMySeat(0);
+        const auto before = tablePoses(state);
+        const nlohmann::json ev = deal(0, "trump_pick");      // dealer = seat 1 (West)
+        REQUIRE(state.apply(ev));
+        Timeline tl;
+        planAnimations(tl, ev, state, before, speed, (dealSeconds(ev) + kDealSettleSeconds) * speed);
+        REQUIRE(tl.size() == 12);                              // 3 own cards + 3 backs x 3 seats
+
+        // Just after the start only the first card(s) have left the dealer; the
+        // rest still wait there, face-down, instead of all flying at once.
+        tl.update(0.02f * speed);
+        int atDealer = 0;
+        for (const Pose& p : tl.poses()) if (p.faceDown && p.x < 100.0f) ++atDealer;
+        CHECK(atDealer >= 8);                                  // West's fan origin, x ~ 70
+
+        // Finished by the end of the deal window.
+        for (int i = 0; i < 400; ++i) tl.update(dealSeconds(ev) * speed / 400.0f);
+        CHECK(tl.empty());
+    }
+}
+
+TEST_CASE("px bridge: trump modal waits until the deal has finished animating") {
+    ClientState state;
+    state.setMySeat(0);
+    REQUIRE(state.apply(deal(0, "trump_pick")));
+    state.setUiBusy(true);                      // the app sets this while the deal plays
+    CHECK_FALSE(toPxState(state, {}).trumpModal);
+    state.setUiBusy(false);
+    CHECK(toPxState(state, {}).trumpModal);
+}

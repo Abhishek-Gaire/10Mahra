@@ -73,6 +73,42 @@ TEST_CASE("px hits: home buttons and match picker send host commands") {
     CHECK(f.sent[6]["rules"]["matchTarget"] == 3);
 }
 
+TEST_CASE("px hits: PLAY asks Continue / New game only when a save exists") {
+    Fixture f;
+    bool open = false;
+    auto press = [&](const char* id) {
+        auto c = f.ctx();
+        c.resumeOpen = &open;
+        CHECK(handlePxHit(f.hit(id), c, f.sink()));
+    };
+
+    press("btn-play");                       // no saved game -> straight to the lobby
+    CHECK_FALSE(open);
+    REQUIRE(f.sent.size() == 1);
+    CHECK(f.sent[0] == nlohmann::json({{"type", "goto_scene"}, {"scene", "lobby"}}));
+
+    f.state.apply({{"type", "welcome"}, {"scene", "home"}, {"seat", 0}, {"resume", true}});
+    press("btn-play");                       // saved game -> modal, nothing sent yet
+    CHECK(open);
+    CHECK(f.sent.size() == 1);
+
+    press("btn-resume-cancel");
+    CHECK_FALSE(open);
+    CHECK(f.sent.size() == 1);
+
+    press("btn-play");
+    press("btn-resume-new");                 // New game -> lobby
+    CHECK_FALSE(open);
+    REQUIRE(f.sent.size() == 2);
+    CHECK(f.sent[1] == nlohmann::json({{"type", "goto_scene"}, {"scene", "lobby"}}));
+
+    press("btn-play");
+    press("btn-resume-continue");            // Continue previous game
+    CHECK_FALSE(open);
+    REQUIRE(f.sent.size() == 3);
+    CHECK(f.sent[2] == nlohmann::json({{"type", "resume_game"}}));
+}
+
 TEST_CASE("px hits: lobby seat cards, start and back send host commands (#23)") {
     Fixture f;
     f.dispatch(f.hit("btn-lobby-back"));

@@ -38,6 +38,16 @@ void applyAll(ClientState& state, const std::vector<LoopbackTransport::Sent>& se
 
 }  // namespace
 
+TEST_CASE("client state: welcome flags a resumable game until a state arrives") {
+    ClientState state;
+    CHECK_FALSE(state.resumeAvailable());
+    state.apply({{"type", "welcome"}, {"scene", "home"}, {"seat", 0}, {"resume", true}});
+    CHECK(state.resumeAvailable());
+    CHECK(state.scene() == Scene::Home);
+    state.apply({{"type", "welcome"}, {"scene", "home"}, {"seat", 0}});
+    CHECK_FALSE(state.resumeAvailable());   // a later welcome without the flag clears it
+}
+
 TEST_CASE("client state: welcome carries seat, scene, settings and stats") {
     ClientState state;
     CHECK(state.apply({{"type", "welcome"}, {"scene", "home"}, {"seat", 2},

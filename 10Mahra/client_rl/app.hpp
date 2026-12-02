@@ -83,6 +83,7 @@ private:
     int pxFocusName_ = -1;
     float pxScroll_ = 0.0f;
     bool resetConfirm_ = false;     // Settings: reset-to-defaults confirmation showing
+    bool resumeOpen_ = false;       // Home: "Continue previous game / New game" modal showing
     bool scrollDrag_ = false;       // drag-to-scroll on the Settings list
     float scrollDragY_ = 0.0f, scrollDragFrom_ = 0.0f;
     std::string pxFocusKey_;           // #6: keyboard/gamepad focused px widget

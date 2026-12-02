@@ -50,6 +50,11 @@ public:
     void setAiPacing(int minMs, int maxMs);
     bool aiPaced() const { return aiPaced_; }
 
+    // A valid unfinished game is waiting on disk. It is NOT loaded into the
+    // session until a seated client sends `resume_game` (Home -> PLAY ->
+    // "Continue"); `start_game` discards it.
+    bool hasSavedGame() const { return hasSaved_; }
+
     bool gameActive() const;
     const GameSession& session() const { return session_; }
     std::size_t peerCount() const;
@@ -110,6 +115,12 @@ private:
     StatsStore stats_;
     bool seatsDirty_ = false;
     bool snapshotDirty_ = false;
+
+    // Saved game found at startup, held aside until the player asks for it.
+    // While it is pending the on-disk snapshot must not be overwritten by the
+    // (idle) live session.
+    bool hasSaved_ = false;
+    nlohmann::json saved_;
 
     // AI pacing (see setAiPacing). aiArmed_ == a deadline is running for the
     // currently pending AI step; it is cleared when that step is played or
