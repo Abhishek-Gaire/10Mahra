@@ -924,6 +924,11 @@ void App::renderSplash(float dt) {
     const auto A = [vis](float a) {   // alpha 0..255 scaled by the fade-out
         return static_cast<unsigned char>(std::clamp(a * vis, 0.0f, 255.0f));
     };
+    // Content disappears in the first third of the fade, before Home shows through.
+    const float cvis = splashLeaving_ ? std::clamp(1.0f - splashLeave_ * 3.0f, 0.0f, 1.0f) : 1.0f;
+    const auto C = [cvis](float a) {
+        return static_cast<unsigned char>(std::clamp(a * cvis, 0.0f, 255.0f));
+    };
     const float w = static_cast<float>(tw), h = static_cast<float>(th);
     const float cx = canvasW * 0.5f;
     const float t = splashClock_;
@@ -940,7 +945,7 @@ void App::renderSplash(float dt) {
         const float ease = 1.0f - (1.0f - in) * (1.0f - in);
         const float alpha = std::clamp(t / 0.5f, 0.0f, 1.0f);
         DrawCircleGradient(Vector2{cx, iconCy}, 190.0f,
-                           Color{200, 30, 55, A(70.0f * alpha)}, Color{200, 30, 55, 0});
+                           Color{200, 30, 55, C(70.0f * alpha)}, Color{200, 30, 55, 0});
         if (Texture2D* logo = px::brandTexture()) {
             const float pulse = 1.0f + 0.025f * std::sin(t * 2.2f);
             const float bob = 3.0f * std::sin(t * 1.4f);
@@ -952,7 +957,7 @@ void App::renderSplash(float dt) {
                            Rectangle{0, 0, static_cast<float>(logo->width), static_cast<float>(logo->height)},
                            Rectangle{cx - size * aspect * 0.5f, iconCy + bob - size * 0.5f,
                                      size * aspect, size},
-                           Vector2{0, 0}, 0.0f, Color{255, 255, 255, A(alpha * 255.0f)});
+                           Vector2{0, 0}, 0.0f, Color{255, 255, 255, C(alpha * 255.0f)});
         }
     }
     {
@@ -964,34 +969,41 @@ void App::renderSplash(float dt) {
 
         // Title: more air under the icon than before.
         centered("10 Mahra", px::TextStyle{44, true, 0.0f, false}, 398.0f,
-                 Color{240, 224, 184, A(255.0f * textIn)});
+                 Color{240, 224, 184, C(255.0f * textIn)});
 
         // Status: tied to what the pre-warm is doing right now (the scene
         // that is about to be rasterised while this frame stays on screen).
         const char* statusKey = prewarmIndex_ < kPrewarmCount ? kPrewarm[prewarmIndex_].status
                                                               : "splashReady";
         centered(tr(lang, statusKey), px::TextStyle{18, false, 0.0f, false}, 442.0f,
-                 Color{226, 216, 186, A(225.0f * textIn)});
+                 Color{226, 216, 186, C(225.0f * textIn)});
 
         // Progress bar: dim track + gold fill + shimmer, percent inside.
         const float barW = 360.0f, barH = 22.0f;
         const float barX = cx - barW * 0.5f, barY = 468.0f;
         const float fillW = barW * splashShown_;
         DrawRectangleRounded(Rectangle{barX - 2, barY - 2, barW + 4, barH + 4}, 0.5f, 8,
-                             Color{212, 168, 67, A(70.0f * textIn)});
+                             Color{212, 168, 67, C(70.0f * textIn)});
         DrawRectangleRounded(Rectangle{barX, barY, barW, barH}, 0.5f, 8,
-                             Color{18, 32, 26, A(255.0f * textIn)});
+                             Color{18, 32, 26, C(255.0f * textIn)});
         if (fillW > barH) {
             DrawRectangleRounded(Rectangle{barX, barY, fillW, barH}, 0.5f, 8,
-                                 Color{212, 168, 67, A(240.0f * textIn)});
+                                 Color{212, 168, 67, C(240.0f * textIn)});
             const float sw = 36.0f;
             const float sx = barX + std::fmod(t * 140.0f, fillW + sw) - sw;
             const float x0 = std::max(sx, barX + barH * 0.5f);
             const float x1 = std::min(sx + sw, barX + fillW - barH * 0.5f);
-            if (x1 > x0)
-                DrawRectangle(static_cast<int>(x0), static_cast<int>(barY + 2),
-                              static_cast<int>(x1 - x0), static_cast<int>(barH - 4),
-                              Color{255, 244, 205, A(60.0f * textIn)});
+            if (x1 > x0) {
+                const int ix0 = static_cast<int>(x0), ix1 = static_cast<int>(x1);
+                const int mid = (ix0 + ix1) / 2, iy = static_cast<int>(barY + 2);
+                const int ih = static_cast<int>(barH - 4);
+                const Color clear{255, 236, 170, 0};
+                const Color glow{255, 236, 170, C(95.0f * textIn)};
+                if (mid > ix0)
+                    DrawRectangleGradientH(ix0, iy, mid - ix0, ih, clear, glow);
+                if (ix1 > mid)
+                    DrawRectangleGradientH(mid, iy, ix1 - mid, ih, glow, clear);
+            }
         }
         {
             // Dark outline keeps the number readable on both the gold fill
@@ -999,12 +1011,12 @@ void App::renderSplash(float dt) {
             const px::TextStyle ps{14, true, 0.0f, false};
             const std::string pct = std::to_string(percent) + "%";
             const float px0 = cx - px::textWidth(pct, ps) * 0.5f, py = barY + 16.0f;
-            const Color o{10, 14, 10, A(200.0f * textIn)};
+            const Color o{10, 14, 10, C(200.0f * textIn)};
             px::drawTextAt(pct, ps, px0 - 1, py, o);
             px::drawTextAt(pct, ps, px0 + 1, py, o);
             px::drawTextAt(pct, ps, px0, py - 1, o);
             px::drawTextAt(pct, ps, px0, py + 1, o);
-            px::drawTextAt(pct, ps, px0, py, Color{255, 248, 225, A(255.0f * textIn)});
+            px::drawTextAt(pct, ps, px0, py, Color{255, 248, 225, C(255.0f * textIn)});
         }
 
         // Rotating tip (picked at random on launch, rotates if the splash lingers).
@@ -1019,22 +1031,22 @@ void App::renderSplash(float dt) {
             const float lw = px::textWidth(label, ls), tipW = px::textWidth(tip, ts);
             const float x = cx - (lw + gap + tipW) * 0.5f;
             const float inT = std::clamp((t - 0.5f) / 0.4f, 0.0f, 1.0f);
-            px::drawTextAt(label, ls, x, 580.0f, Color{212, 168, 67, A(230.0f * inT)});
-            px::drawTextAt(tip, ts, x + lw + gap, 580.0f, Color{214, 206, 178, A(210.0f * inT)});
+            px::drawTextAt(label, ls, x, 580.0f, Color{212, 168, 67, C(230.0f * inT)});
+            px::drawTextAt(tip, ts, x + lw + gap, 580.0f, Color{214, 206, 178, C(210.0f * inT)});
         }
 
         // "Tap to skip": discoverable but quiet, shown after a short delay.
         if (t > kSplashHintDelay) {
             const float inH = std::clamp((t - kSplashHintDelay) / 0.4f, 0.0f, 1.0f);
-            const float breathe = 0.75f + 0.25f * std::sin(t * 3.0f);
+            const float breathe = 0.8f + 0.2f * std::sin(t * 3.0f);   // 0.6..1
             centered(tr(lang, "splashSkip"), px::TextStyle{15, false, 0.0f, false}, 636.0f,
-                     Color{190, 182, 156, A(150.0f * inH * breathe)});
+                     Color{214, 206, 178, C(235.0f * inH * breathe)});
         }
 
         // Footer: version (left) and engine credit (right).
         {
             const px::TextStyle fs{13, false, 0.0f, false};
-            const Color fc{150, 146, 126, A(170.0f * textIn)};
+            const Color fc{170, 166, 146, C(200.0f * textIn)};
             const float margin = 32.0f, fy = 696.0f;
             px::drawTextAt(std::string("v") + kAppVersion, fs, margin, fy, fc);
             const std::string credit = tr(lang, "splashEngine");
