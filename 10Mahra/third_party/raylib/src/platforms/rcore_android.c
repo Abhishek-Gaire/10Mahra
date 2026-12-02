@@ -1164,7 +1164,12 @@ static void AndroidCommandCallback(struct android_app *app, int32_t cmd)
         } break;
         case APP_CMD_SAVE_STATE: break;
         case APP_CMD_STOP: break;
-        case APP_CMD_DESTROY: break;
+        case APP_CMD_DESTROY:
+        {
+            // Activity is gone (back/swipe from recents). With FLAG_WINDOW_ALWAYS_RUN the
+            // loop would otherwise keep running headless (music still playing), so end it.
+            CORE.Window.shouldClose = true;
+        } break;
         case APP_CMD_CONFIG_CHANGED:
         {
             //AConfiguration_fromAssetManager(platform.app->config, platform.app->activity->assetManager);

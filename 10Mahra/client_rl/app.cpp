@@ -772,6 +772,10 @@ void App::update(float dt) {
             InitAudioDevice();
             soundBank().load();
             soundBank().startMusic(static_cast<float>(state_.settings().music));
+        } else {
+            // FLAG_WINDOW_ALWAYS_RUN keeps this loop alive in the background, so
+            // silence the music explicitly when the app loses focus / is closed.
+            soundBank().stopMusic();
         }
     }
     const bool keepAwake = focused && state_.scene() == Scene::Gameplay;
