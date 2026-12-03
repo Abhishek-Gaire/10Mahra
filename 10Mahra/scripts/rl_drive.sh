@@ -50,7 +50,9 @@ rl_launch() {
   echo $! >"$RL_RUN/client.pid"
   local i
   for i in $(seq 60); do
-    _x xdotool search --name "10 Mahra" >/dev/null 2>&1 && return 0
+    # Xvfb has no window manager to focus new windows automatically; GLFW does
+    # not receive keyboard or mouse input until the client window has focus.
+    _x xdotool search --name "10 Mahra" windowfocus --sync >/dev/null 2>&1 && return 0
     sleep 0.5
   done
   echo "client window never appeared; log tail:" >&2
