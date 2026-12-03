@@ -6,11 +6,14 @@
 #ifdef PLATFORM_ANDROID
 
 #include <android/log.h>
+#include <android/native_activity.h>
 #include <android/window.h>
 #include <android_native_app_glue.h>
 
+#include <atomic>
 #include <cstdint>
 #include <cstdio>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -444,6 +447,87 @@ inline void installLifecycleHooks() {
         else if (cmd == APP_CMD_GAINED_FOCUS || cmd == APP_CMD_RESUME)
             keepScreenOn(desiredWake());
     };
+}
+
+// The Java NativeActivity owns a hidden EditText so Android IMEs have a real
+// InputConnection. Its TextWatcher feeds the same character queue as raylib.
+inline std::vector<int>& typedQueue() {
+    static std::vector<int> queue;
+    return queue;
+}
+
+inline std::mutex& typedQueueMutex() {
+    static std::mutex mutex;
+    return mutex;
+}
+
+inline std::atomic<bool>& textInputEnabled() {
+    static std::atomic<bool> enabled{false};
+    return enabled;
+}
+
+inline int popTypedChar() {
+    std::lock_guard<std::mutex> lock(typedQueueMutex());
+    auto& queue = typedQueue();
+    if (queue.empty()) return 0;
+    const int ch = queue.front();
+    queue.erase(queue.begin());
+    return ch;
+}
+
+inline void enqueueTypedText(const char* inserted, int deleted) {
+    if (!textInputEnabled()) return;
+    std::lock_guard<std::mutex> lock(typedQueueMutex());
+    auto& queue = typedQueue();
+    for (int i = 0; i < deleted && queue.size() < 128; ++i)
+        queue.push_back('\b');
+    if (!inserted) return;
+    for (const unsigned char* p = reinterpret_cast<const unsigned char*>(inserted);
+         *p && queue.size() < 128; ++p)
+        queue.push_back(static_cast<int>(*p));
+}
+
+inline void enqueueTypedSubmit() {
+    if (!textInputEnabled()) return;
+    std::lock_guard<std::mutex> lock(typedQueueMutex());
+    if (typedQueue().size() < 128) typedQueue().push_back('\n');
+}
+
+inline int imeHeight() {
+    int height = 0;
+    withJni([&height](JNIEnv* env, jobject activity) {
+        jclass cls = env->GetObjectClass(activity);
+        jmethodID method = env->GetMethodID(cls, "getImeHeight", "()I");
+        if (method) height = env->CallIntMethod(activity, method);
+        env->DeleteLocalRef(cls);
+        if (env->ExceptionCheck()) {
+            env->ExceptionClear();
+            return false;
+        }
+        return method != nullptr;
+    });
+    return height;
+}
+
+inline void showSoftKeyboard(bool show, bool address = false) {
+    textInputEnabled() = show;
+    if (!show) {
+        std::lock_guard<std::mutex> lock(typedQueueMutex());
+        typedQueue().clear();
+    }
+    withJni([show, address](JNIEnv* env, jobject activity) {
+        jclass cls = env->GetObjectClass(activity);
+        jmethodID method = env->GetMethodID(cls, "setNativeTextInput", "(ZZ)V");
+        if (method) env->CallVoidMethod(activity, method,
+                                        static_cast<jboolean>(show),
+                                        static_cast<jboolean>(address));
+        env->DeleteLocalRef(cls);
+        if (env->ExceptionCheck()) {
+            env->ExceptionClear();
+            return false;
+        }
+        return method != nullptr;
+    });
 }
 
 // ── #35: Bluetooth Classic (RFCOMM) ────────────────────────────────────

@@ -193,7 +193,7 @@ TEST_CASE("px hits: stats buttons and name focus") {
     Fixture f;
     f.dispatch(f.hit("btn-stats-back"));
     f.dispatch(f.hit("btn-reset-stats"));
-    f.dispatch(f.hit("name-2", 2));
+    f.dispatch(f.hit("name-2"));
     REQUIRE(f.sent.size() == 2);
     CHECK(f.sent[0]["scene"] == "home");
     CHECK(f.sent[1] == nlohmann::json({{"type", "reset_stats"}}));

@@ -134,7 +134,10 @@ bool dispatchPxHit(const px::HitRect& hit, PxHitContext& ctx, const PxSend& send
               {"key", "language"},
               {"value", id == "lang-en" ? "English" : "Nepali"}});
     } else if (id.rfind("name-", 0) == 0) {
-        ctx.focusName = hit.index;
+        int idx = hit.index;
+        if (idx < 0 && id.size() == 6 && id[5] >= '0' && id[5] <= '3')
+            idx = id[5] - '0';
+        ctx.focusName = idx;
     } else if (id == "dealer" || id == "rotation" || id == "tie" ||
                id == "difficulty" || id == "match" || id == "memory") {
         Rules rules = ctx.state.settings().rules;
@@ -253,12 +256,20 @@ void handlePxNameInput(PxHitContext& ctx, const PxSend& send) {
     if (ctx.focusName < 0 || ctx.focusName >= 4) return;
     std::string& value = ctx.names[static_cast<std::size_t>(ctx.focusName)];
     bool changed = false;
+    if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER)) {
+        ctx.focusName = -1;
+        return;
+    }
     if (IsKeyPressed(KEY_BACKSPACE) && !value.empty()) {
         value.pop_back();
         changed = true;
     }
     int cp = 0;
-    while ((cp = GetCharPressed()) != 0) {
+    while ((cp = nextTypedChar()) != 0) {
+        if (cp == '\b') {
+            if (!value.empty()) { value.pop_back(); changed = true; }
+            continue;
+        }
         if (cp == '\n' || cp == '\r') {
             ctx.focusName = -1;
             break;

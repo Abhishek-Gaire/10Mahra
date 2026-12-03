@@ -10,10 +10,25 @@
 #include <cstddef>
 #include <string>
 
+#include "android_jni.hpp"
 #include "bluetooth_bridge.hpp"
 #include "transport.hpp"  // PeerId
 
 extern "C" {
+
+JNIEXPORT void JNICALL
+Java_com_nepalimahra_game_GameActivity_nativeTextChanged(JNIEnv* env, jclass,
+                                                          jstring inserted,
+                                                          jint deleted) {
+    const char* chars = inserted ? env->GetStringUTFChars(inserted, nullptr) : nullptr;
+    nepali::rl::android::enqueueTypedText(chars, static_cast<int>(deleted));
+    if (chars) env->ReleaseStringUTFChars(inserted, chars);
+}
+
+JNIEXPORT void JNICALL
+Java_com_nepalimahra_game_GameActivity_nativeTextSubmitted(JNIEnv*, jclass) {
+    nepali::rl::android::enqueueTypedSubmit();
+}
 
 JNIEXPORT void JNICALL
 Java_com_nepalimahra_game_BtHelper_onBtConnected(JNIEnv*, jclass, jint id) {

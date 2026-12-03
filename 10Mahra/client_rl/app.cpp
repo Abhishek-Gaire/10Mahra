@@ -712,6 +712,20 @@ void App::update(float dt) {
 #endif
     }
     actions_ = actionTracker_.sample();
+    // Typed characters must not also navigate or activate px widgets.
+    if (pxFocusName_ >= 0 || joinOpen_)
+        actions_.left = actions_.right = actions_.up = actions_.down =
+            actions_.confirm = false;
+#ifdef PLATFORM_ANDROID
+    {
+        const bool wantKeyboard = (joinOpen_ && joinFocus_) || pxFocusName_ >= 0;
+        if (wantKeyboard != keyboardShown_) {
+            keyboardShown_ = wantKeyboard;
+            nepali::rl::android::showSoftKeyboard(
+                wantKeyboard, joinOpen_ && joinFocus_);
+        }
+    }
+#endif
     // #6: the focus ring is a navigation cue, not a permanent decoration. Show it
     // for a few seconds after the last keyboard/gamepad input, then let it fade.
     if (actions_.left || actions_.right || actions_.up || actions_.down ||
@@ -875,11 +889,50 @@ void App::render() {
     // pointer/touch coordinates still land on the same widgets (#22/#30).
     const bool fullWidth = drawnScene_ != Scene::Gameplay;
     const float offX = fullWidth ? 0.0f : canvasOffsetX();
+#ifdef PLATFORM_ANDROID
+    {
+        float target = 0.0f;
+        if (keyboardShown_) {
+            const int ime = nepali::rl::android::imeHeight();  // physical pixels
+            // Android reports physical pixels, while raylib may expose a scaled
+            // logical surface. Convert the IME height into raylib screen units.
+            static float physicalHeight = 0.0f;
+            if (physicalHeight <= 0.0f) {
+                int displayWidth = 0, displayHeight = 0;
+                if (nepali::rl::android::displaySize(displayWidth, displayHeight))
+                    physicalHeight = static_cast<float>(std::min(displayWidth, displayHeight));
+            }
+            const float imeScreen = (ime > 0 && physicalHeight > 0.0f)
+                ? static_cast<float>(ime) * static_cast<float>(GetScreenHeight()) / physicalHeight
+                : static_cast<float>(ime);
+            const std::string focusId = joinOpen_ ? std::string("join-field")
+                : (pxFocusName_ >= 0 ? "name-" + std::to_string(pxFocusName_) : std::string());
+            if (ime > 0.0f && !focusId.empty()) {
+                for (const auto& hit : pxUi_.hits) {
+                    if (hit.id != focusId) continue;
+                    const float y0 = std::floor((GetScreenHeight() - h) / 2.0f);
+                    const float margin = 16.0f * scale;
+                    const float top = y0 + hit.r.y * scale;
+                    const float bottom = top + hit.r.height * scale;
+                    const float kbTop = static_cast<float>(GetScreenHeight()) - imeScreen;
+                    const float need = bottom + margin - kbTop;
+                    const float noGap = (y0 + h) - kbTop;
+                    const float keepOnScreen = top - margin;
+                    target = std::clamp(need, 0.0f,
+                                        std::max(0.0f, std::min(noGap, keepOnScreen)));
+
+                    break;
+                }
+            }
+        }
+        kbLift_ += (target - kbLift_) * std::min(1.0f, GetFrameTime() * 14.0f);
+        if (std::abs(kbLift_ - target) < 0.5f) kbLift_ = target;
+    }
+#endif
     pointerOffset_ = {-(GetScreenWidth() - w) / (2.0f * scale) - offX,
-                      -(GetScreenHeight() - h) / (2.0f * scale)};
+                      -(GetScreenHeight() - h) / (2.0f * scale) + kbLift_ / scale};
     const Pointer p = pointerTracker_.sample(pointerScale_, pointerOffset_);
 
-    updateSafeInsets(scale);   // #22
     pxUi_.setWidth(fullWidth ? canvasWidth() : kVirtualWidth);
     pxUi_.bg = fullWidth ? Rectangle{0, 0, canvasW, static_cast<float>(kVirtualHeight)} : canvasRect();
     pxUi_.safe = safeRectOf(pxUi_.bg);
@@ -932,7 +985,8 @@ void App::render() {
     // darkest colour so they blend into the table instead of showing as black.
     ClearBackground({0x06, 0x0F, 0x0B, 255});
     DrawTexturePro(target_.texture, {0, 0, w, -h},
-                   {std::floor((GetScreenWidth() - w) / 2.0f), std::floor((GetScreenHeight() - h) / 2.0f), w, h},
+                   {std::floor((GetScreenWidth() - w) / 2.0f),
+                    std::floor((GetScreenHeight() - h) / 2.0f) - kbLift_, w, h},
                    {0, 0}, 0.0f, WHITE);
     EndDrawing();
     // This frame really drew drawnScene_, so its textures are now cached: the
@@ -1255,6 +1309,7 @@ void App::drawPxScene(const Pointer& p, const char* prewarmTag) {
     }
 
     pxUi_.draw(toPxState(state_, pxOverrides_), {p.pos.x, p.pos.y}, p.down);
+
     // Under the cold-scene veil the old scene's hit rects are still laid out;
     // swallow taps so the covered screen cannot be operated while hidden. The
     // splash pre-warm draws are never interactive.
@@ -1266,7 +1321,12 @@ void App::handlePxInput(const Pointer& p) {
     if (joinOpen_) {
         for (const auto& hit : pxUi_.hits) {
             if (!hit.enabled || !p.pressed || !CheckCollisionPointRec(p.pos, hit.r)) continue;
-            if (hit.id == "join-field") joinFocus_ = true;
+            if (hit.id == "join-field") {
+                joinFocus_ = true;
+#ifdef PLATFORM_ANDROID
+                nepali::rl::android::showSoftKeyboard(true, true);
+#endif
+            }
             else if (hit.id == "join-clear") joinText_.clear();
             else if (hit.id == "join-paste") pasteJoinText();
             else if (hit.id.rfind("join-table-", 0) == 0 && hit.index >= 0 &&
@@ -1283,12 +1343,36 @@ void App::handlePxInput(const Pointer& p) {
 #endif
             break;
         }
-        if (IsKeyPressed(KEY_BACKSPACE) && !joinText_.empty()) joinText_.pop_back();
-        int cp = 0;
-        while ((cp = GetCharPressed()) != 0) {
-            if (cp == '\n' || cp == '\r') { connectToHost(); break; }
-            if (cp >= 32 && cp < 127 && joinText_.size() < 40)
-                joinText_.push_back(static_cast<char>(cp));
+        // Keep focus for the field and its edit controls; tapping elsewhere
+        // lets update() dismiss the Android keyboard on its next frame.
+        if (p.pressed) {
+            bool onJoinInput = false;
+            for (const auto& hit : pxUi_.hits) {
+                if (hit.enabled &&
+                    (hit.id == "join-field" || hit.id == "join-clear" ||
+                     hit.id == "join-paste") &&
+                    CheckCollisionPointRec(p.pos, hit.r)) {
+                    onJoinInput = true;
+                    break;
+                }
+            }
+            if (!onJoinInput) joinFocus_ = false;
+        }
+        if (IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_KP_ENTER)) {
+            connectToHost();
+            return;
+        }
+        if (joinFocus_) {
+            if (IsKeyPressed(KEY_BACKSPACE) && !joinText_.empty()) joinText_.pop_back();
+            int cp = 0;
+            while ((cp = nextTypedChar()) != 0) {
+                if (cp == '\b') { if (!joinText_.empty()) joinText_.pop_back(); continue; }
+                if (cp == '\n' || cp == '\r') { connectToHost(); break; }
+                if (cp >= 32 && cp < 127 && joinText_.size() < 40)
+                    joinText_.push_back(static_cast<char>(cp));
+            }
+        } else {
+            while (nextTypedChar() != 0) {}  // discard stray characters while unfocused
         }
         return;
     }
@@ -1375,8 +1459,12 @@ void App::handlePxInput(const Pointer& p) {
     for (const auto& hit : pxUi_.hits) {
         if (!hit.enabled || hit.id == "card") continue;
         if (p.pressed && hit.id.rfind("name-", 0) == 0 &&
-            CheckCollisionPointRec(p.pos, hit.r))
+            CheckCollisionPointRec(p.pos, hit.r)) {
             nameHit = true;
+#ifdef PLATFORM_ANDROID
+            nepali::rl::android::showSoftKeyboard(true);
+#endif
+        }
         if (p.pressed && (hit.id == "host-copy-ip" || hit.id == "host-copy-url") &&
             CheckCollisionPointRec(p.pos, hit.r)) {
             if (copyHostText(hit.id))

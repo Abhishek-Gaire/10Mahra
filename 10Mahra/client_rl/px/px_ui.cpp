@@ -547,7 +547,7 @@ static void selectBox(std::vector<HitRect>& hits, const std::string& id, float x
     hits.push_back({ id + "-prev", prev, -1, true });
     hits.push_back({ id, r, -1, true });
 }
-static void textInput(std::vector<HitRect>& hits, const std::string& id, float x, float y, float w, float h, const std::string& text, bool focus, int maxLen = 0, float time = 0.f, float fontSize = 0.f) {
+static void textInput(std::vector<HitRect>& hits, const std::string& id, float x, float y, float w, float h, const std::string& text, bool focus, int maxLen = 0, float time = 0.f, float fontSize = 0.f, int index = -1) {
     Rectangle r{ (float)snap(x), (float)snap(y), (float)(snap(x + w) - snap(x)), (float)(snap(y + h) - snap(y)) };
     drawBox(std::string(focus ? "txtf" : "txt") + std::to_string((int)r.width) + "x" + std::to_string((int)r.height), r.x, r.y, r.width, r.height, 6,
             focus ? rgb(0x1A0F07) : rgb(g_pal.panel), focus ? rgb(g_pal.gold) : rgb(g_pal.border), focus ? 2.f : 1.f);
@@ -558,7 +558,7 @@ static void textInput(std::vector<HitRect>& hits, const std::string& id, float x
         TextStyle cs = TS(11.f); const float cw = textWidth(cnt, cs);
         textTop(cnt, cs, r.x + r.width - cw - 8, r.y + (r.height - lh(cnt, cs)) / 2.f, C(g_pal.cream, text.size() >= (size_t)maxLen ? .95f : .45f));
     }
-    hits.push_back({ id, r, -1, true });
+    hits.push_back({ id, r, index, true });
 }
 // Slider of width `w` (box height 20): 8px track, 19px gold thumb with a dark rim.
 // If `readoutRight` > 0 the value is printed as a percentage, right-aligned to that x.
@@ -815,7 +815,7 @@ void Ui::settings() {
                 const std::string kk = ni == 0 ? "yourName" : ni == 1 ? "westName" : ni == 2 ? "northName" : "eastName";
                 settingsIcon(kk, cxl, y + (capH - 16.f) / 2.f, 16.f);
                 textTop(t(kk), nl, cxl + 22.f, y, labCol);
-                textInput(hits, "name-" + std::to_string(ni), cxl, y + capH + 4.f, cell, inH, S->names[ni], S->focusName == ni, 20, S->time, ctlFS);
+                textInput(hits, "name-" + std::to_string(ni), cxl, y + capH + 4.f, cell, inH, S->names[ni], S->focusName == ni, 20, S->time, ctlFS, ni);
             }
             y += r.h + gap; continue;
         }

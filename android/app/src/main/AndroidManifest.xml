@@ -35,7 +35,8 @@
 
         <!-- raylib's native activity: libnepali_game.so calls main() from android_main(). -->
         <activity
-            android:name="android.app.NativeActivity"
+            android:name="com.nepalimahra.game.GameActivity"
+            android:windowSoftInputMode="stateHidden|adjustNothing"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"
             android:exported="true"
             android:screenOrientation="landscape">

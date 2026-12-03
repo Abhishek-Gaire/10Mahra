@@ -139,6 +139,8 @@ private:
     // #24: local-only Join screen; not a host scene.
     bool joinOpen_ = false;
     bool joinFocus_ = false;
+    bool keyboardShown_ = false;  // Android soft keyboard state
+    float kbLift_ = 0.0f;         // screen pixels the canvas is shifted above the IME
     bool pendingLobby_ = false;  // send goto_scene lobby after `welcome`
     std::string joinText_;
     // #33: UDP discovery runs only while the Join screen is open.

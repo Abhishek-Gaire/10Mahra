@@ -10,8 +10,20 @@
 
 #include <raylib.h>
 
+#ifdef PLATFORM_ANDROID
+#include "android_jni.hpp"
+#endif
+
 namespace nepali {
 namespace rl {
+
+inline int nextTypedChar() {
+    int cp = GetCharPressed();
+#ifdef PLATFORM_ANDROID
+    if (cp == 0) cp = android::popTypedChar();
+#endif
+    return cp;
+}
 
 struct Pointer {
     Vector2 pos{0, 0};
