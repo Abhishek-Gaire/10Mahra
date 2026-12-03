@@ -78,6 +78,15 @@ public:
     // --- identity / local UI ------------------------------------------
     int mySeat() const { return mySeat_; }
     void setMySeat(int seat) { mySeat_ = seat; }
+    // View rotation: the table is always drawn from the local player's seat.
+    // Screen slot 0 = South (me), 1 = West, 2 = North, 3 = East. Server seats stay
+    // absolute everywhere else (network, rules, teams); only drawing uses slots.
+    int viewSlot(int seat) const {
+        return (seat < 0 || seat > 3) ? seat : ((seat - mySeat_) % 4 + 4) % 4;
+    }
+    int seatAtSlot(int slot) const {
+        return (slot < 0 || slot > 3) ? slot : (slot + mySeat_) % 4;
+    }
     void setConnected(bool on) { connected_ = on; }
     bool connected() const { return connected_; }
     // Host has an unfinished saved game; PLAY then offers Continue / New game.

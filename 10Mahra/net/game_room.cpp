@@ -97,6 +97,7 @@ void GameRoom::pump() {
         }
     }
     checkHeartbeat();
+    checkHumanTurnTimeout();
     if (seatsDirty_) {
         seatsDirty_ = false;
         broadcast(seatsEvent());
@@ -121,6 +122,18 @@ void GameRoom::setAiPacing(int minMs, int maxMs) {
     session_.setAiAutoRun(!aiPaced_);
 }
 
+void GameRoom::setHumanTurnTimeouts(std::chrono::milliseconds response,
+                                    std::chrono::milliseconds grace) {
+    humanTurnResponse_ = std::max(std::chrono::milliseconds::zero(), response);
+    humanTurnGrace_ = std::max(std::chrono::milliseconds::zero(), grace);
+    resetHumanTurnTimer();
+}
+
+void GameRoom::resetHumanTurnTimer() {
+    watchedHumanTurnSeat_ = -1;
+    humanTurnInGrace_ = false;
+}
+
 void GameRoom::checkHeartbeat() {
     if (!transport_.heartbeatEnabled()) return;
     const auto now = std::chrono::steady_clock::now();
@@ -131,6 +144,39 @@ void GameRoom::checkHeartbeat() {
         lastSeen_.erase(peer);
         transport_.close(peer);  // notifies Disconnected -> AI takes the seat
     }
+}
+
+void GameRoom::checkHumanTurnTimeout() {
+    const int seat = session_.phase() == Phase::TrumpSelection ? session_.picker()
+                    : session_.phase() == Phase::Playing ? session_.turn() : -1;
+    const bool connectedHuman = seat >= 0 && seat < 4 && session_.isHumanSeat(seat) &&
+        std::any_of(seats_.begin(), seats_.end(), [seat](const auto& entry) {
+            return entry.second == seat;
+        });
+    if (!connectedHuman) {
+        resetHumanTurnTimer();
+        return;
+    }
+
+    const auto now = std::chrono::steady_clock::now();
+    if (watchedHumanTurnSeat_ != seat) {
+        watchedHumanTurnSeat_ = seat;
+        humanTurnInGrace_ = false;
+        humanTurnDeadline_ = now + humanTurnResponse_;
+        return;
+    }
+    if (now < humanTurnDeadline_) return;
+    if (!humanTurnInGrace_) {
+        humanTurnInGrace_ = true;
+        humanTurnDeadline_ = now + humanTurnGrace_;
+        return;
+    }
+
+    auto humanSeats = session_.humanSeats();
+    humanSeats[seat] = false;
+    session_.setHumanSeats(humanSeats);
+    resetHumanTurnTimer();
+    snapshotDirty_ = true;  // pump() hands the timed-out turn to the AI below
 }
 
 // Non-blocking: never sleeps. The first pump() that sees a pending AI step
@@ -391,14 +437,26 @@ void GameRoom::processMessage(PeerId peer, const nlohmann::json& msg) {
         }
         const std::string s = msg.value("suit", std::string());
         Suit suit;
+        const bool wasHuman = session_.isHumanSeat(seat);
+        if (!wasHuman) {
+            auto humanSeats = session_.humanSeats();
+            humanSeats[seat] = true;  // a valid foreground action reclaims its seat
+            session_.setHumanSeats(humanSeats);
+        }
         std::vector<nlohmann::json> events;
         auto result = GameSession::PickResult::InvalidSuit;
         if (s.size() == 1 && suitFromChar(s[0], suit))
             result = session_.pickTrump(seat, suit, events);
         if (result == GameSession::PickResult::Ok) {
+            resetHumanTurnTimer();
             for (const auto& ev : events) emit(ev);
             snapshotDirty_ = true;
         } else {
+            if (!wasHuman) {
+                auto humanSeats = session_.humanSeats();
+                humanSeats[seat] = false;
+                session_.setHumanSeats(humanSeats);
+            }
             sendToPeer(peer, {{"type", "error"},
                               {"message", result == GameSession::PickResult::NotSelecting
                                    ? "It is not your turn to pick trump."
@@ -410,12 +468,24 @@ void GameRoom::processMessage(PeerId peer, const nlohmann::json& msg) {
             return;
         }
         const Card card = Card::fromId(msg.value("card", std::string()));
+        const bool wasHuman = session_.isHumanSeat(seat);
+        if (!wasHuman) {
+            auto humanSeats = session_.humanSeats();
+            humanSeats[seat] = true;  // a valid foreground action reclaims its seat
+            session_.setHumanSeats(humanSeats);
+        }
         std::vector<nlohmann::json> events;
         auto result = session_.playSeatCard(seat, card, events);
         if (result == GameSession::PlayResult::Ok) {
+            resetHumanTurnTimer();
             for (const auto& ev : events) emit(ev);
             snapshotDirty_ = true;
         } else {
+            if (!wasHuman) {
+                auto humanSeats = session_.humanSeats();
+                humanSeats[seat] = false;
+                session_.setHumanSeats(humanSeats);
+            }
             sendToPeer(peer, {{"type", "error"},
                               {"message", result == GameSession::PlayResult::NotYourTurn
                                    ? "It is not your turn."

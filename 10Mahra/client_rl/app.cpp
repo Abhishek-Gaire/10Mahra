@@ -612,7 +612,8 @@ void App::applyQueued(float dt) {
             static const float dy[4] = {560, 624, 190, 624};
             const unsigned seed = 0x47A11u + static_cast<unsigned>(state_.round()) * 131u +
                                   static_cast<unsigned>(state_.trickNumber());
-            fx_.burst(px::FxKind::Dust, dx[winner], dy[winner], 16, 0xD4A843, seed);
+            const int winSlot = state_.viewSlot(winner);  // pile position on MY screen
+            fx_.burst(px::FxKind::Dust, dx[winSlot], dy[winSlot], 16, 0xD4A843, seed);
             if (ten) {
                 fx_.burst(px::FxKind::Spark, 640, 350, 24,
                           ours ? 0xF5C542 : 0xE8743C, seed ^ 0x5EEDu);

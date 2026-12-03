@@ -139,18 +139,19 @@ std::vector<Pose> tablePoses(const ClientState& state) {
     const auto trick = state.trick();
     for (int seat = 0; seat < 4; ++seat) {
         if (!trick[seat]) continue;
-        const Slot slot = trickSlot(seat);
+        const Slot slot = trickSlot(state.viewSlot(seat));  // rotate: me is always South
         out.push_back({trick[seat]->id(), slot.pos.x, slot.pos.y,
                        kTrickW, kTrickH, slot.rotation, false});
     }
-    for (int seat : {1, 2, 3}) {
-        const bool vertical = seat != 2;
-        const Vector2 origin = miniFanOrigin(seat);
+    for (int slot : {1, 2, 3}) {  // screen slots: 1 West, 2 North, 3 East
+        const int seat = state.seatAtSlot(slot);
+        const bool vertical = slot != 2;
+        const Vector2 origin = miniFanOrigin(slot);
         const float step = vertical ? kOppH * 0.55f : kOppW * 0.62f;
         for (int i = 0; i < state.counts()[seat] && i < 13; ++i) {
             const float x = vertical ? origin.x : origin.x + i * step;
             const float y = vertical ? origin.y + i * step : origin.y;
-            out.push_back({backKey(seat, i), x, y,
+            out.push_back({backKey(slot, i), x, y,
                            vertical ? kOppH : kOppW, vertical ? kOppW : kOppH,
                            vertical ? 90.0f : 0.0f, true});
         }
@@ -200,7 +201,7 @@ void planAnimations(Timeline& timeline, const nlohmann::json& ev,
         const int dealer = ((state.dealer() % 4) + 4) % 4;
         const int firstSeat = (dealer + 1) % 4;
         const Vector2 origin = dealer == me ? Vector2{kCenter.x, kVirtualHeight - kHandH}
-                                            : miniFanOrigin(dealer);
+                                            : miniFanOrigin(state.viewSlot(dealer));
         int fresh[4] = {0, 0, 0, 0};               // new cards seen so far, per seat
         for (const Pose& target : after) {
             const Pose* old = findPose(before, target.id);
@@ -209,8 +210,10 @@ void planAnimations(Timeline& timeline, const nlohmann::json& ev,
                     timeline.add({*old, target, 0.40f * scale, 0.0f, Ease::OutCubic});
                 continue;
             }
-            const int seat = isBackKey(target.id) ? seatOfBackKey(target.id) : me;
-            if (seat < 0 || seat > 3) continue;
+            // Back keys carry the screen slot; convert to the real seat for turn order.
+            const int slot = isBackKey(target.id) ? seatOfBackKey(target.id) : 0;
+            if (slot < 0 || slot > 3) continue;
+            const int seat = state.seatAtSlot(slot);
             const int turn = (seat - firstSeat + 4) % 4;   // 0 = dealer's left
             const int n = fresh[seat]++;
             const int k = firstDeal ? n * 4 + turn
@@ -242,9 +245,9 @@ void planAnimations(Timeline& timeline, const nlohmann::json& ev,
         if (seat != state.mySeat()) {
             int last = -1;
             for (int i = 0; i < 13; ++i)
-                if (findPose(before, backKey(seat, i))) last = i;
+                if (findPose(before, backKey(state.viewSlot(seat), i))) last = i;
             if (last < 0) return;  // hidden card count wasn't visible
-            fromId = backKey(seat, last);
+            fromId = backKey(state.viewSlot(seat), last);
         }
         const Pose* from = findPose(before, fromId);
         if (!from) return;
@@ -275,8 +278,8 @@ void planAnimations(Timeline& timeline, const nlohmann::json& ev,
             if (!from) continue;
             Pose to;
             to.id = trick[seat]->id();
-            to.x = dest[winner].x + (seat - 1.5f) * 16.0f;
-            to.y = dest[winner].y;
+            to.x = dest[state.viewSlot(winner)].x + (seat - 1.5f) * 16.0f;
+            to.y = dest[state.viewSlot(winner)].y;
             to.width = 38.0f;
             to.height = 54.0f;
             to.rotation = 0.0f;

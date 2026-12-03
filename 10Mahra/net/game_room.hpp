@@ -50,6 +50,11 @@ public:
     void setAiPacing(int minMs, int maxMs);
     bool aiPaced() const { return aiPaced_; }
 
+    // Human gameplay actions get a response window followed by a grace window.
+    // If both expire, AI takes the seat; a valid later action lets the peer reclaim it.
+    void setHumanTurnTimeouts(std::chrono::milliseconds response,
+                              std::chrono::milliseconds grace);
+
     // A valid unfinished game is waiting on disk. It is NOT loaded into the
     // session until a seated client sends `resume_game` (Home -> PLAY ->
     // "Continue"); `start_game` discards it.
@@ -77,6 +82,8 @@ private:
     void processDisconnected(PeerId peer);
     void processMessage(PeerId peer, const nlohmann::json& msg);
     void checkHeartbeat();  // #41: drop peers that stopped answering pings
+    void checkHumanTurnTimeout();
+    void resetHumanTurnTimer();
 
     // #15: after a reconnect/AI takeover, let the AI finish any pending turn
     // and emit the resulting events before persisting the new state.
@@ -115,6 +122,13 @@ private:
     StatsStore stats_;
     bool seatsDirty_ = false;
     bool snapshotDirty_ = false;
+
+    // Applies while a connected human owns the current gameplay action.
+    std::chrono::milliseconds humanTurnResponse_{20000};
+    std::chrono::milliseconds humanTurnGrace_{20000};
+    int watchedHumanTurnSeat_ = -1;
+    bool humanTurnInGrace_ = false;
+    std::chrono::steady_clock::time_point humanTurnDeadline_{};
 
     // Saved game found at startup, held aside until the player asks for it.
     // While it is pending the on-disk snapshot must not be overwritten by the

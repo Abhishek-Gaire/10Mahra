@@ -50,6 +50,16 @@ px::UiState toPxState(const ClientState& state, const PxUiOverrides& o) {
     px::UiState u;
 
     u.scene = o.sceneOverride.empty() ? sceneName(state.scene()) : o.sceneOverride;
+    // The gameplay renderer draws screen slots (0 South/me, 1 West, 2 North, 3 East),
+    // so every seat-indexed value below is rotated to the local player's view.
+    // The lobby keeps absolute seats (it is where a seat is chosen), and "tens"/"wins"
+    // are reordered so index 0 is always MY team.
+    const bool inGame = u.scene == "gameplay";
+    const int myTeam = ((state.mySeat() % 2) + 2) % 2;
+    auto teamIdx = [&](int viewTeam) { return viewTeam ^ myTeam; };  // 0 = mine, 1 = theirs
+    auto teamView = [&](int absTeam) {  // absolute winner team -> view team (-1 tie stays)
+        return absTeam < 0 ? absTeam : (absTeam == myTeam ? 0 : 1);
+    };
     u.nepali = state.settings().language == "Nepali";
     u.connected = state.connected();
 
@@ -61,35 +71,37 @@ px::UiState toPxState(const ClientState& state, const PxUiOverrides& o) {
     u.local = o.local;
 
     u.phase = phaseName(state.phase());
-    u.turn = state.turn();
+    u.turn = state.viewSlot(state.turn());
     u.busy = state.uiBusy();
     u.turnSeconds = o.turnSeconds;
     u.time = o.time;
 
     for (const Card& card : state.hand()) u.hand.push_back(toUiCard(card));
     const auto& counts = state.counts();
-    for (int i = 0; i < 4; ++i) u.counts[i] = counts[i];
+    for (int i = 0; i < 4; ++i) u.counts[i] = counts[state.seatAtSlot(i)];
 
     const auto trick = state.trick();
     for (int i = 0; i < 4; ++i) {
-        u.trickHas[i] = trick[i].has_value();
-        if (trick[i]) u.trick[i] = toUiCard(*trick[i]);
+        const int seat = state.seatAtSlot(i);
+        u.trickHas[i] = trick[seat].has_value();
+        if (trick[seat]) u.trick[i] = toUiCard(*trick[seat]);
     }
-    u.winnerSeat = state.trickWinner();
+    u.winnerSeat = state.viewSlot(state.trickWinner());
 
     u.trump = suitChar(state.trump());
     u.round = state.round();
     const auto tens = state.tens();
-    u.tens[0] = tens[0];
-    u.tens[1] = tens[1];
+    u.tens[0] = tens[teamIdx(0)];
+    u.tens[1] = tens[teamIdx(1)];
     const auto wins = state.matchWins();
-    u.matchWins[0] = wins[0];
-    u.matchWins[1] = wins[1];
+    u.matchWins[0] = wins[teamIdx(0)];
+    u.matchWins[1] = wins[teamIdx(1)];
     u.matchTarget = state.matchTarget();
-    u.dealer = state.dealer();
+    u.dealer = state.viewSlot(((state.dealer() % 4) + 4) % 4);
 
     const auto& names = o.names ? *o.names : state.settings().playerNames;
-    for (int i = 0; i < 4; ++i) u.names[i] = names[i];
+    for (int i = 0; i < 4; ++i) u.names[i] = names[inGame ? state.seatAtSlot(i) : i];
+    if (inGame && state.mySeat() != 0) u.names[0].clear();  // own tag reads "You", not seat 0's default
     u.ledSuit = suitChar(state.ledSuit());
 
     u.hintIndex = -1;
@@ -116,15 +128,15 @@ px::UiState toPxState(const ClientState& state, const PxUiOverrides& o) {
     u.matchOverModal = state.matchOverVisible() && !o.leaving;
     u.ro.tie = state.tie();
     u.ro.mine = state.winnerTeam() == state.mySeat() % 2;
-    u.ro.tens[0] = tens[0];
-    u.ro.tens[1] = tens[1];
+    u.ro.tens[0] = tens[teamIdx(0)];
+    u.ro.tens[1] = tens[teamIdx(1)];
     u.ro.sweep = state.reason() == "four_tens";
     // 2:2 tens is decided on cards won: show each team's card count.
     u.ro.cardCount = state.reason() == "card_count";
     const auto cards = state.teamCards();
-    u.ro.cards[0] = cards[0];
-    u.ro.cards[1] = cards[1];
-    u.matchOverMine = wins[0] >= state.matchTarget();
+    u.ro.cards[0] = cards[teamIdx(0)];
+    u.ro.cards[1] = cards[teamIdx(1)];
+    u.matchOverMine = wins[myTeam] >= state.matchTarget();
 
     u.music = o.music ? *o.music : static_cast<float>(state.settings().music);
     u.sfx = o.sfx ? *o.sfx : static_cast<float>(state.settings().sfx);
@@ -148,12 +160,13 @@ px::UiState toPxState(const ClientState& state, const PxUiOverrides& o) {
     u.stMatch0 = stats.matchWins[0];
     u.stMatch1 = stats.matchWins[1];
     for (const RoundRow& row : state.history())
-        u.history.push_back({row.round, row.winnerTeam, row.tens[0], row.tens[1],
-                             row.reason == "four_tens"});
+        u.history.push_back({row.round, teamView(row.winnerTeam), row.tens[teamIdx(0)],
+                             row.tens[teamIdx(1)], row.reason == "four_tens"});
 
     for (const GameLogEntry& e : state.log())
-        u.log.push_back({static_cast<int>(e.kind), e.seat, e.card, e.round, e.trick,
-                         e.winnerTeam, {e.tens[0], e.tens[1]}});
+        u.log.push_back({static_cast<int>(e.kind), state.viewSlot(e.seat), e.card, e.round,
+                         e.trick, teamView(e.winnerTeam),
+                         {e.tens[teamIdx(0)], e.tens[teamIdx(1)]}});
 
     u.toast = o.toast.empty() ? state.toast() : o.toast;
     u.toastShow = o.toastShow;

@@ -834,6 +834,41 @@ int countType(const LoopbackTransport& net, const char* type) {
 }
 }  // namespace
 
+TEST_CASE("a connected idle human gets a response window and grace before AI takeover") {
+    LoopbackTransport net;
+    GameRoom room(net, "", "");
+    room.setHumanTurnTimeouts(std::chrono::milliseconds(80),
+                              std::chrono::milliseconds(80));
+
+    const PeerId south = net.connect();
+    const PeerId west = net.connect();
+    room.pump();
+    room.enqueueMessage(south, nlohmann::json{{"type", "start_game"}});
+    room.pump();
+    pickUntilPlaying(room, net, south);
+    REQUIRE(room.session().phase() == Phase::Playing);
+    REQUIRE(room.session().turn() == 0);
+    REQUIRE(room.session().isHumanSeat(0));
+    net.clearSent();
+
+    // First deadline starts a second 80 ms grace period, but does not hand off.
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    room.pump();
+    CHECK(room.session().isHumanSeat(0));
+    CHECK(countType(net, "card_played") == 0);
+
+    // After the grace period, the seat becomes AI-controlled and plays its turn.
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    room.pump();
+    CHECK_FALSE(room.session().isHumanSeat(0));
+    const auto sent = net.sent();
+    CHECK(std::any_of(sent.begin(), sent.end(), [](const auto& event) {
+        return event.msg.value("type", "") == "card_played" &&
+               event.msg.value("seat", -1) == 0;
+    }));
+    (void)west;
+}
+
 TEST_CASE("paced AI plays one card per deadline and never blocks pump()") {
     LoopbackTransport net;
     GameRoom room(net, "", "");
