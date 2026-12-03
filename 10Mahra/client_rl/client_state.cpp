@@ -4,6 +4,8 @@
 #include <algorithm>
 #include <utility>
 
+#include "name_rules.hpp"
+
 namespace nepali {
 namespace rl {
 namespace {
@@ -105,8 +107,11 @@ void ClientSettings::merge(const nlohmann::json& j) {
     if (const nlohmann::json* names = field(j, "playerNames")) {
         if (names->is_array()) {
             for (std::size_t i = 0; i < playerNames.size() && i < names->size(); ++i)
-                if ((*names)[i].is_string())
-                    playerNames[i] = (*names)[i].get<std::string>();
+                if ((*names)[i].is_string()) {
+                    // #38: an older/other host may still send Devanagari; keep what renders correctly.
+                    const std::string cleaned = cleanPlayerName((*names)[i].get<std::string>());
+                    if (!cleaned.empty()) playerNames[i] = cleaned;
+                }
         }
     }
     if (const nlohmann::json* r = field(j, "rules")) rules = Rules::fromJson(*r, rules);

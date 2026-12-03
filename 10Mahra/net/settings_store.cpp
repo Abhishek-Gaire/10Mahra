@@ -1,6 +1,8 @@
 // net/settings_store.cpp
 #include "settings_store.hpp"
 
+#include "name_rules.hpp"
+
 #include <fstream>
 
 namespace nepali {
@@ -16,15 +18,20 @@ void SettingsStore::load() {
         if (j.contains("sfx") && j["sfx"].is_number()) settings_.sfx = clamp01(j["sfx"].get<double>());
         if (j.contains("speed") && j["speed"].is_string()) setSpeed(j["speed"].get<std::string>());
         if (j.contains("language") && j["language"].is_string()) setLanguage(j["language"].get<std::string>());
+        bool renamed = false;   // a saved name was changed by the #38 filter
         if (j.contains("playerNames") && j["playerNames"].is_array()) {
             const auto& names = j["playerNames"];
             for (std::size_t i = 0; i < settings_.playerNames.size() && i < names.size(); ++i) {
                 if (!names[i].is_string()) continue;
-                const std::string cleaned = cleanName(names[i].get<std::string>());
-                if (!cleaned.empty()) settings_.playerNames[i] = cleaned;
+                const std::string saved = names[i].get<std::string>();
+                const std::string cleaned = cleanName(saved);
+                // Nothing usable left (e.g. a Devanagari-only name): back to the default.
+                settings_.playerNames[i] = cleaned.empty() ? Settings::kDefaultNames[i] : cleaned;
+                if (settings_.playerNames[i] != saved) renamed = true;
             }
         }
         if (j.contains("rules")) settings_.rules = Rules::fromJson(j["rules"], settings_.rules);
+        if (renamed) save();   // persist the converted names so the file is clean from now on
     } catch (const std::exception&) {
         settings_ = Settings();  // corrupt file -> defaults
     }
@@ -43,31 +50,11 @@ void SettingsStore::setLanguage(const std::string& v) {
     if (v == "English" || v == "Nepali") { settings_.language = v; save(); }
 }
 
+// #38: ASCII letters, digits and spaces only (see core/name_rules.hpp), so a typed
+// name can never reach the renderer as unshaped Devanagari. Control characters,
+// punctuation and every non-ASCII byte are dropped, never "repaired".
 std::string SettingsStore::cleanName(const std::string& raw) {
-    const auto isSpace = [](unsigned char c) {
-        return c == ' ' || c == '\t' || c == '\n' || c == '\r' ||
-               c == '\f' || c == '\v';
-    };
-    std::size_t first = 0, last = raw.size();
-    while (first < last && isSpace(static_cast<unsigned char>(raw[first]))) ++first;
-    while (last > first && isSpace(static_cast<unsigned char>(raw[last - 1]))) --last;
-
-    std::string out;
-    int points = 0;
-    for (std::size_t i = first; i < last; ++i) {
-        const unsigned char c = static_cast<unsigned char>(raw[i]);
-        if (c < 0x20 || c == 0x7f) continue;             // no control characters
-        const bool tail = (c & 0xC0) == 0x80;            // UTF-8 continuation byte
-        if (!tail) {
-            if (points == static_cast<int>(Settings::kMaxNameLength)) break;
-            ++points;
-        } else if (out.empty()) {
-            continue;                                    // stray continuation byte
-        }
-        out.push_back(static_cast<char>(c));
-    }
-    while (!out.empty() && isSpace(static_cast<unsigned char>(out.back()))) out.pop_back();
-    return out;
+    return cleanPlayerName(raw);
 }
 
 void SettingsStore::setPlayerName(int seat, const std::string& v) {

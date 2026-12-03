@@ -48,6 +48,16 @@ TEST_CASE("client state: welcome flags a resumable game until a state arrives") 
     CHECK_FALSE(state.resumeAvailable());   // a later welcome without the flag clears it
 }
 
+TEST_CASE("client state: names a host sends are limited to letters and digits (#38)") {
+    ClientState state;
+    CHECK(state.apply({{"type", "settings"},
+                       {"settings", {{"playerNames", {"\u0930\u093e\u092e", "Hari Bahadur", "S!ta", ""}}}}}));
+    CHECK(state.settings().playerNames[0] == "You");              // Devanagari only: keep the old name
+    CHECK(state.settings().playerNames[1] == "Hari Bahadur");
+    CHECK(state.settings().playerNames[2] == "Sta");
+    CHECK(state.settings().playerNames[3] == "Ram");              // empty: keep the old name
+}
+
 TEST_CASE("client state: welcome carries seat, scene, settings and stats") {
     ClientState state;
     CHECK(state.apply({{"type", "welcome"}, {"scene", "home"}, {"seat", 2},

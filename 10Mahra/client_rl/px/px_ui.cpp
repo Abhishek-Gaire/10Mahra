@@ -41,7 +41,7 @@ const Dict EN = {
     {"leaveBody","Are you sure you want to return to the main menu?"},
     {"resumeTitle","Unfinished game"},{"resumeBody","Pick up where you left off?"},{"resumeContinue","Continue previous game"},{"resumeNew","New game"},{"cancel","Cancel"},{"yes","Yes"},{"no","No"},{"reset","Reset to Defaults"},
     {"music","Music Volume"},{"sfx","Sound FX"},{"speed","Game Speed"},{"language","Language"},{"yourName","Your name"},
-    {"westName","West (AI)"},{"northName","North (partner)"},{"eastName","East (AI)"},{"yourTurn","YOUR TURN"},{"playAgain","Play Again"},
+    {"nameHint","Letters and numbers only (A-Z, 0-9)"},{"westName","West (AI)"},{"northName","North (partner)"},{"eastName","East (AI)"},{"yourTurn","YOUR TURN"},{"playAgain","Play Again"},
     {"home","Home"},{"hint","Hint"},{"pickTrump","Pick Trump"},{"pickTrumpBody","Choose the trump suit from your 5 cards."},
     {"tie","Tie"},{"sameDealer","Same dealer deals again"},{"yourTeamWins","Your team wins!"},{"opponentsWin","Opponents win"},
     {"sweep","All four 10s — sweep!"},{"nextRound","Next Round"},{"matchLength","Rounds to win (a sweep counts as one)"},{"unlimited","Unlimited"},{"startingDealer","Starting Dealer"},{"dealerRotation","Dealer Rotation"},
@@ -73,7 +73,7 @@ const Dict NE = {
     {"leaveBody","के तपाईं मुख्य मेनुमा फर्कन चाहनुहुन्छ?"},
     {"resumeTitle","अधुरो खेल"},{"resumeBody","जहाँ छोड्नुभएको थियो त्यहीँबाट जारी राख्ने?"},{"resumeContinue","अघिल्लो खेल जारी राख्नुहोस्"},{"resumeNew","नयाँ खेल"},{"cancel","रद्द गर्नुहोस्"},{"yes","हो"},{"no","होइन"},{"reset","पूर्वनिर्धारितमा फर्काउनुहोस्"},
     {"music","सङ्गीत भोल्युम"},{"sfx","ध्वनि प्रभाव"},{"speed","खेल गति"},{"language","भाषा"},{"yourName","तपाईंको नाम"},
-    {"westName","पश्चिम (कम्प्युटर)"},{"northName","उत्तर (साथी)"},{"eastName","पूर्व (कम्प्युटर)"},{"yourTurn","तपाईंको पालो"},
+    {"nameHint","A-Z and 0-9 only"},{"westName","पश्चिम (कम्प्युटर)"},{"northName","उत्तर (साथी)"},{"eastName","पूर्व (कम्प्युटर)"},{"yourTurn","तपाईंको पालो"},
     {"playAgain","फेरि खेल्नुहोस्"},{"home","गृह"},{"hint","सुझाव"},{"pickTrump","ट्रम्प छान्नुहोस्"},{"pickTrumpBody","ट्रम्प रंग छान्नुहोस्।"},
     {"tie","बराबरी"},{"sameDealer","उही डिलरले फेरि बाँड्छ"},{"yourTeamWins","तपाईंको टोली विजयी!"},{"opponentsWin","प्रतिद्वन्द्वी विजयी"},
     {"sweep","चारै दस — स्वीप!"},{"nextRound","अर्को राउन्ड"},{"matchLength","जित्नुपर्ने राउन्ड (स्वीप पनि एक जित)"},
@@ -692,7 +692,7 @@ void Ui::settings() {
     // Keys starting with '#' are section headers (translation key = the rest).
     std::vector<Row> rows = { {"#secAudio", 0}, {"music", 28}, {"sfx", 28},
         {"#secGame", 0}, {"speed", 46}, {"language", 46},
-        {"#secPlayers", 0}, {"nameRow1", 0}, {"nameRow2", 0},
+        {"#secPlayers", 0}, {"nameRow1", 0}, {"nameRow2", 0}, {"nameHint", 0},
         {"#secRules", 0}, {"startingDealer", 46}, {"dealerRotation", 48}, {"tieRule", 48}, {"matchLength", 48}, {"mustHoldTrump", 30}, {"requireFaceCard", 30},
         {"#secAI", 0}, {"aiDifficulty", 46}, {"aiMemory", 48} };
     size_t splitIdx = rows.size();   // first row of the right-hand column
@@ -712,6 +712,7 @@ void Ui::settings() {
             const bool colTop = i == 0 || i == splitIdx;
             if (r.key[0] == '#') { r.h = secH + (colTop ? 0.f : 14.f); colH[cc] += r.h + 6.f; continue; }   // header: extra air above all but a column's first
             if (r.key.rfind("nameRow", 0) == 0) { r.h = nameRowH; colH[cc] += r.h + gap; continue; }
+            if (r.key == "nameHint") { r.h = (float)lh("Ag", TS(hintFS)); colH[cc] += r.h + gap; continue; }   // #38
             r.h = std::max(r.h, labelOf(r.key).h); colH[cc] += r.h + gap; }
         return hdrH + 6 + gap + std::max(colH[0], colH[1]); };
     content = measure();
@@ -800,6 +801,10 @@ void Ui::settings() {
             textTop(sec, secS, x0, sy + 3.f, C(g_pal.gold));
             DrawRectangle((int)(x0 + tw + 10), (int)(sy + secH / 2.f), std::max(0, (int)(colInner - tw - 10)), 1, C(g_pal.border, .9f));
             y += r.h + 6.f; continue;
+        }
+        if (r.key == "nameHint") {   // #38: names are Latin letters/digits only
+            textTop(t("nameHint"), TS(hintFS), x0, y, hintCol);
+            y += r.h + gap; continue;
         }
         if (r.key.rfind("nameRow", 0) == 0) {   // 2x2 name grid: caption above each field (You | North, West | East)
             const bool first = r.key == "nameRow1";

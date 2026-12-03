@@ -4,6 +4,7 @@
 #include <algorithm>
 
 #include "i18n.hpp"
+#include "name_rules.hpp"
 
 namespace nepali {
 namespace rl {
@@ -262,7 +263,10 @@ void handlePxNameInput(PxHitContext& ctx, const PxSend& send) {
             ctx.focusName = -1;
             break;
         }
-        if (value.size() < 20) {
+        // #38: letters, digits and spaces only (no leading space); anything else, e.g.
+        // Devanagari from a phone keyboard, is ignored instead of rendering unshaped.
+        if (!isPlayerNameChar(cp) || (cp == ' ' && value.empty())) continue;
+        if (value.size() < kMaxPlayerNameLength) {
             appendCodepoint(value, cp);
             changed = true;
         }

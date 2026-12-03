@@ -61,7 +61,10 @@ public:
 
     static constexpr int kCardsPerHand = 13;
     static constexpr int kFirstDeal    = 5;
-    static constexpr int kSnapshotVersion = 1;
+    // v2 (#15): adds "aiRng", the Easy-AI generator state, so a restored game
+    // plays on exactly like the original. v1 saves still load (see fromJson).
+    static constexpr int kSnapshotVersion = 2;
+    static constexpr int kOldestSnapshotVersion = 1;
     static constexpr int kMaxFaceRedeals = 25;
     static constexpr std::size_t kMaxHistory = 20;
 

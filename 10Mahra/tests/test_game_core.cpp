@@ -804,6 +804,91 @@ TEST_CASE("snapshot round-trips through deal, trump pick and mid-trick") {
     }
 }
 
+// Plays up to `n` single AI steps (one trump pick or one card each).
+static void aiSteps(GameSession& s, int n, std::vector<nlohmann::json>& events) {
+    for (int i = 0; i < n && s.playAiTurn(events); ++i) {}
+}
+
+TEST_CASE("#15 snapshot carries the AI RNG: a restored game plays on identically") {
+    Rules rules;
+    rules.aiDifficulty = AiDifficulty::Easy;      // Easy consumes the RNG on every pick
+    rules.requireFaceCard = false;                // a redeal would change the deal under test
+    GameSession g;
+    g.setRules(rules);
+    g.setHumanSeats({false, false, false, false});
+    g.setAiAutoRun(false);
+    g.setAiSeed(12345u);
+    std::vector<nlohmann::json> events;
+    g.newGame(events);
+    aiSteps(g, 20, events);                       // N moves in: past the trump pick, mid-round
+    REQUIRE(g.phase() == Phase::Playing);
+
+    const nlohmann::json snap = g.toJson();
+    CHECK(snap["version"] == GameSession::kSnapshotVersion);
+    REQUIRE(snap.contains("aiRng"));
+    CHECK(snap["aiRng"].is_string());
+
+    GameSession restored;                         // starts with its own random generator
+    REQUIRE(restored.fromJson(snap));
+    restored.setAiAutoRun(false);
+    std::vector<nlohmann::json> ea, eb;
+    aiSteps(g, 20, ea);                           // N more moves on each
+    aiSteps(restored, 20, eb);
+    CHECK_FALSE(ea.empty());
+    CHECK(ea == eb);                              // identical moves
+    CHECK(g.toJson() == restored.toJson());       // and identical state, RNG included
+}
+
+TEST_CASE("#15 older or unreadable RNG state loads without losing the game") {
+    Rules rules;
+    rules.aiDifficulty = AiDifficulty::Easy;
+    rules.requireFaceCard = false;
+    GameSession g;
+    g.setRules(rules);
+    g.setHumanSeats({false, false, false, false});
+    g.setAiAutoRun(false);
+    std::vector<nlohmann::json> events;
+    g.newGame(events);
+    aiSteps(g, 12, events);
+    const nlohmann::json snap = g.toJson();
+
+    // A version-1 save has no "aiRng": it must load, keeping the generator the
+    // session already had (here an explicit seed, so both copies stay in step).
+    nlohmann::json v1 = snap;
+    v1["version"] = 1;
+    v1.erase("aiRng");
+    GameSession a, b;
+    a.setAiSeed(99u);
+    b.setAiSeed(99u);
+    REQUIRE(a.fromJson(v1));
+    REQUIRE(b.fromJson(v1));
+    a.setAiAutoRun(false);
+    b.setAiAutoRun(false);
+    std::vector<nlohmann::json> ea, eb;
+    aiSteps(a, 10, ea);
+    aiSteps(b, 10, eb);
+    CHECK_FALSE(ea.empty());
+    CHECK(ea == eb);
+    CHECK(a.phase() == Phase::Playing);
+
+    // Garbage in the field is ignored (the game itself is fine), never fatal.
+    for (const nlohmann::json& junk : {nlohmann::json("not a generator"),
+                                       nlohmann::json("1 2 3"), nlohmann::json(5),
+                                       nlohmann::json(snap["aiRng"].get<std::string>() + " 7")}) {
+        nlohmann::json bad = snap;
+        bad["aiRng"] = junk;
+        GameSession c;
+        REQUIRE(c.fromJson(bad));
+        for (int s = 0; s < 4; ++s) CHECK(c.hand(s) == g.hand(s));
+    }
+
+    nlohmann::json future = snap;  future["version"] = GameSession::kSnapshotVersion + 1;
+    nlohmann::json zero = snap;    zero["version"] = 0;
+    GameSession r;
+    CHECK_FALSE(r.fromJson(future));              // newer than this build understands
+    CHECK_FALSE(r.fromJson(zero));
+}
+
 TEST_CASE("snapshot rejects corrupt or incompatible saves without touching state") {
     GameSession g;
     std::vector<nlohmann::json> events;

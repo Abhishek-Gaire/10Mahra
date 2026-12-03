@@ -494,17 +494,47 @@ TEST_CASE("player names are validated and persisted (#4)") {
         CHECK(store.get().playerNames[3] == "Ram");
         CHECK(store.get().toJson()["playerNames"].size() == 4);
 
-        // The cap counts UTF-8 code points, never cutting a multi-byte letter.
+        // #38: Devanagari (and any other non-ASCII text) cannot be shaped at runtime,
+        // so it is dropped; a name with nothing left falls back to the default.
         std::string devanagari;
         for (int i = 0; i < 25; ++i) devanagari += "\xE0\xA4\xB0";  // र
         store.setPlayerName(3, devanagari);
-        CHECK(store.get().playerNames[3].size() == 3 * Settings::kMaxNameLength);
+        CHECK(store.get().playerNames[3] == "Ram");
+        store.setPlayerName(3, "Ra\xE0\xA4\xB0m-9!");             // keeps letters/digits only
+        CHECK(store.get().playerNames[3] == "Ram9");
+        store.setPlayerName(3, std::string(30, 'x'));            // capped at 20
+        CHECK(store.get().playerNames[3].size() == Settings::kMaxNameLength);
     }
     {
         SettingsStore store(file.path);
         store.load();
         CHECK(store.get().playerNames[0] == "Aarati");
         CHECK(store.get().playerNames[1] == "BadC");
+    }
+}
+
+TEST_CASE("saved names with unshapeable text are converted on load (#38)") {
+    TempFile file("nepali_settings_names_test.json");
+    {
+        std::ofstream out(file.path);
+        // seat 0: Devanagari only -> default; seat 1: mixed -> Latin part kept;
+        // seat 2: punctuation/control stripped; seat 3: already valid.
+        out << R"({"playerNames": ["\u0930\u093e\u092e", "Hari \u0939\u0930\u093f", "S!i\tta", "Ram"]})";
+    }
+    {
+        SettingsStore store(file.path);
+        store.load();
+        CHECK(store.get().playerNames[0] == "You");
+        CHECK(store.get().playerNames[1] == "Hari");
+        CHECK(store.get().playerNames[2] == "Sita");
+        CHECK(store.get().playerNames[3] == "Ram");
+    }
+    {
+        // The converted names were written back, so a second load sees a clean file.
+        std::ifstream in(file.path);
+        const nlohmann::json j = nlohmann::json::parse(in);
+        CHECK(j["playerNames"][0] == "You");
+        CHECK(j["playerNames"][1] == "Hari");
     }
 }
 

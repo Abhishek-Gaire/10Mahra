@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <set>
+#include <sstream>
 
 #include "deck.hpp"
 
@@ -162,6 +163,29 @@ static bool phaseFromString(const std::string& text, Phase& out) {
     return true;
 }
 
+// #15: std::mt19937 round-trips through its stream operators as plain text
+// (a few KB of decimal numbers). The text format belongs to the C++ library,
+// so a state is only accepted if it re-serializes to exactly the same text;
+// anything else (corrupt, or written by a different library) is ignored.
+static std::string rngToText(const std::mt19937& rng) {
+    std::ostringstream os;
+    os << rng;
+    return os.str();
+}
+
+static bool rngFromText(const std::string& text, std::mt19937& out) {
+    if (text.empty() || text.size() > 16384) return false;
+    std::istringstream is(text);
+    std::mt19937 candidate;
+    is >> candidate;
+    if (is.fail()) return false;
+    is >> std::ws;
+    if (!is.eof()) return false;                      // trailing junk
+    if (rngToText(candidate) != text) return false;   // not our own canonical form
+    out = candidate;
+    return true;
+}
+
 // Stores just the card id ("S14") — Card::fromId() is the inverse.
 static nlohmann::json cardIds(const std::vector<Card>& cards) {
     nlohmann::json out = nlohmann::json::array();
@@ -189,12 +213,15 @@ nlohmann::json GameSession::toJson() const {
             {"hands", hands}, {"deck", cardIds(deck_)}, {"trick", trick},
             {"humanSeats", humanSeats_}, {"rules", rules_.toJson()},
             {"matchWins", matchWins_}, {"matchOver", matchOver_},
-            {"history", history}, {"aiMemory", aiMemory_.toJson()}};
+            {"history", history}, {"aiMemory", aiMemory_.toJson()},
+            {"aiRng", rngToText(aiRng_)}};
 }
 
 bool GameSession::fromJson(const nlohmann::json& j) {
     try {
-        if (!j.is_object() || j.value("version", 0) != kSnapshotVersion) return false;
+        if (!j.is_object()) return false;
+        const int version = j.value("version", 0);
+        if (version < kOldestSnapshotVersion || version > kSnapshotVersion) return false;
 
         Phase phase;
         if (!phaseFromString(j.value("phase", std::string()), phase)) return false;
@@ -334,6 +361,13 @@ bool GameSession::fromJson(const nlohmann::json& j) {
             }
         }
 
+        // #15: v2 carries the AI generator. A v1 save, or a state this library
+        // cannot read, has none: the session then keeps the generator it
+        // already has (random for a new session, or whatever setAiSeed() gave it).
+        std::mt19937 aiRng;
+        const bool haveAiRng = j.contains("aiRng") && j["aiRng"].is_string() &&
+                               rngFromText(j["aiRng"].get<std::string>(), aiRng);
+
         for (int s = 0; s < 4; ++s) hands_[s] = hands[s];
         deck_ = deck;
         trick_ = trick;
@@ -356,6 +390,7 @@ bool GameSession::fromJson(const nlohmann::json& j) {
         // #39: additive — older saves simply start with empty AI memory.
         aiMemory_ = j.contains("aiMemory") ? AiMemory::fromJson(j["aiMemory"])
                                            : AiMemory{};
+        if (haveAiRng) aiRng_ = aiRng;
         return true;
     } catch (const std::exception&) {
         return false;
