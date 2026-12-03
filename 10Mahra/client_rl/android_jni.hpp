@@ -375,6 +375,33 @@ inline bool displaySize(int& width, int& height) {
     });
 }
 
+// #22: safe-area insets in pixels (system/gesture bars + display cutout).
+// SafeInsets.java caches them from a UI-thread insets listener, so this is a
+// cheap read. Returns false (and leaves the outputs alone) if the call fails.
+inline bool safeInsets(int& left, int& top, int& right, int& bottom) {
+    return withJni([&](JNIEnv* env, jobject activity) {
+        jclass cls;
+        if (!findAppClass(env, activity, "com/nepalimahra/game/SafeInsets", cls))
+            return false;
+        jmethodID get = env->GetStaticMethodID(cls, "get",
+                                               "(Landroid/app/Activity;)[I");
+        jintArray arr = get ? static_cast<jintArray>(
+            env->CallStaticObjectMethod(cls, get, activity)) : nullptr;
+        env->DeleteLocalRef(cls);
+        if (env->ExceptionCheck()) { env->ExceptionClear(); return false; }
+        if (!arr) return false;
+        bool ok = false;
+        if (env->GetArrayLength(arr) >= 4) {
+            jint v[4];
+            env->GetIntArrayRegion(arr, 0, 4, v);
+            left = v[0]; top = v[1]; right = v[2]; bottom = v[3];
+            ok = true;
+        }
+        env->DeleteLocalRef(arr);
+        return ok;
+    });
+}
+
 // #26: keep the screen awake while a round is in progress.
 // ANativeActivity_setWindowFlags posts to the UI thread for us; calling
 // Window.addFlags() directly off the main thread throws

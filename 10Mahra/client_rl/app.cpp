@@ -373,8 +373,46 @@ void App::markSceneWarm(int key) {
         warmScenes_.push_back(key);
 }
 
-// Splash pre-warm order: prepare the Home and Lobby path used to start a game.
-// Less common menus are rasterised on first visit behind the scene-change veil.
+// #22: refresh the gesture-bar / notch insets and publish them in design px.
+// Android reads them over JNI (cached Java-side, polled twice a second and on
+// size changes); every other platform keeps zero insets. The insets are in
+// PHYSICAL pixels, but raylib may render into a smaller surface that the system
+// stretches to the panel, so `scale` (render px per design px) is the wrong
+// divisor: use physical display height / design height instead.
+static void updateSafeInsets(float scale) {
+    static int px[4] = {0, 0, 0, 0};
+    static float physPerDesign = 0.0f;   // physical px per design px (0 = unknown)
+#ifdef PLATFORM_ANDROID
+    static float sinceRead = 1.0e9f;
+    static int lastW = 0, lastH = 0;
+    sinceRead += std::min(GetFrameTime(), 0.1f);
+    if (sinceRead >= 0.5f || GetScreenWidth() != lastW || GetScreenHeight() != lastH) {
+        sinceRead = 0.0f;
+        lastW = GetScreenWidth();
+        lastH = GetScreenHeight();
+        nepali::rl::android::safeInsets(px[0], px[1], px[2], px[3]);
+        int dw = 0, dh = 0;
+        if (nepali::rl::android::displaySize(dw, dh))
+            physPerDesign = static_cast<float>(std::min(dw, dh)) / static_cast<float>(kVirtualHeight);
+    }
+#endif
+    const float unit = physPerDesign > 0.0f ? physPerDesign : scale;
+    const float inv = unit > 0.0f ? 1.0f / unit : 0.0f;
+    safeInsets() = {px[0] * inv, px[1] * inv, px[2] * inv, px[3] * inv};
+}
+
+// Inset-free part of the full canvas `bg` (both in design px).
+static Rectangle safeRectOf(const Rectangle& bg) {
+    const SafeInsets& in = safeInsets();
+    return Rectangle{bg.x + in.left, bg.y + in.top,
+                     std::max(0.0f, bg.width - in.left - in.right),
+                     std::max(0.0f, bg.height - in.top - in.bottom)};
+}
+
+// Splash pre-warm order: the Home/Lobby play path, then Settings, Stats and
+// How To Play. Host and Join are warmed in the background once Home is idle
+// (kIdleWarm below); anything left is rasterised on first visit behind the
+// scene-change veil.
 // Gameplay is deliberately absent — its card textures depend on live deal
 // state. It is also exempt from the scene-change veil (see update()), so its
 // first draw happens on the first frame of the deal.
@@ -382,7 +420,19 @@ struct PrewarmEntry { Scene scene; const char* tag; const char* status; };
 constexpr PrewarmEntry kPrewarm[] = {
     {Scene::Home, "home", "splashHome"},
     {Scene::Lobby, "lobby", "splashLobby"},
+    {Scene::Settings, "settings", "splashSettings"},
+    {Scene::Stats, "stats", "splashStats"},
+    {Scene::HowTo, "howto", "splashHowTo"},
 };
+
+// Remaining menus, warmed one per frame while the player sits idle on Home.
+// Join is Home with the local join overlay, hence scene Home + tag "join".
+constexpr PrewarmEntry kIdleWarm[] = {
+    {Scene::Host, "host", "splashHost"},
+    {Scene::Home, "join", "splashJoin"},
+};
+constexpr float kIdleWarmDelay = 0.75f;   // seconds of calm Home before warming
+constexpr float kIdleWarmGap = 0.35f;     // pause between two idle warms
 
 // Splash chrome. Everything below is GPU-only drawing (rects, gradients,
 // already-cached text textures), so it never competes with the pre-warm.
@@ -829,8 +879,10 @@ void App::render() {
                       -(GetScreenHeight() - h) / (2.0f * scale)};
     const Pointer p = pointerTracker_.sample(pointerScale_, pointerOffset_);
 
+    updateSafeInsets(scale);   // #22
     pxUi_.setWidth(fullWidth ? canvasWidth() : kVirtualWidth);
     pxUi_.bg = fullWidth ? Rectangle{0, 0, canvasW, static_cast<float>(kVirtualHeight)} : canvasRect();
+    pxUi_.safe = safeRectOf(pxUi_.bg);
     pxUi_.tableExtra = 2.0f * tableSideShift();  // widen the felt on wide screens
 #ifdef PLATFORM_ANDROID
     pxUi_.modalScale = 1.4f;
@@ -838,6 +890,33 @@ void App::render() {
     pxUi_.modalScale = 1.0f;
 #endif
     pxUi_.scale = scale;      // scissor rects need design -> framebuffer conversion
+
+    // Idle warm: while Home is calm and untouched, rasterise one remaining menu
+    // (Host, Join) per pass into the render target; the real frame below clears
+    // and redraws it, so nothing of it is ever shown.
+    const bool homeCalm = !splashActive_ && state_.scene() == Scene::Home &&
+                          drawnScene_ == Scene::Home && !coverActive_ && fade_ <= 0.0f &&
+                          !joinOpen_ && !resumeOpen_ && !leaving_ && !resetConfirm_ &&
+                          !p.down && !p.pressed;
+    idleWarmClock_ = homeCalm ? idleWarmClock_ + std::min(GetFrameTime(), 0.1f) : 0.0f;
+    if (homeCalm && idleWarmClock_ >= kIdleWarmDelay) {
+        for (const PrewarmEntry& e : kIdleWarm) {
+            const int key = static_cast<int>(e.scene) * 2 + (std::strcmp(e.tag, "join") == 0 ? 1 : 0);
+            if (sceneWarm(key)) continue;
+            BeginTextureMode(target_);
+            ClearBackground({0x06, 0x0F, 0x0B, 255});
+            rlPushMatrix();
+            rlScalef(scale, scale, 1.0f);
+            Pointer off{};
+            off.pos = {-10000.f, -10000.f};
+            drawPxScene(off, e.tag);
+            rlPopMatrix();
+            EndTextureMode();
+            markSceneWarm(key);
+            idleWarmClock_ = kIdleWarmDelay - kIdleWarmGap;   // one scene per gap
+            break;
+        }
+    }
 
     BeginTextureMode(target_);
     ClearBackground({0x06, 0x0F, 0x0B, 255});  // felt-deep: never show transparent/black bands
@@ -864,7 +943,8 @@ void App::render() {
 
 // ── Splash pre-warm ──────────────────────────────────────────────────────────
 // Brand screen at startup. Once the first few frames are presented, it draws
-// the Home/Lobby play path one scene per frame; less common menus warm on visit.
+// Home, Lobby, Settings, Stats and How To Play one scene per frame (Host/Join
+// are warmed in the background from Home, see render()).
 void App::renderSplash(float dt) {
     splashClock_ += dt;
     ++splashFrames_;
@@ -894,11 +974,18 @@ void App::renderSplash(float dt) {
                           : (prewarmIndex_ < kPrewarmCount ? &kPrewarm[prewarmIndex_] : nullptr);
     // Heavy rasterisation can block a frame for hundreds of ms. Present the
     // splash first so the user sees it instead of a blank window during that work.
-    if (!splashLeaving_ && splashFrames_ <= kSplashPaintFirstFrames) e = nullptr;
+    // The bar flows into each stage first: a stage only runs once the (smoothed)
+    // bar has reached the middle of it, so progress moves between heavy frames.
+    if (!splashLeaving_ &&
+        (splashFrames_ <= kSplashPaintFirstFrames ||
+         splashShown_ < (static_cast<float>(prewarmIndex_) + 0.5f) / static_cast<float>(kPrewarmCount)))
+        e = nullptr;
     if (e) {
         // Menu layout: scenes lay out across the whole canvas (cf. render()).
         pxUi_.setWidth(canvasWidth());
         pxUi_.bg = Rectangle{0, 0, canvasW, static_cast<float>(kVirtualHeight)};
+        updateSafeInsets(scale);   // #22: keep warm-up layouts identical to the real ones
+        pxUi_.safe = safeRectOf(pxUi_.bg);
         pxUi_.tableExtra = 2.0f * tableSideShift();
 #ifdef PLATFORM_ANDROID
         pxUi_.modalScale = 1.4f;
@@ -923,10 +1010,11 @@ void App::renderSplash(float dt) {
     }
 
     // Progress: smoothed bar, percentage drawn inside it.
-    const float target = splashLeaving_ ? 1.0f
-        : static_cast<float>(std::min(prewarmIndex_, kPrewarmCount)) /
-          static_cast<float>(kPrewarmCount);
-    splashShown_ += (target - splashShown_) * std::min(1.0f, dt * 8.0f);
+    // While a stage is pending the bar aims 60% into it, so it keeps moving
+    // during the work instead of jumping once per scene.
+    const float target = (splashLeaving_ || prewarmIndex_ >= kPrewarmCount) ? 1.0f
+        : (static_cast<float>(prewarmIndex_) + 0.6f) / static_cast<float>(kPrewarmCount);
+    splashShown_ += (target - splashShown_) * std::min(1.0f, dt * 12.0f);
     if (target >= 1.0f && splashShown_ > 0.995f) splashShown_ = 1.0f;
     const int percent = std::clamp(static_cast<int>(std::lround(splashShown_ * 100.0f)), 0, 100);
 
@@ -1080,7 +1168,7 @@ void App::renderSplash(float dt) {
     EndDrawing();
 
     // A skip request is remembered until the core Play path has been warmed.
-    // Less common menus warm on their first visit behind the scene-change veil.
+    // Host/Join warm later while Home is idle; the rest on first visit.
     if (!splashLeaving_) {
         const bool warmed = prewarmIndex_ >= kPrewarmCount;
         splashSkipRequested_ |= IsMouseButtonPressed(MOUSE_LEFT_BUTTON) ||

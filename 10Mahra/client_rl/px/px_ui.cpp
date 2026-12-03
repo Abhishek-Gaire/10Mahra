@@ -102,6 +102,10 @@ const Dict NE = {
     {"btNone","कुनै जोडिएको उपकरण छैन"},{"btHosting","ब्लुटुथमा होस्ट गर्दै"}};
 bool g_ne = false;
 static Palette g_pal;
+// #22: inset-free area (design px), copied from Ui::safe at the start of every draw.
+static Rectangle g_safe{0, 0, 1280, 720};
+// Menu screens lay out on the full canvas (bg.x == 0): the larger of the two side insets.
+static float safeSide(float W) { return std::max(g_safe.x, W - (g_safe.x + g_safe.width)); }
 static std::function<std::string(const std::string&)> g_translator;
 std::string t(const std::string& k) {
     if (g_translator) { std::string s = g_translator(k); if (!s.empty()) return s; }
@@ -437,7 +441,10 @@ void Ui::home() {
     const int fAsc = std::max(lineAsc(verLatin, vs), lineAsc(verDev, vs));
     const int fH = fAsc + std::max(lineDesc(verLatin, vs), lineDesc(verDev, vs));
     const float bandH = clampf(H * .08f, 40, 96);                    // same height as the striped bottom band
-    const float vtop = H - bandH / 2.f - fH / 2.f, vx = W / 2.f - (wLat + wDev) / 2.f;
+    // #22: the home-gesture indicator is drawn over the bottom edge; lift the pill clear of it (half the
+    // bottom inset, at most 30 px). Zero on desktop, where bg and safe coincide.
+    const float insetB = std::max(0.f, (bg.y + bg.height) - (g_safe.y + g_safe.height));
+    const float vtop = H - bandH / 2.f - fH / 2.f - std::min(insetB * .5f, 30.f), vx = W / 2.f - (wLat + wDev) / 2.f;
     DrawRectangleRounded({ vx - 16, vtop - 6, wLat + wDev + 32, (float)fH + 12 }, .5f, 8, C(0, .55f));   // calm backdrop over the stripes
     const float vbase = std::round(vtop + fAsc);                      // one shared baseline: Latin and Devanagari line up
     drawTextAt(verLatin, vs, vx, vbase, C(0xF0E0C0));
@@ -661,7 +668,7 @@ void Ui::settings() {
     drawBg(homeBg(W, H, false, true), false);   // logo is drawn inside the panel
     // Landscape-only: two columns of section "cards". Text is larger than on the other screens because this
     // is the screen with the most labels; "(hint)" parts of a label go on a small second line.
-    float gap = clampf(H * .017f, 10, 18); const float pad = clampf(W * .022f, 14, 26), pw = std::min(1180.f, W * .94f), maxH = H * .94f;
+    float gap = clampf(H * .017f, 10, 18); const float pad = clampf(W * .022f, 14, 26), pw = std::min({1180.f, W * .94f, W - 2 * (safeSide(W) + 8.f)}), maxH = H * .94f;
     const float gutter = 40.f, inner = pw - 4 - 2 * pad, colInner = (inner - gutter) / 2;
     const float colW = (colInner - 12) / 2, rowFS = clampf(W * .0150f, 16.f, 19.f), ctlFS = rowFS - 1.5f, hintFS = rowFS - 4.5f;
     const float ctlW = colW + 30.f, iconW = 27.f;                 // controls get the wider share of each column
@@ -876,7 +883,8 @@ static void segDraw(const Segs& segs, const TextStyle& s, float x, float top) {
 static void backButton(std::vector<HitRect>& hits, const std::string& id, Vector2 m) {
     TextStyle bs = TS(18.f, true, .4f); const std::string lab = t("back");
     const float w = textWidth(lab, bs) + 40, h = lh(lab, bs) + 20;
-    Rectangle r{ 18, 18, (float)snap(18 + w) - 18, (float)snap(18 + h) - 18 };
+    const float x0 = std::round(std::max(18.f, g_safe.x + 8.f));   // #22: clear of a side notch (the top/bottom insets are gesture zones, not obstructions)
+    Rectangle r{ x0, 18, (float)snap(x0 + w) - x0, (float)snap(18 + h) - 18 };
     const bool hov = CheckCollisionPointRec(m, r);
     drawBox(std::string("back2") + (hov ? "h" : "n") + std::to_string((int)r.width) + "x" + std::to_string((int)r.height),
             r.x, r.y, r.width, r.height, 10, rgb(0, hov ? .55f : .38f), rgb(g_pal.gold, hov ? .9f : .6f), 1.5f);
@@ -908,7 +916,7 @@ static void goldButton(const std::string& id, std::vector<HitRect>& hits, float 
 void Ui::stats() {
     drawBg(homeBg(W, H, false, true), false);   // logo is drawn inside the panel
     backButton(hits, "btn-stats-back", M);
-    const float pad = clampf(W * .03f, 16, 30), pw = std::min(680.f, W * .94f), maxH = H * .92f, inner = pw - 4 - 2 * pad;
+    const float pad = clampf(W * .03f, 16, 30), pw = std::min({680.f, W * .94f, W - 2 * (safeSide(W) + 8.f)}), maxH = H * .92f, inner = pw - 4 - 2 * pad;
     // Bigger, higher-contrast type: a stat is a big number with a readable caption under it.
     TextStyle h2 = TS(28, true, 2.8f), h3 = TS(19, true, 1.9f), cap = TS(clampf(W * .0115f, 13.5f, 15.5f)),
               big = TS(32, true), wide = TS(24, true), rowTs = TS(clampf(W * .0125f, 14.f, 16.f)), rowB = TS(clampf(W * .0125f, 14.f, 16.f), true),
@@ -1057,7 +1065,7 @@ void Ui::howTo() {
     drawBg(homeBg(W, H, false, true), false);   // logo is drawn inside the panel
     backButton(hits, "btn-howto-back", M);
     // Landscape-only: two columns of three rows (fits without cropping).
-    const float pad = clampf(W * .03f, 16, 30), pw = std::min(1040.f, W * .94f), maxH = H * .92f, inner = pw - 4 - 2 * pad;
+    const float pad = clampf(W * .03f, 16, 30), pw = std::min({1040.f, W * .94f, W - 2 * (safeSide(W) + 8.f)}), maxH = H * .92f, inner = pw - 4 - 2 * pad;
     const float gut = 32.f, colInner = (inner - gut) / 2.f;   // one column's width
     const int perCol = 3;
     struct Item { const char* title; const char* body; };
@@ -1125,7 +1133,7 @@ void Ui::hostScreen() {
     drawBg(homeBg(W, H, false, true), false);   // logo is drawn inside the panel
     backButton(hits, "btn-back", M);   // same control as the other secondary screens
     // Landscape-only: two sections side by side (details + hotspot | QR).
-    const float pw = std::min(1040.f, W * .94f);
+    const float pw = std::min({1040.f, W * .94f, W - 2 * (safeSide(W) + 8.f)});
     const float maxQr = std::min(340.f, H * .52f);
     hostPanel((W - pw) / 2.f, -1.f, pw, maxQr);   // y < 0: centre vertically
 }
@@ -2240,12 +2248,12 @@ void Ui::gameplay() {
     const char* ids[3] = { "btn-leave", "btn-log", "btn-hint" };
     const std::string labels[3] = { t("leave"), t("log"), t("hint") };
     const float cornerPad = 12.f * ms, btnGap = 8.f * ms;
-    float leftX = bg.x + cornerPad;
+    float leftX = std::max(bg.x, g_safe.x) + cornerPad;   // #22: clear of a side notch
     for (int k = 0; k < 3; ++k) {
         std::string lab = labels[k];
         float w = textWidth(lab, bs2) + 36 * ms, h = lh(lab, bs2) + 12 * ms;
         float x, y = std::max(4.f, (ty - h) / 2.f);   // centred in the strip above the table
-        if (k == 2) x = bg.x + bg.width - cornerPad - w;
+        if (k == 2) x = std::min(bg.x + bg.width, g_safe.x + g_safe.width) - cornerPad - w;
         else { x = leftX; leftX += w + btnGap; }
         bool en = k != 2 || (S->phase == "playing" && S->turn == 0 && !S->busy && S->connected);
         Rectangle r{ (float)snap(x), (float)snap(y), (float)(snap(x + w) - snap(x)), (float)(snap(y + h) - snap(y)) }; bool hov = en && CheckCollisionPointRec(M, r);
@@ -2462,7 +2470,7 @@ void Ui::overlays() {
     toastLayer(); statusDot();
 }
 void Ui::draw(const UiState& s, Vector2 mouse, bool mouseDown) {
-    S = &s; M = mouse; Down = mouseDown; g_ne = s.nepali; hits.clear(); scene(); overlays();
+    S = &s; M = mouse; Down = mouseDown; g_ne = s.nepali; g_safe = safe; hits.clear(); scene(); overlays();
 }
 Ui::~Ui() {
     if (ready) { UnloadRenderTexture(rtA); UnloadRenderTexture(rtB); UnloadShader(blur); }
@@ -2470,7 +2478,7 @@ Ui::~Ui() {
     if (shadow.id != 0) UnloadShader(shadow);
 }
 void Ui::render(RenderTexture2D target, const UiState& s, Vector2 mouse, bool mouseDown) {
-    S = &s; M = mouse; Down = mouseDown; g_ne = s.nepali; hits.clear();
+    S = &s; M = mouse; Down = mouseDown; g_ne = s.nepali; g_safe = safe; hits.clear();
     bool blurModal = s.scene == "gameplay" && (s.leaveModal || s.roundOverModal || s.matchOverModal);   // #trump-modal: backdrop-filter none
     if (blurModal && !ready) {
         rtA = LoadRenderTexture(W, H); rtB = LoadRenderTexture(W, H);

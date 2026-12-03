@@ -36,6 +36,18 @@ inline float tableSideShift() {
     return std::min(canvasOffsetX() * 0.85f, 220.0f);
 }
 
+// #22: gesture-bar / notch insets in design pixels, refreshed every frame by
+// the app (Android only; all zero on desktop so nothing moves there). Only
+// interactive UI honours them; backgrounds still fill the whole canvas.
+struct SafeInsets {
+    float left = 0.0f, top = 0.0f, right = 0.0f, bottom = 0.0f;
+};
+
+inline SafeInsets& safeInsets() {
+    static SafeInsets insets;
+    return insets;
+}
+
 // Full-canvas rectangle expressed in design coordinates (after the translate).
 inline Rectangle canvasRect() {
     return {-canvasOffsetX(), 0, static_cast<float>(canvasWidth()),

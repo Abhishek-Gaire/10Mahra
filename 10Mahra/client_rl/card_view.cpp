@@ -100,6 +100,10 @@ std::vector<CardHit> handHits(const ClientState& state) {
 
     const float spacing = kHandW * 0.73f;  // overlap = -0.27 of a card
     const float total = spacing * (n - 1) + kHandW;
+    // #22: keep the fan's lowest cards clear of the gesture bar. The default
+    // 18 px margin already covers part of it; capped so the fan never climbs
+    // into the trick slots.
+    const float safeLift = std::clamp(safeInsets().bottom - 10.0f, 0.0f, 30.0f);
     for (int i = 0; i < n; ++i) {
         const float t = (n > 1) ? (2.0f * i) / (n - 1) - 1.0f : 0.0f;
         const float angle = t * 8.0f;
@@ -107,7 +111,7 @@ std::vector<CardHit> handHits(const ClientState& state) {
         CardHit hit;
         hit.card = hand[i];
         hit.rect = {kCenter.x - total / 2.0f + i * spacing,
-                    kVirtualHeight - kHandH - 18.0f + lift, kHandW, kHandH};
+                    kVirtualHeight - kHandH - 18.0f + lift - safeLift, kHandW, kHandH};
         hit.rotation = angle;
         hit.playable = isPlayable(hand[i]);
         hit.hinted = !state.hintId().empty() && state.hintId() == hand[i].id();
@@ -244,7 +248,13 @@ void planAnimations(Timeline& timeline, const nlohmann::json& ev,
         }
         const Pose* from = findPose(before, fromId);
         if (!from) return;
-        timeline.add({*from, *to, budget(0.30f), 0.0f, Ease::OutCubic});
+        Pose start = *from;
+        // Tween under the real card's id (an opponent's start pose is a card
+        // back). The renderer replaces settled poses only when their ids match;
+        // using the back id left the face-up card in its trick slot while a
+        // second, flying copy landed on it.
+        start.id = id;
+        timeline.add({start, *to, budget(0.30f), 0.0f, Ease::OutCubic});
         return;
     }
 

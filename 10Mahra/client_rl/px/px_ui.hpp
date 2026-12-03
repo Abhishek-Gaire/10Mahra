@@ -146,6 +146,9 @@ public:
     // overlays fill this instead of 0,0,W,H (set per frame by the app).
     Rectangle bg{0, 0, 1280, 720};
     float logScrollMax = 0;                                      // set by modalLog(): real scroll limit of the game log
+    // #22: inset-free area in design coordinates (full canvas minus gesture bar / notch), set per frame by the app.
+    // Buttons and centred panels stay inside it; backgrounds keep filling `bg`.
+    Rectangle safe{0, 0, 1280, 720};
     float modalScale = 1.f;                                      // >1 enlarges all gameplay modals (phones), set per frame by the app
     float tableExtra = 0;                                        // extra felt width (design px) on wide screens, set per frame by the app
     float scale = 1.f;                                           // framebuffer px per design px (set per frame by the app)

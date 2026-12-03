@@ -104,8 +104,9 @@ private:
     // px rasterises widgets on first draw (CPU, hundreds of ms on phones), so
     // a scene whose textures are not cached yet is covered by an opaque veil
     // before it is drawn for the first time; the stall then happens hidden.
-    // Warm scenes swap instantly. The splash pre-warms Home and Lobby; the veil
-    // hides first-visit rasterisation for less common menus.
+    // Warm scenes swap instantly. The splash pre-warms Home, Lobby, Settings,
+    // Stats and How To Play; Host/Join warm while Home is idle, and the veil
+    // hides first-visit rasterisation for anything left.
     int drawSceneKeyOf(Scene s) const { return static_cast<int>(s) * 2 + (joinOpen_ ? 1 : 0); }
     Scene drawnScene_ = Scene::Home;  // scene actually drawn this frame (may lag state during cover)
     int drawnKey_ = 0;                // scene key of drawnScene_ (+join); init: Home, join closed
@@ -120,6 +121,7 @@ private:
     float splashClock_ = 0.0f;
     int splashFrames_ = 0;         // number of splash frames painted before pre-warm
     int prewarmIndex_ = 0;
+    float idleWarmClock_ = 0.0f;   // calm-Home time before Host/Join are warmed
     float splashShown_ = 0.0f;     // smoothed progress 0..1 (bar + percentage)
     int splashTipSeed_ = -1;       // random first tip, set on the first splash frame
     bool splashLeaving_ = false;   // fading the splash out over (warm) Home
