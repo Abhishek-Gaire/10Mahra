@@ -19,8 +19,10 @@ namespace nepali {
 class TcpTransport : public Transport {
 public:
     TcpTransport(int port, std::function<PeerId()> allocate);
+    ~TcpTransport() override { stop(); }
 
-    bool start();               // create a non-blocking listening socket
+    bool start();
+    void stop();                // close the listener and every client socket               // create a non-blocking listening socket
     int fd() const { return listenFd_; }
     int boundPort() const;       // actual port after start() (port 0 = ephemeral)
 

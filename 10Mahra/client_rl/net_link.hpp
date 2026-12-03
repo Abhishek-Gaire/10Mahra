@@ -20,6 +20,7 @@
 #include "client_transport.hpp"
 #include "game_room.hpp"
 #include "loopback_transport.hpp"
+#include "tcp_transport.hpp"
 #include "transport.hpp"
 
 #ifdef PLATFORM_ANDROID
@@ -43,6 +44,11 @@ public:
     virtual bool connected() const = 0;
     virtual bool send(const nlohmann::json& msg) = 0;
     virtual std::vector<TransportEvent> drain() = 0;
+
+    // Open (port > 0) or close (port == 0) a real TCP listener so other
+    // devices can join this host. Only in-process hosts support it.
+    virtual void listenOnTcp(int /*port*/) {}
+    virtual bool tcpFailed() const { return false; }
 };
 
 class TcpLink : public NetLink {
@@ -111,11 +117,92 @@ private:
     bool started_ = false;
 };
 
+// Transport for the in-process host that can also accept native TCP clients:
+// the local player stays on the loopback wire, remote phones use TcpTransport.
+// GameRoom sees one Transport. Everything except the loopback queues is only
+// touched from the host worker thread.
+class LocalTcpTransport : public Transport {
+public:
+    static constexpr PeerId kFirstTcpPeer = 1000;  // never collides with loopback ids
+
+    explicit LocalTcpTransport(LoopbackTransport& local) : local_(local) {
+        local_.setHandler([this](const TransportEvent& e) { notify(e); });
+    }
+    ~LocalTcpTransport() override { stopListening(); }
+
+    void bindRoom(const GameRoom* room) { room_ = room; }
+    void setLocalPeer(PeerId peer) { localPeer_ = peer; }
+
+    bool listen(int port) {
+        stopListening();
+        auto tcp = std::make_unique<TcpTransport>(port, [this] { return nextTcpPeer_++; });
+        tcp->setHandler([this](const TransportEvent& e) { notify(e); });
+        if (!tcp->start()) return false;
+        tcp_ = std::move(tcp);
+        return true;
+    }
+
+    void stopListening() { tcp_.reset(); }  // closes sockets; seats fall back to AI
+
+    // One select() tick (replaces the worker's sleep) for accept/read/write.
+    void poll(int timeoutMs) {
+        if (!tcp_ || tcp_->fd() < 0) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(timeoutMs));
+            return;
+        }
+        fd_set rfds, wfds;
+        FD_ZERO(&rfds);
+        FD_ZERO(&wfds);
+        FD_SET(tcp_->fd(), &rfds);
+        int maxFd = tcp_->fd();
+        tcp_->addToFdSets(rfds, wfds, maxFd);
+        timeval tv{0, timeoutMs * 1000};
+        const int rc = ::select(maxFd + 1, &rfds, &wfds, nullptr, &tv);
+        if (rc <= 0) return;
+        if (FD_ISSET(tcp_->fd(), &rfds)) tcp_->onReadable();
+        tcp_->onFdEvents(rfds, wfds);
+    }
+
+    void reap() {
+        if (tcp_) tcp_->reap();
+    }
+
+    bool send(PeerId peer, const nlohmann::json& msg) override {
+        if (peer == localPeer_) return local_.send(peer, msg);
+        return tcp_ && tcp_->send(peer, msg);
+    }
+
+    void broadcast(const nlohmann::json& msg) override {
+        local_.broadcast(msg);
+        if (!tcp_ || !room_) return;
+        // Only seated peers: a socket that just connected still has `welcome` queued.
+        for (PeerId peer : room_->peers())
+            if (peer != localPeer_) tcp_->send(peer, msg);
+    }
+
+    void close(PeerId peer) override {
+        if (peer == localPeer_) local_.close(peer);
+        else if (tcp_) tcp_->close(peer);
+    }
+
+    // Remote peers ping; the worker sends the local peer's keep-alive.
+    bool heartbeatEnabled() const override { return true; }
+
+private:
+    LoopbackTransport& local_;
+    std::unique_ptr<TcpTransport> tcp_;
+    const GameRoom* room_ = nullptr;
+    PeerId localPeer_ = kInvalidPeer;
+    PeerId nextTcpPeer_ = kFirstTcpPeer;
+};
+
 // #31: same in-process host, but GameRoom::pump() runs on a worker thread so
 // the host keeps making progress (and owns its AI turns) independently of the
 // render loop. Transport callbacks only enqueue; the host thread drains them
 // serially, and LoopbackTransport's mutex guards the event/sent queues. This
-// is what the Android APK uses together with its foreground service.
+// is what the Android APK uses together with its foreground service. While
+// hosting for friends, listenOnTcp() also opens a real TCP listener (served by
+// the same worker thread) so other phones/desktops can join over Wi-Fi.
 class ThreadedLocalLink : public NetLink {
 public:
     explicit ThreadedLocalLink(std::string snapshot = "snapshot.json",
@@ -127,17 +214,14 @@ public:
         if (started_) return true;
         // GameRoom registers its handler in the constructor, so create it
         // before connecting the loopback peer (otherwise `welcome` is lost).
-        room_ = std::make_unique<GameRoom>(wire_, snapshot_, stats_);
+        room_ = std::make_unique<GameRoom>(host_, snapshot_, stats_);
+        host_.bindRoom(room_.get());
         applyDefaultAiPacing(*room_);   // before the worker thread starts
         peer_ = wire_.connect();
+        host_.setLocalPeer(peer_);
         started_ = true;
         stopping_ = false;
-        worker_ = std::thread([this] {
-            while (!stopping_) {
-                room_->pump();
-                std::this_thread::sleep_for(std::chrono::milliseconds(5));
-            }
-        });
+        worker_ = std::thread([this] { workerLoop(); });
         return true;
     }
 
@@ -145,10 +229,14 @@ public:
         if (!started_) return;
         stopping_ = true;
         if (worker_.joinable()) worker_.join();
+        host_.stopListening();
         wire_.disconnect(peer_);
         room_.reset();
         started_ = false;
     }
+
+    void listenOnTcp(int port) override { tcpWanted_ = port > 0 ? port : 0; }
+    bool tcpFailed() const override { return tcpWanted_.load() > 0 && tcpFailed_.load(); }
 
     bool connected() const override { return started_; }
 
@@ -167,11 +255,38 @@ public:
     }
 
 private:
+    void workerLoop() {
+        int active = 0;   // TCP port this thread is currently serving (0 = none)
+        auto lastKeepAlive = std::chrono::steady_clock::now();
+        while (!stopping_) {
+            const int want = tcpWanted_.load();
+            if (want != active) {
+                active = want;
+                host_.stopListening();
+                tcpFailed_ = false;
+                if (want > 0 && !host_.listen(want)) tcpFailed_ = true;
+            }
+            host_.poll(5);
+            room_->pump();
+            host_.reap();
+
+            // GameRoom times out silent peers; the loopback peer never pings.
+            const auto now = std::chrono::steady_clock::now();
+            if (now - lastKeepAlive >= std::chrono::seconds(1)) {
+                lastKeepAlive = now;
+                room_->enqueueMessage(peer_, nlohmann::json{{"type", "pong"}});
+            }
+        }
+    }
+
     LoopbackTransport wire_;
+    LocalTcpTransport host_{wire_};
     std::unique_ptr<GameRoom> room_;
     PeerId peer_ = kInvalidPeer;
     std::thread worker_;
     std::atomic<bool> stopping_{false};
+    std::atomic<int> tcpWanted_{0};
+    std::atomic<bool> tcpFailed_{false};
     bool started_ = false;
     std::string snapshot_, stats_;
 };

@@ -806,6 +806,17 @@ void App::update(float dt) {
     if (state_.scene() == Scene::Host) hostIntent_ = true;
     else if (state_.scene() == Scene::Home) hostIntent_ = false;
     const bool wantHostService = hostIntent_ && options_.local;
+    // The Host screen advertises a TCP port, so actually listen on it while
+    // hosting (and only then); other phones join it like a desktop host.
+    link_->listenOnTcp(wantHostService ? hostTcpPort_ : 0);
+    if (wantHostService && link_->tcpFailed()) {
+        if (!tcpFailToasted_) {
+            tcpFailToasted_ = true;
+            showToast("Could not open port " + std::to_string(hostTcpPort_));
+        }
+    } else {
+        tcpFailToasted_ = false;
+    }
     if (wantHostService != hostServiceOn_) {
         hostServiceOn_ = wantHostService;
         if (wantHostService) {

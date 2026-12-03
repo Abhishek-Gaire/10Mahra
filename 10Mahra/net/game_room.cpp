@@ -370,8 +370,12 @@ void GameRoom::processMessage(PeerId peer, const nlohmann::json& msg) {
                 return;
             }
         if (seats_.find(peer) == seats_.end()) seats_[peer] = kInvalidPeer;
+        const int previous = seats_[peer];
         seats_[peer] = wanted;
         auto hs = session_.humanSeats();
+        // The seat this peer was auto-seated in (or held before) must go back
+        // to the AI, otherwise nobody controls it and the round stalls.
+        if (previous >= 0 && previous != wanted) hs[previous] = false;
         hs[wanted] = true;
         session_.setHumanSeats(hs);
         sendToPeer(peer, {{"type", "joined"}, {"seat", wanted}});

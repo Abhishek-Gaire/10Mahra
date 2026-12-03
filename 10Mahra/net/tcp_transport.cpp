@@ -42,6 +42,15 @@ bool TcpTransport::start() {
     return true;
 }
 
+void TcpTransport::stop() {
+    for (auto& c : conns_) closeConn(c);  // notifies Disconnected per client
+    conns_.clear();
+    if (listenFd_ >= 0) {
+        ::close(listenFd_);
+        listenFd_ = -1;
+    }
+}
+
 int TcpTransport::boundPort() const {
     if (listenFd_ < 0) return 0;
     sockaddr_in addr{};
