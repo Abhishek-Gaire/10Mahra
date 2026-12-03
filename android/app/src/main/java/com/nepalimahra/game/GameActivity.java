@@ -21,6 +21,12 @@ import android.widget.FrameLayout;
 
 /** Supplies Android IMEs with a real editable view for the native game's text fields. */
 public final class GameActivity extends NativeActivity {
+    // NativeActivity dlopens android.app.lib_name itself, but JNI method lookup
+    // also needs the library associated with this Java class loader.
+    static {
+        System.loadLibrary("nepali_game");
+    }
+
     private EditText textInput;
     private boolean suppressTextWatcher;
     private volatile int imeHeightPx = 0;
