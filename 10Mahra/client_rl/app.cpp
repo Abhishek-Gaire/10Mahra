@@ -271,6 +271,22 @@ namespace {
 // Keep only the part parseJoinTarget() understands. A URL's port is the
 // browser/HTTP port, not the game's TCP port, so it is dropped.
 std::string cleanJoinAddress(std::string text) {
+    if (text.rfind("mahra://", 0) == 0) {   // mahra://join?ip=A.B.C.D&port=N
+        auto param = [&](const std::string& key, bool dots) {
+            std::string out;
+            const std::size_t at = text.find(key + "=");
+            if (at == std::string::npos) return out;
+            for (std::size_t i = at + key.size() + 1; i < text.size() && out.size() < 40; ++i) {
+                const char c = text[i];
+                if (c >= '0' && c <= '9') out.push_back(c);
+                else if (dots && c == '.') out.push_back(c);
+                else break;
+            }
+            return out;
+        };
+        const std::string ip = param("ip", true), port = param("port", false);
+        return ip.empty() ? ip : (port.empty() ? ip : ip + ":" + port);
+    }
     const std::size_t scheme = text.find("://");
     const bool isUrl = scheme != std::string::npos;
     if (isUrl) text.erase(0, scheme + 3);
@@ -774,7 +790,7 @@ void App::update(float dt) {
         hotspotActive_ = nepali::hotspotActive(&hotspotIp_);
     }
 #ifdef PLATFORM_ANDROID
-    if (joinOpen_) {   // QR scanner result arrives asynchronously from the Java side
+    {   // QR scan result or a tapped mahra:// link arrives from the Java side, on any screen
         std::string scanned;
         if (android::takeQrScanResult(scanned)) joinFromScan(scanned);
     }

@@ -39,6 +39,20 @@ public final class GameActivity extends NativeActivity {
     public void onCreate(android.os.Bundle state) {
         super.onCreate(state);
         installTextInputView();
+        offerLink(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(android.content.Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        offerLink(intent);
+    }
+
+    private static void offerLink(android.content.Intent intent) {
+        if (intent != null && intent.getData() != null
+                && "mahra".equals(intent.getData().getScheme()))
+            ScanHelper.offer(intent.getData().toString());
     }
 
     @Override

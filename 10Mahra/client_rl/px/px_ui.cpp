@@ -1218,8 +1218,9 @@ void Ui::hostPanel(float x, float y, float pw, float maxQr) {
               small = TS(clampf(fpw * .03f, 13.f, 15.f) * fs),
               smallB = TS(clampf(fpw * .03f, 13.f, 15.f) * fs, true);
     nepali::QrCode qr;
-    // The QR carries "ip:port" for the in-app Scan button, not the browser URL.
-    const std::string qrPayload = S->hostIp + ":" + std::to_string(S->hostTcpPort);
+    // The QR is a join link: the in-app Scan button and the phone's own Scanner/camera
+    // app (which offers to open 10 Mahra) both understand it.
+    const std::string qrPayload = "mahra://join?ip=" + S->hostIp + "&port=" + std::to_string(S->hostTcpPort);
     const bool ok = S->hasHost && nepali::encodeQr(qrPayload, qr);
     const int quiet = 3;
     int scale = 2, texSize = 0;

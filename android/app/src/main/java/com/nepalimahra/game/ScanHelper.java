@@ -75,6 +75,11 @@ public final class ScanHelper {
             activity.runOnUiThread(() -> show(activity));
     }
 
+    /** A mahra://join link opened from outside (phone Scanner app) joins like a scan. */
+    public static void offer(String text) {
+        if (text != null) result = text;
+    }
+
     /** Returns the scanned text once, then null until the next scan. */
     public static String takeResult() {
         String r = result;
