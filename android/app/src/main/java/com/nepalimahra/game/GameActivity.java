@@ -41,6 +41,13 @@ public final class GameActivity extends NativeActivity {
         installTextInputView();
     }
 
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions,
+                                           int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        ScanHelper.onPermissionResult(this, requestCode, grantResults);
+    }
+
     /** Returns the last measured IME height; measurement runs on Android's UI thread. */
     public int getImeHeight() {
         long now = SystemClock.uptimeMillis();

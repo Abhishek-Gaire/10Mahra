@@ -52,3 +52,9 @@ android {
         }
     }
 }
+
+dependencies {
+    // Join screen "Scan QR": QR decoding only (open-source, offline). The camera
+    // itself is the phone's Camera2 API.
+    implementation 'com.google.zxing:core:3.5.3'
+}

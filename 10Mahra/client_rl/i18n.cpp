@@ -81,7 +81,7 @@ const Table kEnglish = {
     {"close", "CLOSE"}, {"played", "played"}, {"wonWith", "won with"},
     {"namedTrump", "named trump"}, {"won", "won"}, {"trick", "Trick"},
     // #12: host address + join QR on Home.
-    {"host", "HOST"}, {"scanToJoin", "Scan to join (browser)"},
+    {"host", "HOST"}, {"scanToJoin", "Scan to join"},
     {"copyIp", "Copy IP"}, {"copyUrl", "Copy URL"}, {"copied", "Copied to clipboard"},
     {"noLan", "No LAN address"}, {"nativeTcp", "Native TCP"},
     // #34: hotspot helper on Home.
@@ -106,6 +106,7 @@ const Table kEnglish = {
     {"joinHint", "Enter the host's IP or a short code, then connect:"},
     {"joinAddress", "IP / CODE"}, {"joinConnect", "CONNECT"},
     {"joinBad", "Invalid address or code"}, {"joinConnecting", "Connecting…"},
+    {"joinScan", "SCAN QR"}, {"scanUnsupported", "QR scanning needs the phone app"},
     // Splash screen: status lines follow the pre-warm order, then tips.
     {"splashHome", "Setting the table..."}, {"splashLobby", "Gathering players..."},
     {"splashHost", "Preparing the host room..."}, {"splashSettings", "Tuning the settings..."},
@@ -195,7 +196,7 @@ const Table kNepali = {
     {"played", "खेले"}, {"wonWith", "सँग जित्यो"}, {"namedTrump", "ट्रम्प छाने"},
     {"won", "जित्यो"}, {"trick", "ट्रिक"},
     // #12: host address + join QR on Home.
-    {"host", "होस्ट"}, {"scanToJoin", "जोड्न स्क्यान गर्नुहोस् (ब्राउजर)"},
+    {"host", "होस्ट"}, {"scanToJoin", "जोड्न स्क्यान गर्नुहोस्"},
     {"copyIp", "IP प्रतिलिपि"}, {"copyUrl", "URL प्रतिलिपि"}, {"copied", "क्लिपबोर्डमा प्रतिलिपि भयो"},
     {"noLan", "LAN ठेगाना छैन"}, {"nativeTcp", "नेटिभ TCP"},
     // #34: hotspot helper on Home.
@@ -220,6 +221,7 @@ const Table kNepali = {
     {"joinHint", "होस्टको IP वा छोटो कोड लेख्नुहोस्, त्यसपछि जडान गर्नुहोस्:"},
     {"joinAddress", "IP / कोड"}, {"joinConnect", "जडान गर्नुहोस्"},
     {"joinBad", "ठेगाना वा कोड मान्य छैन"}, {"joinConnecting", "जडान हुँदैछ…"},
+    {"joinScan", "QR स्क्यान"}, {"scanUnsupported", "QR स्क्यान फोन एपमा मात्र चल्छ"},
     // Splash screen: status lines follow the pre-warm order, then tips.
     {"splashHome", "टेबल सजाउँदै…"}, {"splashLobby", "खेलाडीहरू जम्मा गर्दै…"},
     {"splashHost", "होस्ट कोठा तयार गर्दै…"}, {"splashSettings", "सेटिङ्ग्स मिलाउँदै…"},

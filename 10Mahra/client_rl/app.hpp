@@ -67,6 +67,8 @@ private:
     bool copyHostText(const std::string& id);
     void connectToHost();      // #24: switch link_ to a typed TCP target
     void pasteJoinText();      // #24: paste/sanitise a clipboard address into the field
+    void scanJoinQr();         // Join screen: open the camera QR scanner
+    void joinFromScan(const std::string& text);  // scanned host QR -> connect
     void connectToTable(const std::string& host, int port);  // #33: discovered table
 #ifdef PLATFORM_ANDROID
     void hostBluetooth();                       // #35: RFCOMM host

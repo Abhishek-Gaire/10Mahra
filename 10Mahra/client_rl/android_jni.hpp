@@ -530,6 +530,37 @@ inline void showSoftKeyboard(bool show, bool address = false) {
     });
 }
 
+// ── Join screen: camera QR scan (phone camera, see ScanHelper.java) ──
+inline bool startQrScan() {
+    return withJni([](JNIEnv* env, jobject activity) {
+        jclass cls;
+        if (!findAppClass(env, activity, "com/nepalimahra/game/ScanHelper", cls)) return false;
+        jmethodID m = env->GetStaticMethodID(cls, "start", "(Landroid/app/Activity;)Z");
+        const bool ok = m && env->CallStaticBooleanMethod(cls, m, activity);
+        env->DeleteLocalRef(cls);
+        if (env->ExceptionCheck()) { env->ExceptionClear(); return false; }
+        return ok;
+    });
+}
+
+// True once, when a scan finished with text; `out` receives the QR contents.
+inline bool takeQrScanResult(std::string& out) {
+    return withJni([&](JNIEnv* env, jobject activity) {
+        jclass cls;
+        if (!findAppClass(env, activity, "com/nepalimahra/game/ScanHelper", cls)) return false;
+        jmethodID m = env->GetStaticMethodID(cls, "takeResult", "()Ljava/lang/String;");
+        jstring s = m ? static_cast<jstring>(env->CallStaticObjectMethod(cls, m)) : nullptr;
+        env->DeleteLocalRef(cls);
+        if (env->ExceptionCheck()) { env->ExceptionClear(); return false; }
+        if (!s) return false;
+        const char* chars = env->GetStringUTFChars(s, nullptr);
+        if (chars) out = chars;
+        env->ReleaseStringUTFChars(s, chars);
+        env->DeleteLocalRef(s);
+        return chars != nullptr;
+    });
+}
+
 // ── #35: Bluetooth Classic (RFCOMM) ────────────────────────────────────
 // BtHelper owns the sockets; these calls only start/stop it and shuttle bytes.
 // The Java -> C++ callbacks live in android_bluetooth.cpp.

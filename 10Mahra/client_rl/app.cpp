@@ -267,17 +267,13 @@ bool App::copyHostText(const std::string& id) {
     return true;
 }
 
-void App::pasteJoinText() {
-    // #24: the in-field paste button. Accept a bare address, host:port or a
-    // pasted URL, then keep only the part parseJoinTarget() understands.
-    std::string text;
-#ifdef PLATFORM_ANDROID
-    if (!android::getClipboardText(text)) return;
-#else
-    if (const char* clip = GetClipboardText()) text = clip;
-#endif
+namespace {
+// Keep only the part parseJoinTarget() understands. A URL's port is the
+// browser/HTTP port, not the game's TCP port, so it is dropped.
+std::string cleanJoinAddress(std::string text) {
     const std::size_t scheme = text.find("://");
-    if (scheme != std::string::npos) text.erase(0, scheme + 3);
+    const bool isUrl = scheme != std::string::npos;
+    if (isUrl) text.erase(0, scheme + 3);
     std::string clean;
     for (char c : text) {
         if (c == '/' || c == '?' || c == '#' || c == ' ' || c == '\n' || c == '\r' || c == '\t')
@@ -285,9 +281,46 @@ void App::pasteJoinText() {
         if ((c >= '0' && c <= '9') || c == '.' || c == ':') clean.push_back(c);
         if (clean.size() >= 40) break;
     }
+    if (isUrl) clean = clean.substr(0, clean.find(':'));
+    return clean;
+}
+}  // namespace
+
+void App::pasteJoinText() {
+    // #24: the in-field paste button. Accept a bare address, host:port or a
+    // pasted URL.
+    std::string text;
+#ifdef PLATFORM_ANDROID
+    if (!android::getClipboardText(text)) return;
+#else
+    if (const char* clip = GetClipboardText()) text = clip;
+#endif
+    const std::string clean = cleanJoinAddress(text);
     if (clean.empty()) return;
     joinText_ = clean;
     joinFocus_ = true;
+}
+
+void App::scanJoinQr() {
+#ifdef PLATFORM_ANDROID
+    joinFocus_ = false;
+    android::showSoftKeyboard(false, true);
+    if (!android::startQrScan())
+        showToast(tr(state_.settings().language, "scanUnsupported"));
+#else
+    showToast(tr(state_.settings().language, "scanUnsupported"));
+#endif
+}
+
+void App::joinFromScan(const std::string& text) {
+    // The host's QR is "ip:port"; connect straight away.
+    const std::string clean = cleanJoinAddress(text);
+    if (clean.empty()) {
+        showToast(tr(state_.settings().language, "joinBad"));
+        return;
+    }
+    joinText_ = clean;
+    connectToHost();
 }
 
 void App::connectToHost() {
@@ -740,6 +773,12 @@ void App::update(float dt) {
         hotspotTimer_ = 1.0f;
         hotspotActive_ = nepali::hotspotActive(&hotspotIp_);
     }
+#ifdef PLATFORM_ANDROID
+    if (joinOpen_) {   // QR scanner result arrives asynchronously from the Java side
+        std::string scanned;
+        if (android::takeQrScanResult(scanned)) joinFromScan(scanned);
+    }
+#endif
     pumpNetwork(dt);
     applyQueued(dt);
     timeline_.update(dt);
@@ -1345,6 +1384,7 @@ void App::handlePxInput(const Pointer& p) {
             }
             else if (hit.id == "join-clear") joinText_.clear();
             else if (hit.id == "join-paste") pasteJoinText();
+            else if (hit.id == "btn-join-scan") scanJoinQr();
             else if (hit.id.rfind("join-table-", 0) == 0 && hit.index >= 0 &&
                      hit.index < static_cast<int>(joinTables_.size())) {
                 // #33: tap a discovered table and join host:port directly.

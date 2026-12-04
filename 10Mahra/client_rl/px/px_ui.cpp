@@ -61,7 +61,7 @@ const Dict EN = {
     {"log","LOG"},{"gameLog","GAME LOG"},{"logEmpty","No plays yet"},{"close","CLOSE"},
     {"played","played"},{"wonWith","won with"},{"namedTrump","named trump"},
     {"won","won"},{"trick","Trick"},
-    {"host","HOST"},{"scanToJoin","Scan to join (browser)"},{"copyIp","Copy IP"},{"copyUrl","Copy URL"},{"copied","Copied to clipboard"},{"noLan","No LAN address"},
+    {"host","HOST"},{"scanToJoin","Scan to join"},{"joinScan","SCAN QR"},{"copyIp","Copy IP"},{"copyUrl","Copy URL"},{"copied","Copied to clipboard"},{"noLan","No LAN address"},
     {"nativeTcp","Native TCP"},
     {"tablesTitle","Tables on your network"},{"scanning","Scanning for tables…"},
     {"reconnecting","Reconnecting…"},{"turnSeconds","s"},
@@ -93,7 +93,7 @@ const Dict NE = {
     {"log","विवरण"},{"gameLog","खेल विवरण"},{"logEmpty","अहिलेसम्म केही खेलिएको छैन"},{"close","बन्द"},
     {"played","खेले"},{"wonWith","सँग जित्यो"},{"namedTrump","ट्रम्प छाने"},
     {"won","जित्यो"},{"trick","ट्रिक"},
-    {"host","होस्ट"},{"scanToJoin","जोड्न स्क्यान गर्नुहोस् (ब्राउजर)"},{"copyIp","IP प्रतिलिपि"},{"copyUrl","URL प्रतिलिपि"},{"copied","क्लिपबोर्डमा प्रतिलिपि भयो"},
+    {"host","होस्ट"},{"scanToJoin","जोड्न स्क्यान गर्नुहोस्"},{"joinScan","QR स्क्यान"},{"copyIp","IP प्रतिलिपि"},{"copyUrl","URL प्रतिलिपि"},{"copied","क्लिपबोर्डमा प्रतिलिपि भयो"},
     {"waitingPlayers","खेलाडीहरूको प्रतीक्षामा"},{"friend","साथी"},{"seatOpen","खाली"},
     {"noLan","LAN ठेगाना छैन"},{"nativeTcp","नेटिभ TCP"},
     {"tablesTitle","तपाईंको नेटवर्कमा भएका टेबलहरू"},{"scanning","टेबलहरू खोज्दै…"},
@@ -1218,7 +1218,9 @@ void Ui::hostPanel(float x, float y, float pw, float maxQr) {
               small = TS(clampf(fpw * .03f, 13.f, 15.f) * fs),
               smallB = TS(clampf(fpw * .03f, 13.f, 15.f) * fs, true);
     nepali::QrCode qr;
-    const bool ok = S->hasHost && nepali::encodeQr(S->hostUrl, qr);
+    // The QR carries "ip:port" for the in-app Scan button, not the browser URL.
+    const std::string qrPayload = S->hostIp + ":" + std::to_string(S->hostTcpPort);
+    const bool ok = S->hasHost && nepali::encodeQr(qrPayload, qr);
     const int quiet = 3;
     int scale = 2, texSize = 0;
     if (ok) {
@@ -1307,7 +1309,7 @@ void Ui::hostPanel(float x, float y, float pw, float maxQr) {
         yy += copyH + 8 + g2;
         auto drawQr = [&](float qcx, float qy) {                  // QR card + caption, centred on qcx
             float yy = qy;
-        Texture2D& qrt = cached("qr" + S->hostUrl + "_" + std::to_string(scale), [&] {
+        Texture2D& qrt = cached("qr" + qrPayload + "_" + std::to_string(scale), [&] {
             Canvas c(texSize, texSize);
             fillRR(c, 0, 0, (float)texSize, (float)texSize, 0, solid(rgb(0xFFFFFF)));
             for (int my = 0; my < qr.size; ++my)
@@ -1467,7 +1469,11 @@ void Ui::join() {
     // CONNECT is the only in-panel action; Back lives in the shared top-left slot.
     const std::string connect = t("joinConnect");
     const float bw = std::max(160.f, textWidth(connect, btn) + 56);
-    goldButton("btn-join-connect", hits, cx - bw / 2.f, yy, bw, bh, connect, btn, M, Down);
+    const std::string scan = t("joinScan");
+    const float sw = std::max(160.f, textWidth(scan, btn) + 56), btnGap = 14.f;
+    const float rowX = cx - (sw + btnGap + bw) / 2.f;
+    goldButton("btn-join-scan", hits, rowX, yy, sw, bh, scan, btn, M, Down);
+    goldButton("btn-join-connect", hits, rowX + sw + btnGap, yy, bw, bh, connect, btn, M, Down);
     yy += bh + 20;
 
     // One list section: framed box, gold heading, tappable rows. `rowsFn(i)` draws row i.
