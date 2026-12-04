@@ -60,17 +60,16 @@ TEST_CASE("px hits: home buttons and match picker send host commands") {
     f.dispatch(f.hit("btn-howto"));           // #9
     f.dispatch(f.hit("btn-host"));
     f.dispatch(f.hit("btn-howto-back"));
-    f.dispatch(f.hit("match-3", 3));
+    f.dispatch(f.hit("match-8", 8));
     REQUIRE(f.sent.size() == 7);
-    // #23: Play opens the lobby; Start there is what actually deals.
-    CHECK(f.sent[0] == nlohmann::json({{"type", "goto_scene"}, {"scene", "lobby"}}));
+    CHECK(f.sent[0] == nlohmann::json({{"type", "start_game"}}));
     CHECK(f.sent[1] == nlohmann::json({{"type", "goto_scene"}, {"scene", "settings"}}));
     CHECK(f.sent[2] == nlohmann::json({{"type", "goto_scene"}, {"scene", "stats"}}));
     CHECK(f.sent[3] == nlohmann::json({{"type", "goto_scene"}, {"scene", "howto"}}));
     CHECK(f.sent[4] == nlohmann::json({{"type", "goto_scene"}, {"scene", "host"}}));
     CHECK(f.sent[5] == nlohmann::json({{"type", "goto_scene"}, {"scene", "home"}}));
     CHECK(f.sent[6]["type"] == "set_rules");
-    CHECK(f.sent[6]["rules"]["matchTarget"] == 3);
+    CHECK(f.sent[6]["rules"]["matchTarget"] == 8);
 }
 
 TEST_CASE("px hits: PLAY asks Continue / New game only when a save exists") {
@@ -82,10 +81,10 @@ TEST_CASE("px hits: PLAY asks Continue / New game only when a save exists") {
         CHECK(handlePxHit(f.hit(id), c, f.sink()));
     };
 
-    press("btn-play");                       // no saved game -> straight to the lobby
+    press("btn-play");                       // no saved game -> deal immediately
     CHECK_FALSE(open);
     REQUIRE(f.sent.size() == 1);
-    CHECK(f.sent[0] == nlohmann::json({{"type", "goto_scene"}, {"scene", "lobby"}}));
+    CHECK(f.sent[0] == nlohmann::json({{"type", "start_game"}}));
 
     f.state.apply({{"type", "welcome"}, {"scene", "home"}, {"seat", 0}, {"resume", true}});
     press("btn-play");                       // saved game -> modal, nothing sent yet
@@ -97,16 +96,38 @@ TEST_CASE("px hits: PLAY asks Continue / New game only when a save exists") {
     CHECK(f.sent.size() == 1);
 
     press("btn-play");
-    press("btn-resume-new");                 // New game -> lobby
+    press("btn-resume-new");                 // New game -> deal immediately
     CHECK_FALSE(open);
     REQUIRE(f.sent.size() == 2);
-    CHECK(f.sent[1] == nlohmann::json({{"type", "goto_scene"}, {"scene", "lobby"}}));
+    CHECK(f.sent[1] == nlohmann::json({{"type", "start_game"}}));
 
     press("btn-play");
     press("btn-resume-continue");            // Continue previous game
     CHECK_FALSE(open);
     REQUIRE(f.sent.size() == 3);
     CHECK(f.sent[2] == nlohmann::json({{"type", "resume_game"}}));
+}
+
+TEST_CASE("px hits: Local Multiplayer menu is local, with a lobby entry") {
+    Fixture f;
+    bool open = false;
+    auto press = [&](const char* id) {
+        auto c = f.ctx();
+        c.multiOpen = &open;
+        CHECK(handlePxHit(f.hit(id), c, f.sink()));
+    };
+
+    press("btn-multi");
+    CHECK(open);
+    CHECK(f.sent.empty());
+    press("btn-multi-back");
+    CHECK_FALSE(open);
+    CHECK(f.sent.empty());
+    press("btn-multi");
+    press("btn-mp-lobby");
+    CHECK(open);
+    REQUIRE(f.sent.size() == 1);
+    CHECK(f.sent[0] == nlohmann::json({{"type", "goto_scene"}, {"scene", "lobby"}}));
 }
 
 TEST_CASE("px hits: lobby seat cards, start and back send host commands (#23)") {
@@ -153,7 +174,7 @@ TEST_CASE("px hits: settings cycles the same rule values as the legacy UI") {
     CHECK(f.sent[3]["rules"]["rotation"] == 1);
     CHECK(f.sent[4]["rules"]["tie"] == 1);
     CHECK(f.sent[5]["rules"]["aiDifficulty"] == 2);
-    CHECK(f.sent[6]["rules"]["matchTarget"] == 7);       // 5 -> 7 (not 1)
+    CHECK(f.sent[6]["rules"]["matchTarget"] == 8);       // legacy 5 steps into the 4 -> 8 cycle
     CHECK(f.sent[7]["rules"]["mustHoldTrumpSuit"] == true);
     CHECK(f.sent[8]["rules"]["requireFaceCard"] == false);
     CHECK(f.sent[9] == nlohmann::json({{"type", "reset_settings"}}));
@@ -174,7 +195,7 @@ TEST_CASE("px hits: settings stepper '<' zones cycle backwards") {
     CHECK(f.sent[2]["rules"]["rotation"] == 3);          // House (0) wraps to None (3)
     CHECK(f.sent[3]["rules"]["tie"] == 1);               // SameDealer (0) wraps to RotateDealer
     CHECK(f.sent[4]["rules"]["aiDifficulty"] == 0);      // Normal (1) -> Easy
-    CHECK(f.sent[5]["rules"]["matchTarget"] == 3);       // 5 -> 3
+    CHECK(f.sent[5]["rules"]["matchTarget"] == 0);       // legacy 5 steps back to Unlimited
     CHECK(f.sent[6]["rules"]["aiMemoryTricks"] == 8);    // 13 -> 8
 }
 

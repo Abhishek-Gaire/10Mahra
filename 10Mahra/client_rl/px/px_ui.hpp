@@ -71,7 +71,7 @@ struct UiState {
     bool trumpModal = false, leaveModal = false, roundOverModal = false, matchOverModal = false;
     RoundOverInfo ro; bool matchOverMine = true;
     // settings
-    float music = .8f, sfx = 1.f; int speed = 1, startDealer = 3, rotation = 0, tie = 0, difficulty = 1, matchSelect = 0;
+    float music = .8f, sfx = 1.f; int speed = 1, startDealer = 3, rotation = 0, tie = 0, difficulty = 1, matchSelect = 4;
     int aiMemoryTricks = 13;  // #39: played-card memory window
     bool requireFace = true; float settingsScroll = 0; int focusName = -1;
     // stats

@@ -37,7 +37,7 @@ void rectFill(Canvas& c, float x, float y, float w, float h, P col) { fillRR(c, 
 using Dict = std::map<std::string, std::string>;
 const Dict EN = {
     {"secAudio","AUDIO"},{"secGame","GAME"},{"secPlayers","PLAYERS"},{"secRules","RULES"},{"secAI","AI"},{"resetAsk","Reset all settings to defaults?"},
-    {"play","PLAY"},{"join","JOIN"},{"howTo","HOW TO PLAY"},{"settings","SETTINGS"},{"stats","STATS"},{"back","← Back"},{"leave","Leave Game"},{"leaveTitle","Leave Game?"},
+    {"play","PLAY"},{"singlePlayer","SINGLE PLAYER"},{"localMulti","LOCAL MULTIPLAYER"},{"spSub","You + AI partner vs 2 AI opponents"},{"lmSub","Wi-Fi, hotspot or Bluetooth with friends"},{"hintHost","Show your address and QR code to friends"},{"hintJoin","Enter a code or pick a table nearby"},{"hintBt","Host a table over Bluetooth"},{"hintLobby","Choose seats and start the game"},{"join","JOIN"},{"howTo","HOW TO PLAY"},{"settings","SETTINGS"},{"stats","STATS"},{"back","← Back"},{"leave","Leave Game"},{"leaveTitle","Leave Game?"},
     {"leaveBody","Are you sure you want to return to the main menu?"},
     {"resumeTitle","Unfinished game"},{"resumeBody","Pick up where you left off?"},{"resumeContinue","Continue previous game"},{"resumeNew","New game"},{"cancel","Cancel"},{"yes","Yes"},{"no","No"},{"reset","Reset to Defaults"},
     {"music","Music Volume"},{"sfx","Sound FX"},{"speed","Game Speed"},{"language","Language"},{"yourName","Your name"},
@@ -69,7 +69,7 @@ const Dict EN = {
     {"btNone","No paired devices"},{"btHosting","Hosting over Bluetooth"}};
 const Dict NE = {
     {"secAudio","AUDIO"},{"secGame","GAME"},{"secPlayers","PLAYERS"},{"secRules","RULES"},{"secAI","AI"},{"resetAsk","Reset all settings to defaults?"},
-    {"play","खेल सुरु"},{"join","जोड्नुहोस्"},{"howTo","कसरी खेल्ने"},{"settings","सेटिङ"},{"stats","तथ्याङ्क"},{"back","← फर्कनुहोस्"},{"leave","खेल छोड्नुहोस्"},{"leaveTitle","खेल छोड्नुहोस्?"},
+    {"play","खेल सुरु"},{"singlePlayer","एक खेलाडी"},{"localMulti","स्थानीय मल्टिप्लेयर"},{"spSub","तपाईं र कम्प्युटर साथी बनाम २ कम्प्युटर"},{"lmSub","वाइफाइ, हटस्पट वा ब्लुटुथमा साथीहरूसँग खेल्नुहोस्"},{"hintHost","साथीहरूका लागि ठेगाना र QR कोड देखाउनुहोस्"},{"hintJoin","कोड हाल्नुहोस् वा नेटवर्कमा टेबल छान्नुहोस्"},{"hintBt","ब्लुटुथमा टेबल होस्ट गर्नुहोस्"},{"hintLobby","सिट छान्नुहोस् र खेल सुरु गर्नुहोस्"},{"join","जोड्नुहोस्"},{"howTo","कसरी खेल्ने"},{"settings","सेटिङ"},{"stats","तथ्याङ्क"},{"back","← फर्कनुहोस्"},{"leave","खेल छोड्नुहोस्"},{"leaveTitle","खेल छोड्नुहोस्?"},
     {"leaveBody","के तपाईं मुख्य मेनुमा फर्कन चाहनुहुन्छ?"},
     {"resumeTitle","अधुरो खेल"},{"resumeBody","जहाँ छोड्नुभएको थियो त्यहीँबाट जारी राख्ने?"},{"resumeContinue","अघिल्लो खेल जारी राख्नुहोस्"},{"resumeNew","नयाँ खेल"},{"cancel","रद्द गर्नुहोस्"},{"yes","हो"},{"no","होइन"},{"reset","पूर्वनिर्धारितमा फर्काउनुहोस्"},
     {"music","सङ्गीत भोल्युम"},{"sfx","ध्वनि प्रभाव"},{"speed","खेल गति"},{"language","भाषा"},{"yourName","तपाईंको नाम"},
@@ -295,6 +295,14 @@ static Texture2D& cornerFanTex(float cw, float ch, char suit) {
 static void goldButton(const std::string& id, std::vector<HitRect>& hits, float x, float y, float w, float h, const std::string& label,
                        const TextStyle& ts, Vector2 m, bool down);   // defined below (shared polish helpers)
 static void backButton(std::vector<HitRect>& hits, const std::string& id, Vector2 m);   // defined below (shared polish helpers)
+static void drawPanelLogo(Ui& ui, Rectangle r, bool corner);
+static void homeIcon(const std::string& key, float x, float y, float box);
+static void menuButton(const std::string& id, std::vector<HitRect>& hits, float x, float y, float w, float h,
+                       const std::string& label, const std::string& sub, char suit, const TextStyle& ts,
+                       const TextStyle& subTs, Vector2 m, bool down, bool primary, float time);
+static void iconButton(const std::string& id, std::vector<HitRect>& hits, float x, float y, float w, float h,
+                       const std::string& label, const std::string& iconKey, const TextStyle& ts, float ico,
+                       Vector2 m, bool down);
 
 void Ui::home() {
     drawBg(homeBg(W, H, true, false));
@@ -362,72 +370,65 @@ void Ui::home() {
     const std::string tag = upper("Nepali Card Game · 2v2 · Three Tens Win");
     float tgTop = titleBottom + 10; textCenter(tag, tg, W / 2.f, tgTop, C(0xE8C98A, .95f));
     float menuTop = tgTop + lh(tag, tg) + clampf(H * .04f, 20, 40), gap = clampf(H * .012f, 6, 10);
-    // wood buttons: play / join (#24) / settings / stats / how-to / host info
     TextStyle bs = TS(clampf(W * .022f, 15.2f, 24.f), true, clampf(W * .022f, 15.2f, 24.f) * .07f);
-    float bw = std::max(clampf(W * .30f, 210, 330), 0.f), bh = 12 + lh("PLAY", bs);
-    const char* ids[7] = { "btn-play", "btn-join", "btn-settings", "btn-stats", "btn-howto",
-                          "btn-host", "btn-bt-host" };
-    const char* keys[7] = { "play", "join", "settings", "stats", "howTo", "host", "btHost" };
-
-    // match length picker, drawn centred on `cx` starting at `top`; returns its bottom edge
-    auto matchPicker = [&](float cx, float top) -> float {
-        float mTop = top; TextStyle ms = TS(clampf(W * .0165f, 14.f, 17.f));
-        std::string lab = t("matchLength"); textCenter(lab, ms, cx, mTop, C(0xF0D9A0));
-        float oTop = mTop + lh(lab, ms) + 10; // values match the host's Rules.matchTarget cycle (#13)
-        const char* tg2[4] = { "unlimited", "3", "5", "7" }; int tv[4] = { 0, 3, 5, 7 };
-        float widths[4], total = 0;
-        for (int i = 0; i < 4; ++i) { std::string s = i == 0 ? t("unlimited") : tg2[i]; TextStyle b = TS(ms.size, S->matchSelect == tv[i]); widths[i] = textWidth(s, b) + 36 + 2; total += widths[i]; }
-        total += 10 * 3; float ox = cx - total / 2.f; float bh2 = 2 + 16 + lh("Ag", ms);
-        for (int i = 0; i < 4; ++i) {
-            bool act = S->matchSelect == tv[i]; std::string s = i == 0 ? t("unlimited") : tg2[i]; TextStyle b = TS(ms.size, act);
-            Rectangle r{ (float)snap(ox), (float)snap(oTop), (float)(snap(ox + widths[i]) - snap(ox)), (float)(snap(oTop + bh2) - snap(oTop)) };
-            Texture2D& tx = cached("matchbtn" + std::to_string((int)r.width) + "x" + std::to_string((int)r.height) + (act ? "a" : "n"), [&] {
-                Canvas c((int)r.width, (int)r.height); fillRR(c, 0, 0, r.width, r.height, 999, solid(act ? rgb(g_pal.gold) : rgb(g_pal.panel)));
-                ringRR(c, 0, 0, r.width, r.height, 999, 1, act ? rgb(g_pal.gold) : rgb(g_pal.border)); return c; });
-            DrawTexture(tx, (int)r.x, (int)r.y, WHITE);
-            textTop(s, b, ox + (widths[i] - textWidth(s, b)) / 2.f, oTop + (bh2 - lh(s, b)) / 2.f, act ? C(0x1A0A00) : C(g_pal.cream));
-            hits.push_back({ "match-" + std::to_string(tv[i]), r, tv[i], true }); ox += widths[i] + 10; }
-        return oTop + bh2;
-    };
-
-    // The game is landscape-only: two columns instead of one tall stack.
-    //   left  = play group   : PLAY, JOIN | HOST, BLUETOOTH HOST   (#35: Bluetooth host on Android only)
-    //   right = match length + info group : SETTINGS, STATS, HOW TO PLAY
-    {
-        const int leftIdx[4] = { 0, 1, 5, 6 };   // play, join, host, bt-host
-        const int rightIdx[3] = { 2, 3, 4 };     // settings, stats, how-to
-        const int nLeft = S->btAvailable ? 4 : 3;
-        float colW = bw;
-        for (int i = 0; i < 7; ++i) colW = std::max(colW, textWidth(t(keys[i]), bs) + 4 + 88);
-        colW = std::max(colW, 300.f);            // wide enough for the match-length pills
-        const float colGap = clampf(W * .03f, 24, 56);
-        const float lx = W / 2.f - colGap / 2.f - colW, rx = W / 2.f + colGap / 2.f;
-        // vertical budget: from menuTop down to just above the bottom stripe
-        TextStyle pms = TS(clampf(W * .0165f, 14.f, 17.f));
-        const float pickerH = lh(t("matchLength"), pms) + 10 + 2 + 16 + lh("Ag", pms);
-        const float availH = (H - clampf(H * .08f, 40, 96) - 24.f) - menuTop;
-        float rbh = bh;                                    // right-column button height
-        float rightH = pickerH + 16.f + 3 * rbh + 2 * gap;
-        rbh = clampf(bh + (availH - rightH) * .25f / 3.f, bh, bh * 1.35f);   // grow a little if there is room
-        rightH = pickerH + 16.f + 3 * rbh + 2 * gap;
-        const float top = menuTop + std::max(0.f, (availH - rightH) * .35f); // sit lower, not glued to the tagline
-        // left buttons stay closer in size to the right column and are vertically centred against it
-        const float lbhFull = std::max(bh, (rightH - 12.f - (nLeft - 1) * gap) / nLeft);
-        const float lbh = std::min(lbhFull, rbh * 1.3f);                 // don't get much taller than the right column
-        const float leftH = nLeft * lbh + (nLeft - 1) * gap + 12.f;
-        // left column
-        float y = top + (rightH - leftH) / 2.f;                          // centre against the right column
-        for (int k = 0; k < nLeft; ++k) {
-            const int i = leftIdx[k];
-            if (i == 0) goldButton(ids[i], hits, lx, y, colW, lbh, t(keys[i]), bs, M, Down);
-            else woodButton(ids[i], hits, lx, y, colW, lbh, t(keys[i]), bs, M, Down);
-            y += lbh + gap + (k == 1 ? 12.f : 0.f); }                     // extra gap: PLAY/JOIN | HOST/BT
-        // right column
-        float ry = matchPicker(rx + colW / 2.f, top) + 16.f;
-        for (int k = 0; k < 3; ++k) {
-            const int i = rightIdx[k];
-            woodButton(ids[i], hits, rx, ry, colW, rbh, t(keys[i]), bs, M, Down);
-            ry += rbh + gap; }
+    const bool multi = S->scene == "multi";
+    const float bandH_ = clampf(H * .08f, 40, 96);
+    const float availH = (H - bandH_ - 24.f) - menuTop + 10.f;
+    if (multi) {
+        backButton(hits, "btn-multi-back", M);
+        struct Item { const char* id; const char* key; const char* hint; char suit; };
+        const Item all[4] = { { "btn-host", "host", "hintHost", 'S' }, { "btn-join", "join", "hintJoin", 'H' },
+                              { "btn-bt-host", "btHost", "hintBt", 'D' }, { "btn-mp-lobby", "lobby", "hintLobby", 'C' } };
+        Item items[4]; int n = 0;
+        for (int i = 0; i < 4; ++i) if (i != 2 || S->btAvailable) items[n++] = all[i];
+        const float pw = clampf(W * .46f, 420.f, 620.f), pad = clampf(W * .018f, 14.f, 24.f), inner = pw - 4 - 2 * pad;
+        TextStyle h2 = TS(clampf(W * .022f, 18.f, 26.f), true, 2.4f), sub = TS(clampf(W * .0135f, 12.f, 15.f));
+        TextStyle ls = TS(bs.size, true, bs.size * .07f);
+        const std::string head = t("localMulti");
+        const float headH = lh(head, h2) + 10 + 1 + 12;
+        float pv = 13.f;
+        auto bH = [&](float v) { return 2 * v + lh("A", ls) + 3 + lh("Ag", sub); };
+        auto panelH = [&](float v) { return 4 + 2 * pad + headH + n * bH(v) + (n - 1) * gap; };
+        while (panelH(pv) > availH && pv > 6.f) pv -= 1.f;
+        const float ph = panelH(pv), bhh = bH(pv);
+        const float px_ = (W - pw) / 2.f, py = menuTop - 6.f + std::max(0.f, (availH - ph) * .3f);
+        const Rectangle pr{ (float)snap(px_), (float)snap(py), (float)(snap(px_ + pw) - snap(px_)), (float)(snap(py + ph) - snap(py)) };
+        drawBox("mppanel" + std::to_string((int)pr.width) + "x" + std::to_string((int)pr.height), pr.x, pr.y, pr.width, pr.height, 14,
+                rgb(g_pal.panel, .94f), rgb(g_pal.border), 2);
+        drawPanelLogo(*this, pr, true);
+        float y = py + 2 + pad;
+        textCenter(head, h2, W / 2.f, y, C(0xE8C98A)); y += lh(head, h2) + 10;
+        DrawRectangle(snap(px_ + 2 + pad), snap(y), (int)inner, 1, C(g_pal.gold, .35f)); y += 1 + 12;
+        for (int k = 0; k < n; ++k) {
+            menuButton(items[k].id, hits, px_ + 2 + pad, y, inner, bhh, t(items[k].key), t(items[k].hint), items[k].suit,
+                       ls, sub, M, Down, k == 0, S->time);
+            y += bhh + gap;
+        }
+    } else {
+        const float heroW = clampf(W * .44f, 360.f, 620.f), g1 = gap + 4.f, g2 = 20.f;
+        TextStyle hs = TS(bs.size * 1.18f, true, bs.size * 1.18f * .07f), ms = TS(bs.size * 1.05f, true, bs.size * 1.05f * .07f),
+                  sub = TS(clampf(W * .0135f, 12.f, 15.f));
+        const float ico = clampf(W * .0185f, 22.f, 28.f), smallW = (heroW - 2 * g1) / 3.f;
+        const char* sk[3] = { "settings", "stats", "howTo" };
+        const char* si[3] = { "btn-settings", "btn-stats", "btn-howto" };
+        const char* sic[3] = { "homeSettings", "homeStats", "homeHowTo" };
+        float sfs = clampf(W * .0128f, 11.5f, 15.f);
+        for (int i = 0; i < 3; ++i) while (sfs > 10.f && textWidth(t(sk[i]), TS(sfs, true, .8f)) > smallW - 14.f) sfs -= .5f;
+        const TextStyle ss = TS(sfs, true, .8f);
+        float pv = 15.f;
+        auto heroH = [&](float v) { return 2 * v + lh("A", hs) + 3 + lh("Ag", sub); };
+        auto lmH = [&](float v) { return 1.8f * v + lh("A", ms) + 3 + lh("Ag", sub); };
+        auto smH = [&](float v) { return 1.6f * v + ico + 6 + lh("Ag", ss); };
+        auto total = [&](float v) { return heroH(v) + g1 + lmH(v) + g2 + smH(v); };
+        while (total(pv) > availH && pv > 6.f) pv -= 1.f;
+        const float x0 = W / 2.f - heroW / 2.f;
+        float y = menuTop + std::max(0.f, (availH - total(pv)) * .3f);
+        menuButton("btn-play", hits, x0, y, heroW, heroH(pv), t("singlePlayer"), t("spSub"), 'S', hs, sub, M, Down, true, S->time);
+        y += heroH(pv) + g1;
+        menuButton("btn-multi", hits, x0, y, heroW, lmH(pv), t("localMulti"), t("lmSub"), 'H', ms, sub, M, Down, false, S->time);
+        y += lmH(pv) + g2;
+        for (int k = 0; k < 3; ++k)
+            iconButton(si[k], hits, x0 + k * (smallW + g1), y, smallW, smH(pv), t(sk[k]), sic[k], ss, ico, M, Down);
     }
     // #12: the LAN address / join QR lives on its own Host screen, not on Home.
     // Latin part goes through the crisp font; only the Devanagari word uses the
@@ -594,9 +595,9 @@ static void toggleSwitch(std::vector<HitRect>& hits, const std::string& id, floa
 
 // Small vector icons beside the settings row labels, baked into a canvas at the
 // current shape scale so they stay crisp on HiDPI. `key` is the row's rule key.
-static Texture2D& settingsIconTex(const std::string& key) {
-    const float s = shapeScale(); const int S = (int)std::lround(18 * s);
-    return cached("sico_" + key + "_" + rasterKey(), [=] {
+static Texture2D& settingsIconTex(const std::string& key, float size = 18.f) {
+    const float s = shapeScale(); const int S = (int)std::lround(size * s);
+    return cached("sico_" + key + "_" + std::to_string((int)std::lround(size)) + "_" + rasterKey(), [=] {
         Canvas c(S, S); P col = rgb(g_pal.gold);
         auto seg = [&](float x0, float y0, float x1, float y1, float w = .09f) { strokeSeg(c, x0 * S, y0 * S, x1 * S, y1 * S, w * S, col); };
         auto arc = [&](float cx, float cy, float r, float a0, float a1, float w = .09f) {
@@ -630,12 +631,24 @@ static Texture2D& settingsIconTex(const std::string& key) {
         else if (key == "matchLength") { seg(.28f, .16f, .28f, .84f, .08f); poly({{ .28f, .18f }, { .78f, .30f }, { .28f, .44f }}); }
         else if (key == "mustHoldTrump") { poly({{ .5f, .18f }, { .80f, .48f }, { .62f, .64f }, { .70f, .78f }, { .30f, .78f }, { .38f, .64f }, { .20f, .48f }}); }
         else if (key == "requireFaceCard") { fillRR(c, .26f * S, .16f * S, .48f * S, .68f * S, .08f * S, solid(P{})); ringRR(c, .26f * S, .16f * S, .48f * S, .68f * S, .08f * S, .08f * S, col); dot(.5f, .50f, .09f); }
-        else if (key == "aiDifficulty") { rect(.18f, .58f, .16f, .26f, .03f); rect(.42f, .42f, .16f, .42f, .03f); rect(.66f, .24f, .16f, .60f, .03f); }
+        else if (key == "homeSettings") {
+            seg(.14f, .28f, .86f, .28f); dot(.34f, .28f, .11f);
+            seg(.14f, .50f, .86f, .50f); dot(.66f, .50f, .11f);
+            seg(.14f, .72f, .86f, .72f); dot(.42f, .72f, .11f);
+        }
+        else if (key == "homeHowTo") {
+            arc(.5f, .5f, .38f, 0, 6.2832f, .07f);
+            arc(.5f, .40f, .12f, 3.3f, 6.9f, .08f); seg(.60f, .45f, .5f, .56f, .08f); seg(.5f, .56f, .5f, .62f, .08f); dot(.5f, .75f, .05f);
+        }
+        else if (key == "aiDifficulty" || key == "homeStats") { rect(.18f, .58f, .16f, .26f, .03f); rect(.42f, .42f, .16f, .42f, .03f); rect(.66f, .24f, .16f, .60f, .03f); }
         else if (key == "aiMemory") { ringRR(c, .18f * S, .26f * S, .48f * S, .56f * S, .07f * S, .07f * S, col); ringRR(c, .34f * S, .16f * S, .48f * S, .56f * S, .07f * S, .07f * S, col); }
         return c; });
 }
 static void settingsIcon(const std::string& key, float x, float y, float box) {
     drawScaledTex(settingsIconTex(key), x, y, box, box, WHITE);
+}
+static void homeIcon(const std::string& key, float x, float y, float box) {
+    drawScaledTex(settingsIconTex(key, box), x, y, box, box, WHITE);
 }
 
 // Segmented selector for short choices: one dark pill with N options, the active
@@ -916,6 +929,53 @@ static void goldButton(const std::string& id, std::vector<HitRect>& hits, float 
     drawScaledTex(tex, r.x - 14 + off, r.y - 14 + off, r.width + 28, r.height + 28);
     textTop(label, ts, r.x + off + (r.width - textWidth(label, ts)) / 2.f, r.y + off + (r.height - lh(label, ts)) * .5f, C(0x2A1A0E));
     hits.push_back({ id, r, -1, true });
+}
+
+static void menuButton(const std::string& id, std::vector<HitRect>& hits, float x, float y, float w, float h,
+                       const std::string& label, const std::string& sub, char suit, const TextStyle& ts,
+                       const TextStyle& subTs, Vector2 m, bool down, bool primary, float time) {
+    const Rectangle r{ (float)snap(x), (float)snap(y), (float)(snap(x + w) - snap(x)), (float)(snap(y + h) - snap(y)) };
+    const bool hov = CheckCollisionPointRec(m, r), act = hov && down;
+    if (primary) {
+        Texture2D& gl = cached("menuglow" + std::to_string((int)r.width) + "x" + std::to_string((int)r.height) + "_" + rasterKey(), [&] {
+            const float s = shapeScale(), pad = 40 * s;
+            Canvas c((int)std::lround((r.width + 80) * s), (int)std::lround((r.height + 80) * s));
+            shadowRR(c, pad, pad, r.width * s, r.height * s, 10 * s, 0, 0, 26 * s, 4 * s, rgb(g_pal.gold, .95f), false, pad, pad, r.width * s, r.height * s, 10 * s);
+            return c; });
+        const float pulse = .5f + .5f * std::sin(time * 2.2f);
+        drawScaledTex(gl, r.x - 40, r.y - 40, r.width + 80, r.height + 80, C(0xFFFFFF, .25f + .45f * pulse));
+        goldButton(id, hits, x, y, w, h, " ", ts, m, down);
+    } else {
+        woodButton(id, hits, x, y, w, h, " ", ts, m, down);
+    }
+    const float off = act ? (primary ? 3.f : 4.f) : 0.f;
+    const Color ink = primary ? C(0x2A1A0E) : C(g_pal.buttonText);
+    const Color inkSub = primary ? C(0x2A1A0E, .74f) : C(g_pal.cream, .72f);
+    const Color inkSuit = primary ? C(0x2A1A0E, .85f) : C(g_pal.gold);
+    TextStyle gs = TS(ts.size * 1.55f);
+    const std::string glyph = suitGlyph(suit);
+    const float gw = textWidth(glyph, gs), gap = 14.f;
+    float sz = subTs.size;
+    const float avail = r.width - 36.f - gw - gap;
+    while (sz > 10.f && textWidth(sub, TS(sz)) > avail) sz -= .5f;
+    const TextStyle st = TS(sz);
+    const float blockW = std::min(avail, std::max(textWidth(label, ts), textWidth(sub, st)));
+    const float groupW = gw + gap + blockW, gx = r.x + off + (r.width - groupW) / 2.f;
+    const float textH = lh(label, ts) + 3 + lh(sub, st), top = r.y + off + (r.height - textH) / 2.f;
+    textTop(glyph, gs, gx, r.y + off + (r.height - lh(glyph, gs)) / 2.f, inkSuit);
+    const float tx = gx + gw + gap;
+    textTop(label, ts, tx + (blockW - textWidth(label, ts)) / 2.f, top, ink);
+    textTop(sub, st, tx + (blockW - textWidth(sub, st)) / 2.f, top + lh(label, ts) + 3, inkSub);
+}
+static void iconButton(const std::string& id, std::vector<HitRect>& hits, float x, float y, float w, float h,
+                       const std::string& label, const std::string& iconKey, const TextStyle& ts, float ico,
+                       Vector2 m, bool down) {
+    woodButton(id, hits, x, y, w, h, " ", ts, m, down);
+    const Rectangle r{ (float)snap(x), (float)snap(y), (float)(snap(x + w) - snap(x)), (float)(snap(y + h) - snap(y)) };
+    const bool act = CheckCollisionPointRec(m, r) && down;
+    const float off = act ? 4.f : 0.f, inGap = 6.f, top = r.y + off + (r.height - (ico + inGap + lh(label, ts))) / 2.f;
+    homeIcon(iconKey, r.x + off + (r.width - ico) / 2.f, top, ico);
+    textTop(label, ts, r.x + off + (r.width - textWidth(label, ts)) / 2.f, top + ico + inGap, C(g_pal.buttonText));
 }
 
 void Ui::stats() {
@@ -2460,7 +2520,7 @@ Texture2D* logoTexture() { return logoTex(); }
 Texture2D* brandTexture() { return brandTex(); }
 void Ui::scene() {
     if (S->scene == "join") join();
-    else if (S->scene == "home") home(); else if (S->scene == "lobby") lobby();
+    else if (S->scene == "home" || S->scene == "multi") home(); else if (S->scene == "lobby") lobby();
     else if (S->scene == "settings") settings(); else if (S->scene == "stats") stats();
     else if (S->scene == "howto") howTo(); else if (S->scene == "host") hostScreen(); else gameplay();
 }

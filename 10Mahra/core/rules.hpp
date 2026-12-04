@@ -1,7 +1,7 @@
 // core/rules.hpp — configurable house rules (#14) + first-to-N match (#13).
 // Defaults deliberately reproduce the original hardcoded behaviour: East
 // deals, house rotations, any suit may be named as trump, ties keep the
-// dealer, and no match limit (rounds are independent).
+// dealer, and first-to-4 matches.
 #pragma once
 
 #include <nlohmann/json.hpp>
@@ -22,7 +22,7 @@ struct Rules {
     DealerRotation rotation = DealerRotation::House;
     bool mustHoldTrumpSuit = false;
     TieRule tie = TieRule::SameDealer;
-    int matchTarget = 0;                                 // 0 = unlimited rounds
+    int matchTarget = 4;                                 // rounds to win: 4 (default), 8, 12; 0 = unlimited
     bool requireFaceCard = true;                         // redeal if a seat has no J/Q/K/A
     AiDifficulty aiDifficulty = AiDifficulty::Normal;    // #16: default = today's AI
     int aiMemoryTricks = 13;                             // #39: played-card memory window

@@ -45,7 +45,7 @@ void sendRules(PxHitContext& ctx, const PxSend& send, Rules rules) {
 // for everything else. Sliders are handled in App (they commit on release).
 const char* uiSoundFor(const std::string& id) {
     if (id == "btn-lobby-back" || id == "btn-join-back" || id == "btn-back" || id == "btn-stats-back" ||
-        id == "btn-howto-back" || id == "btn-leave-no" || id == "btn-log-close" || id == "btn-reset-no" ||
+        id == "btn-howto-back" || id == "btn-multi-back" || id == "btn-leave-no" || id == "btn-log-close" || id == "btn-reset-no" ||
         id == "btn-resume-cancel")
         return "sfx/ui_back.wav";
     if (id == "speed" || id == "dealer" || id == "rotation" || id == "tie" ||
@@ -86,21 +86,26 @@ bool dispatchPxHit(const px::HitRect& hit, PxHitContext& ctx, const PxSend& send
     }
 
     if (id == "btn-play") {
-        // #23: the lobby is the host/join entry point; `start_game` is sent by
-        // the lobby's Start button once the seats are set. With an unfinished
-        // saved game, ask first: Continue previous game or New game.
+        // Single Player starts immediately. With an unfinished saved game,
+        // ask first: Continue previous game or New game.
         if (ctx.resumeOpen && ctx.state.resumeAvailable())
             *ctx.resumeOpen = true;
         else
-            send({{"type", "goto_scene"}, {"scene", "lobby"}});
+            send({{"type", "start_game"}});
     } else if (id == "btn-resume-continue") {
         if (ctx.resumeOpen) *ctx.resumeOpen = false;
         send({{"type", "resume_game"}});
     } else if (id == "btn-resume-new") {
         if (ctx.resumeOpen) *ctx.resumeOpen = false;
-        send({{"type", "goto_scene"}, {"scene", "lobby"}});   // the save is dropped at Start
+        send({{"type", "start_game"}});
     } else if (id == "btn-resume-cancel") {
         if (ctx.resumeOpen) *ctx.resumeOpen = false;
+    } else if (id == "btn-multi") {
+        if (ctx.multiOpen) *ctx.multiOpen = true;
+    } else if (id == "btn-multi-back") {
+        if (ctx.multiOpen) *ctx.multiOpen = false;
+    } else if (id == "btn-mp-lobby") {
+        send({{"type", "goto_scene"}, {"scene", "lobby"}});
     } else if (id == "btn-lobby-back") {
         send({{"type", "goto_scene"}, {"scene", "home"}});
     } else if (id == "btn-start") {
@@ -149,7 +154,7 @@ bool dispatchPxHit(const px::HitRect& hit, PxHitContext& ctx, const PxSend& send
         if (id == "difficulty") rules.aiDifficulty = static_cast<AiDifficulty>(
             seg >= 0 && seg < 3 ? seg : (static_cast<int>(rules.aiDifficulty) + dir + 3) % 3);
         if (id == "match") {
-            static const int targets[] = {0, 3, 5, 7};
+            static const int targets[] = {4, 8, 12, 0};
             int index = 0;
             for (int i = 0; i < 4; ++i) if (targets[i] == rules.matchTarget) index = i;
             rules.matchTarget = targets[(index + dir + 4) % 4];

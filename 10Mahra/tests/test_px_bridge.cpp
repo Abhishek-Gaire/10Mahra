@@ -35,7 +35,7 @@ TEST_CASE("px bridge: defaults mirror a fresh client state") {
     CHECK(u.startDealer == 3);
     CHECK(u.rotation == 0);
     CHECK(u.difficulty == 1);
-    CHECK(u.matchSelect == 0);
+    CHECK(u.matchSelect == 4);
     CHECK(u.requireFace);
 }
 

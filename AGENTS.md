@@ -60,9 +60,10 @@ client / client_rl → net → core
 - Face-card rule (`Rules.requireFaceCard`, **on by default**): after the full
   13-card deal every seat — AI included — must hold at least one J/Q/K/A;
   otherwise the same round is redealt by the same dealer (bounded retries).
-- A **first-to-N match** is opt-in (#13): the player picks the round target
-  before play (`Rules.matchTarget`, default `0` = independent rounds). Each
-  round win adds **one** match win — a 4-ten sweep is still one, not two.
+- The first-to-N match target (#13) is selected in Settings
+  (`Rules.matchTarget`, default `4`; presets `4`, `8`, `12`, and `0` =
+  unlimited rounds). Each round win adds **one** match win — a 4-ten sweep is
+  still one, not two.
 - There is **no bidding, no points, no fixed trump and no
   must-trump-when-void** — those were Callbreak and were removed. Do not
   reintroduce them.

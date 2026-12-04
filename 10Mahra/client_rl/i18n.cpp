@@ -94,6 +94,15 @@ const Table kEnglish = {
     {"hotspotWarn", "If joining fails, the network may block device-to-device traffic."},
     // #24: join by IP / short code on Home.
     {"join", "JOIN"}, {"joinTitle", "JOIN A GAME"},
+    // Home / Local Multiplayer menus.
+    {"singlePlayer", "SINGLE PLAYER"}, {"localMulti", "LOCAL MULTIPLAYER"},
+    {"spSub", "You + AI partner vs 2 AI opponents"},
+    {"lmSub", "Wi-Fi, hotspot or Bluetooth with friends"},
+    {"hintHost", "Show your address and QR code to friends"},
+    {"hintJoin", "Enter a code or pick a table nearby"},
+    {"hintBt", "Host a table over Bluetooth"},
+    {"hintLobby", "Choose seats and start the game"},
+    {"btHost", "BLUETOOTH HOST"},
     {"joinHint", "Enter the host's IP or a short code, then connect:"},
     {"joinAddress", "IP / CODE"}, {"joinConnect", "CONNECT"},
     {"joinBad", "Invalid address or code"}, {"joinConnecting", "Connecting…"},
@@ -199,6 +208,15 @@ const Table kNepali = {
     {"hotspotWarn", "जोडिन नसके नेटवर्कले यन्त्र-बीच ट्राफिक रोकिरहेको हुन सक्छ।"},
     // #24: join by IP / short code on Home.
     {"join", "जोड्नुहोस्"}, {"joinTitle", "खेलमा जोडिनुहोस्"},
+    // Home / Local Multiplayer menus.
+    {"singlePlayer", "एक खेलाडी"}, {"localMulti", "स्थानीय मल्टिप्लेयर"},
+    {"spSub", "तपाईं र कम्प्युटर साथी बनाम २ कम्प्युटर"},
+    {"lmSub", "वाइफाइ, हटस्पट वा ब्लुटुथमा साथीहरूसँग खेल्नुहोस्"},
+    {"hintHost", "साथीहरूका लागि ठेगाना र QR कोड देखाउनुहोस्"},
+    {"hintJoin", "कोड हाल्नुहोस् वा नेटवर्कमा टेबल छान्नुहोस्"},
+    {"hintBt", "ब्लुटुथमा टेबल होस्ट गर्नुहोस्"},
+    {"hintLobby", "सिट छान्नुहोस् र खेल सुरु गर्नुहोस्"},
+    {"btHost", "ब्लुटुथ होस्ट"},
     {"joinHint", "होस्टको IP वा छोटो कोड लेख्नुहोस्, त्यसपछि जडान गर्नुहोस्:"},
     {"joinAddress", "IP / कोड"}, {"joinConnect", "जडान गर्नुहोस्"},
     {"joinBad", "ठेगाना वा कोड मान्य छैन"}, {"joinConnecting", "जडान हुँदैछ…"},

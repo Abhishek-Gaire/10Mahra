@@ -30,9 +30,9 @@ are spectators with public events only.
 - **Face-card rule (on by default):** after all 13 cards are dealt, every seat
   — AI included — needs at least one **J/Q/K/A**; otherwise the same dealer
   redeals the round. Toggle it in Settings.
-- **No bidding, no points.** A first-to-N **match** is optional: pick the round
-  target on Home before PLAY. Every round win counts once — a sweep is still
-  one win. Default is unlimited independent rounds.
+- **No bidding, no points.** The first-to-N **match** target is configurable
+  in Settings: first to 4 (default), 8, 12, or unlimited rounds. Every round
+  win counts once — a sweep is still one win.
 
 House rules (starting dealer, rotation, tie handling, "hold the suit to name
 trump", match target) live in `core/rules.hpp` and are sent to clients in

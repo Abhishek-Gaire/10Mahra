@@ -40,6 +40,8 @@ struct PxHitContext {
     // game modal (this flag) instead of going straight to the lobby. Null =
     // old behaviour (PLAY always goes to the lobby).
     bool* resumeOpen = nullptr;
+    // Home: Local Multiplayer menu is a local overlay, not a host scene.
+    bool* multiOpen = nullptr;
 };
 
 // Handle one hit. Returns true when it consumed the input so the caller can

@@ -799,6 +799,8 @@ void App::update(float dt) {
         }
     }
     if (actions_.cancel) { confirmLeave_ = false; logOpen_ = false; resetConfirm_ = false; resumeOpen_ = false; }  // #6/#19
+    if (actions_.cancel && !joinOpen_ && state_.scene() == Scene::Home) mpOpen_ = false;
+    if (state_.scene() == Scene::Gameplay) mpOpen_ = false;
 
 #ifdef PLATFORM_ANDROID
     // #31: the "hosting" notification belongs to hosting with friends only.
@@ -961,7 +963,7 @@ void App::render() {
     // and redraws it, so nothing of it is ever shown.
     const bool homeCalm = !splashActive_ && state_.scene() == Scene::Home &&
                           drawnScene_ == Scene::Home && !coverActive_ && fade_ <= 0.0f &&
-                          !joinOpen_ && !resumeOpen_ && !leaving_ && !resetConfirm_ &&
+                          !joinOpen_ && !mpOpen_ && !resumeOpen_ && !leaving_ && !resetConfirm_ &&
                           !p.down && !p.pressed;
     idleWarmClock_ = homeCalm ? idleWarmClock_ + std::min(GetFrameTime(), 0.1f) : 0.0f;
     if (homeCalm && idleWarmClock_ >= kIdleWarmDelay) {
@@ -1252,7 +1254,7 @@ void App::drawPxScene(const Pointer& p, const char* prewarmTag) {
     pxOverrides_.leaving = leaving_;
     pxOverrides_.confirmLeave = confirmLeave_;
     pxOverrides_.confirmReset = resetConfirm_;
-    pxOverrides_.resumeModal = resumeOpen_ && !joinOpen_ && state_.scene() == Scene::Home;
+    pxOverrides_.resumeModal = resumeOpen_ && !joinOpen_ && !mpOpen_ && state_.scene() == Scene::Home;
     pxOverrides_.local = options_.local;
     pxOverrides_.logOpen = logOpen_;
     pxOverrides_.logScroll = logScroll_;
@@ -1277,7 +1279,9 @@ void App::drawPxScene(const Pointer& p, const char* prewarmTag) {
         pxOverrides_.tables = joinTables_;  // #33: discovered LAN tables
     } else {
         pxOverrides_.tables.clear();
-        if (drawnScene_ != state_.scene())
+        if (mpOpen_ && drawnScene_ == Scene::Home)
+            pxOverrides_.sceneOverride = "multi";
+        else if (drawnScene_ != state_.scene())
             pxOverrides_.sceneOverride = sceneName(drawnScene_);
     }
     pxOverrides_.settingsScroll = pxScroll_;
@@ -1400,7 +1404,7 @@ void App::handlePxInput(const Pointer& p) {
                          soundBank().play(name,
                              static_cast<float>(state_.settings().sfx) * 0.6f);
                      },
-                     &resetConfirm_, &resumeOpen_};
+                     &resetConfirm_, &resumeOpen_, &mpOpen_};
     const auto emit = [this](const nlohmann::json& msg) { this->send(msg); };
 
     // Home: the Continue / New game modal owns input while it is open, so the

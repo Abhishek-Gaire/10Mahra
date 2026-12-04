@@ -35,10 +35,9 @@ trick-taking game played with a standard 52-card deck by four players in two
  partnerships. It is *not* Callbreak:
 
 - there is **no bidding**, no fixed ♠ trump, no must-trump-when-void rule;
-- there are **no points or bonuses** — a first-to-N **match** (#13) is opt-in
-  and off by default; a four-ten sweep counts as **one** round win;
-- by default every round is independent — "one deal, one win, next deal starts
-  fresh". Setting a round target before the game adds a match score on top.
+- there are **no points or bonuses** — first-to-4 matches are the default, with
+  first-to-8, first-to-12 and unlimited rounds configurable in Settings; a
+  four-ten sweep counts as **one** round win;
 
 The whole round revolves around one thing: **the 10-cards**. The team that
 captures **three tens** wins the round immediately, often before all 13 tricks
@@ -769,7 +768,7 @@ in `core/rules.hpp` (`Rules`), set before `newGame()` and sent to clients in
 | Trump choice constraint | `Rules.mustHoldTrumpSuit` (default `false`); `pickTrump()` rejects unheld suits, the UI disables them |
 | Face-card redeal | `Rules.requireFaceCard` (default `true`) + `faceCardInEveryHand()` in `pickTrump()` |
 | Tie handling | `Rules.tie`: `SameDealer` (default) or `RotateDealer` |
-| Match length / score | `Rules.matchTarget` (#13): choose before play; `matchWins_` and `matchOver_` live in `GameSession`, a sweep is one win |
+| Match length / score | `Rules.matchTarget` (#13): Settings presets are 4 (default), 8, 12, and 0 (unlimited); `matchWins_` and `matchOver_` live in `GameSession`, a sweep is one win |
 | AI trump choice | `chooseAiTrump()` / `scoreSuit()` — weights `kLengthWeight` (3), `kTenBonus` (2.5) and the high-card table; see 5.6 |
 | AI card play | `chooseAiCard()` — Easy (seeded random), Normal (conservative default), Hard (+ partner/trump sense, #16); #39 will add memory and trump-cuts |
 | Hint button | `GameSession::hintCard()` (#10) reuses `chooseAiCard()` with a copied RNG; `hint` event routes only to the asking seat |

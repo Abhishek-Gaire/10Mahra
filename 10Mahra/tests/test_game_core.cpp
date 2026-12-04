@@ -912,7 +912,7 @@ TEST_CASE("rules defaults keep the original house game and reject bad values") {
     CHECK(r.rotation == DealerRotation::House);
     CHECK_FALSE(r.mustHoldTrumpSuit);
     CHECK(r.tie == TieRule::SameDealer);
-    CHECK(r.matchTarget == 0);
+    CHECK(r.matchTarget == 4);
     CHECK(r.requireFaceCard);            // on by default
     const nlohmann::json j = r.toJson();
     CHECK(Rules::fromJson(j).toJson() == j);
@@ -925,7 +925,7 @@ TEST_CASE("rules defaults keep the original house game and reject bad values") {
     const Rules fixed = Rules::fromJson(bad);
     CHECK(fixed.startingDealer == 3);
     CHECK(fixed.rotation == DealerRotation::House);
-    CHECK(fixed.matchTarget == 0);
+    CHECK(fixed.matchTarget == 4);
     CHECK_FALSE(fixed.mustHoldTrumpSuit);
 }
 
@@ -1044,6 +1044,9 @@ TEST_CASE("first-to-N match ends at the target and a sweep counts as one win") {
 
 TEST_CASE("round history is recorded, bounded and carried by snapshots") {
     GameSession g;
+    Rules unlimited;
+    unlimited.matchTarget = 0;
+    g.setRules(unlimited);
     g.setHumanSeats({false, false, false, false});
     std::vector<nlohmann::json> events;
     g.newGame(events);                       // all AI finishes round 1 at once
@@ -1132,7 +1135,7 @@ TEST_CASE("old snapshots load with house rules and an empty match") {
     REQUIRE(restored.fromJson(old));
     CHECK(restored.history().empty());
     CHECK(restored.rules().startingDealer == 3);
-    CHECK(restored.rules().matchTarget == 0);
+    CHECK(restored.rules().matchTarget == 4);
     CHECK(restored.matchWins(0) == 0);
     CHECK_FALSE(restored.matchOver());
 }
