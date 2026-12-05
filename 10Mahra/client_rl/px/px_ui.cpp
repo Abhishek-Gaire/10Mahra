@@ -66,7 +66,8 @@ const Dict EN = {
     {"tablesTitle","Tables on your network"},{"scanning","Scanning for tables…"},
     {"reconnecting","Reconnecting…"},{"turnSeconds","s"},
     {"btHost","BLUETOOTH HOST"},{"btDevices","Bluetooth devices"},
-    {"btNone","No paired devices"},{"btHosting","Hosting over Bluetooth"}};
+    {"btNone","No paired devices"},{"btHosting","Hosting over Bluetooth"},
+    {"comingSoon","Coming soon"},{"hotspotSoon","HOTSPOT · COMING SOON"}};
 const Dict NE = {
     {"secAudio","AUDIO"},{"secGame","GAME"},{"secPlayers","PLAYERS"},{"secRules","RULES"},{"secAI","AI"},{"resetAsk","Reset all settings to defaults?"},
     {"play","खेल सुरु"},{"singlePlayer","एक खेलाडी"},{"localMulti","स्थानीय मल्टिप्लेयर"},{"spSub","तपाईं र कम्प्युटर साथी बनाम २ कम्प्युटर"},{"lmSub","वाइफाइ, हटस्पट वा ब्लुटुथमा साथीहरूसँग खेल्नुहोस्"},{"hintHost","साथीहरूका लागि ठेगाना र QR कोड देखाउनुहोस्"},{"hintJoin","कोड हाल्नुहोस् वा नेटवर्कमा टेबल छान्नुहोस्"},{"hintBt","ब्लुटुथमा टेबल होस्ट गर्नुहोस्"},{"hintLobby","सिट छान्नुहोस् र खेल सुरु गर्नुहोस्"},{"join","जोड्नुहोस्"},{"howTo","कसरी खेल्ने"},{"settings","सेटिङ"},{"stats","तथ्याङ्क"},{"back","← फर्कनुहोस्"},{"leave","खेल छोड्नुहोस्"},{"leaveTitle","खेल छोड्नुहोस्?"},
@@ -99,7 +100,9 @@ const Dict NE = {
     {"tablesTitle","तपाईंको नेटवर्कमा भएका टेबलहरू"},{"scanning","टेबलहरू खोज्दै…"},
     {"reconnecting","पुन: जोड्दै…"},{"turnSeconds","से."},
     {"btHost","ब्लुटुथ होस्ट"},{"btDevices","ब्लुटुथ उपकरणहरू"},
-    {"btNone","कुनै जोडिएको उपकरण छैन"},{"btHosting","ब्लुटुथमा होस्ट गर्दै"}};
+    {"btNone","कुनै जोडिएको उपकरण छैन"},{"btHosting","ब्लुटुथमा होस्ट गर्दै"},
+    // Temporary labels: kept in Latin until the atlas is regenerated.
+    {"comingSoon","Coming soon"},{"hotspotSoon","HOTSPOT · COMING SOON"}};
 bool g_ne = false;
 static Palette g_pal;
 // #22: inset-free area (design px), copied from Ui::safe at the start of every draw.
@@ -378,7 +381,7 @@ void Ui::home() {
         backButton(hits, "btn-multi-back", M);
         struct Item { const char* id; const char* key; const char* hint; char suit; };
         const Item all[4] = { { "btn-host", "host", "hintHost", 'S' }, { "btn-join", "join", "hintJoin", 'H' },
-                              { "btn-bt-host", "btHost", "hintBt", 'D' }, { "btn-mp-lobby", "lobby", "hintLobby", 'C' } };
+                              { "btn-bt-host", "btHost", "comingSoon", 'D' }, { "btn-mp-lobby", "lobby", "hintLobby", 'C' } };
         Item items[4]; int n = 0;
         for (int i = 0; i < 4; ++i) if (i != 2 || S->btAvailable) items[n++] = all[i];
         const float pw = clampf(W * .46f, 420.f, 620.f), pad = clampf(W * .018f, 14.f, 24.f), inner = pw - 4 - 2 * pad;
@@ -1232,17 +1235,9 @@ void Ui::hostPanel(float x, float y, float pw, float maxQr) {
     }
     // #34: hotspot status / setup steps. kind: 0 heading, 1 step or info, 2 warning.
     struct HRow { std::string text, value; int kind; std::vector<std::string> lines; float h = 0; };
+    // Hotspot hosting is not enabled yet; say so instead of the setup steps.
     std::vector<HRow> rows;
-    if (S->hotspotActive) {
-        rows.push_back({ t("hotspotOn"), "", 0, {}, 0 });
-        const std::string ip = S->hotspotIp.empty() ? S->hostIp : S->hotspotIp;
-        if (!ip.empty()) rows.push_back({ t("hotspotIp"), ip, 1, {}, 0 });
-    } else {
-        rows.push_back({ t("hotspotOff"), "", 0, {}, 0 });
-        rows.push_back({ t("hotspotStep1"), "", 1, {}, 0 });
-        rows.push_back({ t("hotspotStep2"), "", 1, {}, 0 });
-        rows.push_back({ t("hotspotStep3"), "", 1, {}, 0 });
-    }
+    rows.push_back({ t("hotspotSoon"), "", 0, {}, 0 });
     rows.push_back({ t("hotspotWarn"), "", 2, {}, 0 });
     const float stepX = 40.f;
     float hotH = 0;
@@ -1361,10 +1356,10 @@ void Ui::hostPanel(float x, float y, float pw, float maxQr) {
             yy += bh;
         } else if (r.kind == 0) {
             float ly = yy;
-            for (const auto& l : r.lines) { textCenter(l, smallB, cx, ly, C(S->hotspotActive ? g_pal.cyan : g_pal.cream)); ly += lh("Ag", small) + 1; }
+            for (const auto& l : r.lines) { textCenter(l, smallB, cx, ly, C(g_pal.cream)); ly += lh("Ag", small) + 1; }
             yy += r.h;
         } else {                                                        // steps: left-aligned so they read as a list
-            const bool numberedStep = !S->hotspotActive && r.kind == 1;
+            const bool numberedStep = r.kind == 1;
             if (numberedStep) {
                 ++hotspotStep;
                 DrawCircle(snap(lx + 16), snap(yy + lh("Ag", small) / 2.f), 10.f, C(g_pal.gold, .2f));
@@ -1406,9 +1401,9 @@ void Ui::join() {
     auto boxH = [&](const std::string& head, int n, const std::string& empty) {
         return 14.f + lh(head, sec) + 10.f + (n > 0 ? n * (rowH + rowGap) - rowGap : (float)lh(empty, hint)) + 14.f; };
     const int nT = std::min<int>(3, (int)S->tables.size());
-    const int nB = std::min<int>(3, (int)S->btDevices.size());
     const float tablesH = boxH(t("tablesTitle"), nT, t("scanning"));
-    const float btH = S->btAvailable ? boxH(t("btDevices"), nB, t("btNone")) : 0.f;
+    // Bluetooth join is not enabled yet: the section only says so.
+    const float btH = S->btAvailable ? boxH(t("btDevices"), 0, t("comingSoon")) : 0.f;
     const float needed = 24 + lh(t("joinTitle"), hs) + 12 + hintLines.size() * lh("Ag", hint) + 16 + lh(t("joinAddress"), lab) + 8 + fh + 20 + bh
                        + 20 + tablesH + (S->btAvailable ? 12 + btH : 0.f) + 24;
     const float ph = clampf(needed, 340, H * .96f);
@@ -1524,10 +1519,11 @@ void Ui::join() {
     // #33: tables heard over UDP, tap one to join without typing an address.
     section(t("tablesTitle"), nT, t("scanning"), true, "jt", [&](int i) {
         return std::make_pair(S->tables[i].label, S->tables[i].host + ":" + std::to_string(S->tables[i].port)); });
-    // #35: paired Bluetooth devices on Android; tap one to join over RFCOMM.
+    // Bluetooth join is coming soon; the underlying RFCOMM path stays in the
+    // codebase, but the UI does not offer it yet.
     if (S->btAvailable) {
         yy += 12;
-        section(t("btDevices"), nB, t("btNone"), false, "jb", [&](int i) {
+        section(t("btDevices"), 0, t("comingSoon"), false, "jb", [&](int i) {
             return std::make_pair(S->btDevices[i].label, S->btDevices[i].host); });
     }
 }

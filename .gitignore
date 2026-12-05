@@ -47,3 +47,5 @@ android/app/.cxx/
 android/local.properties
 REMAINING_STEPS.md
 raylib_issue_evidence/
+upload-keystore.jks
+keystore.properties

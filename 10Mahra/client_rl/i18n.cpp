@@ -103,6 +103,8 @@ const Table kEnglish = {
     {"hintBt", "Host a table over Bluetooth"},
     {"hintLobby", "Choose seats and start the game"},
     {"btHost", "BLUETOOTH HOST"},
+    // Hotspot and Bluetooth are temporarily labelled as upcoming features.
+    {"comingSoon", "Coming soon"}, {"hotspotSoon", "HOTSPOT · COMING SOON"},
     {"joinHint", "Enter the host's IP or a short code, then connect:"},
     {"joinAddress", "IP / CODE"}, {"joinConnect", "CONNECT"},
     {"joinBad", "Invalid address or code"}, {"joinConnecting", "Connecting…"},
@@ -218,6 +220,8 @@ const Table kNepali = {
     {"hintBt", "ब्लुटुथमा टेबल होस्ट गर्नुहोस्"},
     {"hintLobby", "सिट छान्नुहोस् र खेल सुरु गर्नुहोस्"},
     {"btHost", "ब्लुटुथ होस्ट"},
+    // Latin on purpose: the Devanagari atlas has to be regenerated for new Nepali text.
+    {"comingSoon", "Coming soon"}, {"hotspotSoon", "HOTSPOT · COMING SOON"},
     {"joinHint", "होस्टको IP वा छोटो कोड लेख्नुहोस्, त्यसपछि जडान गर्नुहोस्:"},
     {"joinAddress", "IP / कोड"}, {"joinConnect", "जडान गर्नुहोस्"},
     {"joinBad", "ठेगाना वा कोड मान्य छैन"}, {"joinConnecting", "जडान हुँदैछ…"},

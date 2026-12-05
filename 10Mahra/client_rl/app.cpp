@@ -1506,7 +1506,8 @@ void App::handlePxInput(const Pointer& p) {
                 CheckCollisionPointRec(p.pos, hit.r)) {
                 soundBank().play(SoundKind::UiClick,
                                  static_cast<float>(state_.settings().sfx) * 0.6f);
-                hostBluetooth();
+                // Bluetooth hosting is not enabled yet; keep the code path for later.
+                showToast(tr(state_.settings().language, "comingSoon"));
                 return;
             }
 #endif
@@ -1517,11 +1518,6 @@ void App::handlePxInput(const Pointer& p) {
                 joinOpen_ = true;
                 joinFocus_ = true;
                 joinText_.clear();
-#ifdef PLATFORM_ANDROID
-                // The Join list shows paired Bluetooth devices: ask for the
-                // Nearby devices permission here, the first time it is needed.
-                if (btAvailable_) nepali::rl::android::requestBluetoothPermissions();
-#endif
                 return;
             }
         }

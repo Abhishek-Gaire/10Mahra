@@ -95,7 +95,8 @@ struct UiState {
     bool hasHost = false;
     std::string hostIp, hostUrl;
     int hostTcpPort = 8081;
-    // #34: personal-hotspot status shown in the same card.
+    // #34: hotspot detection is still fed by the app, but the card currently
+    // shows "coming soon" until hotspot hosting is enabled again.
     bool hotspotActive = false;
     std::string hotspotIp;
     // #24: local-only Join screen (never a host scene).
@@ -103,7 +104,8 @@ struct UiState {
     bool joinFocus = false;
     // #33: LAN tables advertised by hosts; drawn under the address field.
     std::vector<JoinTable> tables;
-    // #35: Android-only Bluetooth options (empty on desktop builds).
+    // #35: Android-only Bluetooth options (empty on desktop builds). The UI
+    // currently labels the feature as coming soon; the data is kept for later.
     bool btAvailable = false;
     std::vector<JoinTable> btDevices;
     std::vector<CardPose> poses;                                 // #18 animation seam
