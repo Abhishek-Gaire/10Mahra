@@ -180,4 +180,4 @@ jobs:
         run: rm -f dist/*.aab
       - uses: softprops/action-gh-release@v3
         with:
-          files: dist/*
+          files: dist/**
