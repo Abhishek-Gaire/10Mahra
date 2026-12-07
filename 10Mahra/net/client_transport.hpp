@@ -21,6 +21,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "socket_compat.hpp"
 #include "transport.hpp"
 
 namespace nepali {
@@ -61,9 +62,9 @@ private:
     static constexpr int kStaleMs = 20000;     // #41: drop a silent host
 
     void run();
-    int openSocket();                        // -1 on failure
-    bool recvAvailable(int fd, std::string& inBuf);
-    void flushOut(int fd);
+    sock::handle openSocket();               // sock::invalid on failure
+    bool recvAvailable(sock::handle fd, std::string& inBuf);
+    void flushOut(sock::handle fd);
     bool decodeInto(std::string& inBuf);  // false on protocol error
     void queueEvent(TransportEvent event);
     void queueHeartbeat();  // #41: framed {"type":"ping"} on the network thread
@@ -73,7 +74,7 @@ private:
 
     std::atomic<bool> running_{false};
     std::atomic<bool> connected_{false};
-    std::atomic<int> fd_{-1};
+    std::atomic<sock::handle> fd_{sock::invalid};
     std::thread thread_;
 
     mutable std::mutex outMutex_;

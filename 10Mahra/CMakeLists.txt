@@ -7,6 +7,11 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 enable_testing()  # #40/#36: ctest runs core, transport tests + a simulator smoke run
 find_package(Threads REQUIRED)
 
+# Winsock is needed by every target that touches the socket layer (#48).
+if(WIN32)
+    link_libraries(ws2_32)
+endif()
+
 # Brand icons live once at the repo root (assets/icons/) and are shared by all
 # platforms; no copies are kept inside each target.
 get_filename_component(NEPALI_REPO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
@@ -81,6 +86,14 @@ if(NEPALI_BUILD_RAYLIB)
     set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
     set(BUILD_GAMES OFF CACHE BOOL "" FORCE)
     add_subdirectory(third_party/raylib EXCLUDE_FROM_ALL)
+
+    if(WIN32)
+        # raylib.h and the Win32 headers both define Rectangle/CloseWindow/
+        # ShowCursor/DrawText. Our targets (tests included) only need the
+        # raylib versions; raylib's own sources are configured above and keep
+        # their own platform defines.
+        add_compile_definitions(NOGDI NOUSER NOMINMAX WIN32_LEAN_AND_MEAN)
+    endif()
 
     add_executable(nepali_rl_client
         client_rl/main.cpp
@@ -206,11 +219,16 @@ if(NEPALI_BUILD_RAYLIB)
 
     if(WIN32)
         # Windows exe icon: app.rc references app.ico in the same directory.
-        configure_file("${NEPALI_ICON_ROOT}/windows/app.ico"
-                       "${CMAKE_CURRENT_BINARY_DIR}/app.ico" COPYONLY)
-        configure_file("${NEPALI_ICON_ROOT}/windows/app.rc"
-                       "${CMAKE_CURRENT_BINARY_DIR}/app.rc" COPYONLY)
-        target_sources(nepali_rl_client PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/app.rc")
+        # Cross builds without a resource compiler can turn this off; the
+        # release CI (MSVC) keeps it on.
+        option(NEPALI_WINDOWS_ICON "Embed the Windows .rc icon" ON)
+        if(NEPALI_WINDOWS_ICON)
+            configure_file("${NEPALI_ICON_ROOT}/windows/app.ico"
+                           "${CMAKE_CURRENT_BINARY_DIR}/app.ico" COPYONLY)
+            configure_file("${NEPALI_ICON_ROOT}/windows/app.rc"
+                           "${CMAKE_CURRENT_BINARY_DIR}/app.rc" COPYONLY)
+            target_sources(nepali_rl_client PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/app.rc")
+        endif()
     endif()
 endif()
 

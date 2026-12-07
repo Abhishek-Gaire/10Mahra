@@ -43,7 +43,9 @@ int main(int argc, char** argv) {
 
     std::signal(SIGINT, [](int) { g_running.store(false); });
     std::signal(SIGTERM, [](int) { g_running.store(false); });
+#ifndef _WIN32
     std::signal(SIGPIPE, SIG_IGN);
+#endif
 
     ClientTransport client(host, port);
     if (!client.start()) {

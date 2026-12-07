@@ -1,22 +1,8 @@
 // net/client_transport.cpp — non-blocking client TCP for native clients (#29).
 #include "client_transport.hpp"
 
-#include <cerrno>
 #include <chrono>
 #include <utility>
-
-#include <fcntl.h>
-#include <netdb.h>
-#include <poll.h>
-#include <sys/socket.h>
-#include <sys/types.h>
-#include <unistd.h>
-
-// BSD/macOS have SO_NOSIGPIPE instead; the fallback keeps this file portable
-// enough for the desktop builds in #48.
-#ifndef MSG_NOSIGNAL
-#define MSG_NOSIGNAL 0
-#endif
 
 namespace nepali {
 
@@ -37,8 +23,8 @@ bool ClientTransport::start() {
 void ClientTransport::stop() {
     running_.store(false);
     if (thread_.joinable()) thread_.join();
-    const int fd = fd_.exchange(-1);
-    if (fd >= 0) ::close(fd);
+    const sock::handle fd = fd_.exchange(sock::invalid);
+    if (sock::valid(fd)) sock::closeSocket(fd);
 }
 
 bool ClientTransport::send(const nlohmann::json& msg) {
@@ -72,79 +58,78 @@ void ClientTransport::queueHeartbeat() {
     outBuf_ += encodeFrame(payload);
 }
 
-int ClientTransport::openSocket() {
+sock::handle ClientTransport::openSocket() {
+    sock::ensureInit();
     addrinfo hints{};
     hints.ai_family = AF_INET;
     hints.ai_socktype = SOCK_STREAM;
     addrinfo* res = nullptr;
     const std::string service = std::to_string(port_);
     if (::getaddrinfo(host_.c_str(), service.c_str(), &hints, &res) != 0 || !res)
-        return -1;
+        return sock::invalid;
 
-    const int fd = ::socket(res->ai_family, res->ai_socktype, res->ai_protocol);
-    if (fd < 0) {
+    sock::handle fd = ::socket(res->ai_family, res->ai_socktype, res->ai_protocol);
+    if (!sock::valid(fd)) {
         ::freeaddrinfo(res);
-        return -1;
+        return sock::invalid;
     }
-#ifdef __APPLE__
-    int noSigPipe = 1;  // macOS has no MSG_NOSIGNAL
-    ::setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &noSigPipe, sizeof noSigPipe);
-#endif
-    const int flags = ::fcntl(fd, F_GETFL, 0);
-    ::fcntl(fd, F_SETFL, flags | O_NONBLOCK);
+    sock::setNoSigPipe(fd);
+    sock::setNonBlocking(fd);
 
-    int rc = ::connect(fd, res->ai_addr, res->ai_addrlen);
+    int rc = ::connect(fd, res->ai_addr, static_cast<sock::length>(res->ai_addrlen));
     ::freeaddrinfo(res);
 
-    if (rc < 0 && errno == EINPROGRESS) {
-        pollfd pfd{};
+    if (rc < 0 && sock::inProgress(sock::lastError())) {
+        sock::pollfd_t pfd{};
         pfd.fd = fd;
         pfd.events = POLLOUT;
-        const int pr = ::poll(&pfd, 1, kConnectTimeoutMs);
+        const int pr = sock::poll(&pfd, 1, kConnectTimeoutMs);
         if (pr <= 0) {  // timeout or poll error
-            ::close(fd);
-            return -1;
+            sock::closeSocket(fd);
+            return sock::invalid;
         }
         int soError = 0;
-        socklen_t len = sizeof soError;
-        if (::getsockopt(fd, SOL_SOCKET, SO_ERROR, &soError, &len) < 0 || soError != 0) {
-            ::close(fd);
-            return -1;
+        sock::length len = sizeof soError;
+        if (::getsockopt(fd, SOL_SOCKET, SO_ERROR, reinterpret_cast<char*>(&soError), &len) < 0 || soError != 0) {
+            sock::closeSocket(fd);
+            return sock::invalid;
         }
         rc = 0;
     }
     if (rc < 0) {
-        ::close(fd);
-        return -1;
+        sock::closeSocket(fd);
+        return sock::invalid;
     }
     return fd;
 }
 
-bool ClientTransport::recvAvailable(int fd, std::string& inBuf) {
+bool ClientTransport::recvAvailable(sock::handle fd, std::string& inBuf) {
     char buf[4096];
     while (true) {
-        const ssize_t n = ::recv(fd, buf, sizeof buf, 0);
+        const auto n = ::recv(fd, buf, static_cast<sock::buffer_size>(sizeof buf), 0);
         if (n > 0) {
             inBuf.append(buf, static_cast<std::size_t>(n));
             continue;
         }
         if (n == 0) return false;  // peer closed cleanly
-        if (errno == EINTR) continue;
-        if (errno == EAGAIN || errno == EWOULDBLOCK) return true;
+        const int e = sock::lastError();
+        if (sock::interrupted(e)) continue;
+        if (sock::wouldBlock(e)) return true;
         return false;
     }
 }
 
-void ClientTransport::flushOut(int fd) {
+void ClientTransport::flushOut(sock::handle fd) {
     std::lock_guard<std::mutex> lock(outMutex_);
     while (!outBuf_.empty()) {
-        const ssize_t n = ::send(fd, outBuf_.data(), outBuf_.size(), MSG_NOSIGNAL);
+        const auto n = ::send(fd, outBuf_.data(),
+                              static_cast<sock::buffer_size>(outBuf_.size()), sock::sendFlags());
         if (n > 0) {
             outBuf_.erase(0, static_cast<std::size_t>(n));
             continue;
         }
-        if (n < 0 && errno == EINTR) continue;
-        return;  // EAGAIN: poll() will call us again; real error: POLLIN/HUP ends the loop
+        if (n < 0 && sock::interrupted(sock::lastError())) continue;
+        return;  // would-block: poll() will call us again; real error ends the loop
     }
 }
 
@@ -161,8 +146,8 @@ bool ClientTransport::decodeInto(std::string& inBuf) {
 }
 
 void ClientTransport::run() {
-    const int fd = openSocket();
-    if (fd < 0) {
+    const sock::handle fd = openSocket();
+    if (!sock::valid(fd)) {
         connected_.store(false);
         if (running_.load())
             queueEvent({TransportEventKind::Disconnected, kHostPeer, ""});
@@ -186,13 +171,13 @@ void ClientTransport::run() {
             haveOut = !outBuf_.empty();
         }
 
-        pollfd pfd{};
+        sock::pollfd_t pfd{};
         pfd.fd = fd;
         pfd.events = POLLIN | (haveOut ? POLLOUT : 0);
-        const int rc = ::poll(&pfd, 1, kPollTimeoutMs);
+        const int rc = sock::poll(&pfd, 1, kPollTimeoutMs);
         if (!running_.load()) break;
         if (rc < 0) {
-            if (errno == EINTR) continue;
+            if (sock::interrupted(sock::lastError())) continue;
             break;
         }
         if (rc > 0) {

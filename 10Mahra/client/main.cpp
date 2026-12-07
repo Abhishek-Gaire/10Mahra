@@ -64,7 +64,9 @@ int main(int argc, char** argv) {
 
     std::signal(SIGINT, [](int) { g_running = 0; });
     std::signal(SIGTERM, [](int) { g_running = 0; });
+#ifndef _WIN32
     std::signal(SIGPIPE, SIG_IGN);  // a closed tab must not kill the server
+#endif
 
     std::string html;
     if (!htmlPath.empty()) {

@@ -14,7 +14,6 @@
 #include <nlohmann/json.hpp>
 
 #include "game_room.hpp"
-#include "net_util.hpp"
 #include "tcp_transport.hpp"
 #include "transport.hpp"
 
@@ -41,7 +40,7 @@ public:
 
 private:
     struct Conn {
-        int fd = -1;
+        sock::handle fd = sock::invalid;
         bool ws = false;                    // upgraded to WebSocket?
         bool dead = false;
         bool closeAfterFlush = false;       // plain HTTP: respond then close
@@ -66,7 +65,7 @@ private:
     PeerId nextPeerId_ = 1;
     int port_;
     std::string html_;
-    int listenFd_ = -1;
+    sock::handle listenFd_ = sock::invalid;
     std::vector<Conn> conns_;
     int tcpPort_ = 0;
     std::unique_ptr<TcpTransport> tcp_;

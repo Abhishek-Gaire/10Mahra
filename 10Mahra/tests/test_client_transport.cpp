@@ -12,7 +12,7 @@
 #include <thread>
 #include <vector>
 
-#include <sys/select.h>
+#include "socket_compat.hpp"
 
 #include "client_transport.hpp"
 #include "tcp_transport.hpp"
@@ -87,7 +87,7 @@ struct ServerHarness {
         FD_ZERO(&rfds);
         FD_ZERO(&wfds);
         FD_SET(net.fd(), &rfds);
-        int maxFd = net.fd();
+        int maxFd = static_cast<int>(net.fd());
         net.addToFdSets(rfds, wfds, maxFd);
         timeval tv{0, 0};
         if (::select(maxFd + 1, &rfds, &wfds, nullptr, &tv) <= 0) return;

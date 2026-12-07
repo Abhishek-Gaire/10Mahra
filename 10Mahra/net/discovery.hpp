@@ -17,16 +17,7 @@
 
 #include <nlohmann/json.hpp>
 
-#ifdef _WIN32
-#include <winsock2.h>
-#include <ws2tcpip.h>
-#else
-#include <arpa/inet.h>
-#include <netinet/in.h>
-#include <poll.h>
-#include <sys/socket.h>
-#include <unistd.h>
-#endif
+#include "socket_compat.hpp"
 
 namespace nepali {
 
@@ -43,11 +34,20 @@ struct DiscoveredTable {
 
 namespace discovery_detail {
 #ifdef _WIN32
+using Socket = SOCKET;
 using SocketSize = int;
 #else
+using Socket = int;
 using SocketSize = ssize_t;
 #endif
-inline void closeSocket(int fd) {
+inline bool validSocket(Socket fd) {
+#ifdef _WIN32
+    return fd != INVALID_SOCKET;
+#else
+    return fd >= 0;
+#endif
+}
+inline void closeSocket(Socket fd) {
 #ifdef _WIN32
     ::closesocket(fd);
 #else
@@ -92,8 +92,8 @@ private:
         WSADATA wsa;
         ::WSAStartup(MAKEWORD(2, 2), &wsa);
 #endif
-        const int fd = ::socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
-        if (fd < 0) { running_.store(false); return; }
+        const discovery_detail::Socket fd = ::socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+        if (!discovery_detail::validSocket(fd)) { running_.store(false); return; }
         int on = 1;
         ::setsockopt(fd, SOL_SOCKET, SO_BROADCAST,
                      reinterpret_cast<const char*>(&on), sizeof on);
@@ -107,7 +107,7 @@ private:
                                         {"v", kDiscoveryVersion},
                                         {"name", name_}, {"port", port_}};
             const std::string payload = msg.dump();
-            ::sendto(fd, payload.data(), payload.size(), 0,
+            ::sendto(fd, payload.data(), static_cast<int>(payload.size()), 0,
                      reinterpret_cast<const sockaddr*>(&addr), sizeof addr);
             for (int waited = 0; waited < intervalMs_ && running_.load(); waited += 50)
                 std::this_thread::sleep_for(std::chrono::milliseconds(50));
@@ -166,8 +166,8 @@ private:
         WSADATA wsa;
         ::WSAStartup(MAKEWORD(2, 2), &wsa);
 #endif
-        const int fd = ::socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
-        if (fd < 0) { running_.store(false); return; }
+        const discovery_detail::Socket fd = ::socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+        if (!discovery_detail::validSocket(fd)) { running_.store(false); return; }
         int on = 1;
         ::setsockopt(fd, SOL_SOCKET, SO_REUSEADDR,
                      reinterpret_cast<const char*>(&on), sizeof on);
@@ -183,7 +183,9 @@ private:
 
         while (running_.load()) {
 #ifdef _WIN32
-            pollfd pfd{fd, POLLIN, 0};
+            WSAPOLLFD pfd{};
+            pfd.fd = fd;
+            pfd.events = POLLIN;
             const int rc = ::WSAPoll(&pfd, 1, 200);
 #else
             pollfd pfd{};
@@ -200,7 +202,7 @@ private:
 #else
             socklen_t fromLen = sizeof from;
 #endif
-            const discovery_detail::SocketSize n = ::recvfrom(fd, buf, sizeof buf, 0,
+            const discovery_detail::SocketSize n = ::recvfrom(fd, buf, static_cast<int>(sizeof buf), 0,
                                          reinterpret_cast<sockaddr*>(&from), &fromLen);
             if (n <= 0) continue;
             const auto msg = nlohmann::json::parse(std::string(buf, static_cast<std::size_t>(n)),

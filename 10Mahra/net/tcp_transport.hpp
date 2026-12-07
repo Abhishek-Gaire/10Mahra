@@ -10,8 +10,7 @@
 #include <string>
 #include <vector>
 
-#include <sys/select.h>
-
+#include "socket_compat.hpp"
 #include "transport.hpp"
 
 namespace nepali {
@@ -23,7 +22,7 @@ public:
 
     bool start();
     void stop();                // close the listener and every client socket               // create a non-blocking listening socket
-    int fd() const { return listenFd_; }
+    sock::handle fd() const { return listenFd_; }
     int boundPort() const;       // actual port after start() (port 0 = ephemeral)
 
     void onReadable();          // accept new clients on the listening socket
@@ -43,7 +42,7 @@ public:
 private:
     struct Conn {
         PeerId peer = kInvalidPeer;
-        int fd = -1;
+        sock::handle fd = sock::invalid;
         std::string inBuf;
         std::string outBuf;
         bool dead = false;
@@ -56,7 +55,7 @@ private:
     Conn* find(PeerId peer);
 
     int port_;
-    int listenFd_ = -1;
+    sock::handle listenFd_ = sock::invalid;
     std::function<PeerId()> allocate_;
     std::vector<Conn> conns_;
 };

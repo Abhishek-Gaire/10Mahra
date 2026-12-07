@@ -2,15 +2,8 @@
 #include "tcp_transport.hpp"
 
 #include <algorithm>
-#include <cerrno>
 #include <cstdio>
 #include <utility>
-
-#include <fcntl.h>
-#include <netinet/in.h>
-#include <sys/socket.h>
-#include <sys/types.h>
-#include <unistd.h>
 
 namespace nepali {
 
@@ -18,43 +11,44 @@ TcpTransport::TcpTransport(int port, std::function<PeerId()> allocate)
     : port_(port), allocate_(std::move(allocate)) {}
 
 bool TcpTransport::start() {
+    sock::ensureInit();
     listenFd_ = ::socket(AF_INET, SOCK_STREAM, 0);
-    if (listenFd_ < 0) return false;
+    if (!sock::valid(listenFd_)) return false;
     int one = 1;
-    ::setsockopt(listenFd_, SOL_SOCKET, SO_REUSEADDR, &one, sizeof one);
+    ::setsockopt(listenFd_, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<const char*>(&one), sizeof one);
+    sock::setNoSigPipe(listenFd_);
 
     sockaddr_in addr{};
     addr.sin_family = AF_INET;
     addr.sin_addr.s_addr = htonl(INADDR_ANY);
     addr.sin_port = htons(static_cast<uint16_t>(port_));
-    if (::bind(listenFd_, reinterpret_cast<sockaddr*>(&addr), sizeof addr) < 0) {
-        ::close(listenFd_);
-        listenFd_ = -1;
+    if (::bind(listenFd_, reinterpret_cast<sockaddr*>(&addr), static_cast<sock::length>(sizeof addr)) < 0) {
+        sock::closeSocket(listenFd_);
+        listenFd_ = sock::invalid;
         return false;
     }
     if (::listen(listenFd_, 16) < 0) {
-        ::close(listenFd_);
-        listenFd_ = -1;
+        sock::closeSocket(listenFd_);
+        listenFd_ = sock::invalid;
         return false;
     }
-    int flags = ::fcntl(listenFd_, F_GETFL, 0);
-    ::fcntl(listenFd_, F_SETFL, flags | O_NONBLOCK);
+    sock::setNonBlocking(listenFd_);
     return true;
 }
 
 void TcpTransport::stop() {
     for (auto& c : conns_) closeConn(c);  // notifies Disconnected per client
     conns_.clear();
-    if (listenFd_ >= 0) {
-        ::close(listenFd_);
-        listenFd_ = -1;
+    if (sock::valid(listenFd_)) {
+        sock::closeSocket(listenFd_);
+        listenFd_ = sock::invalid;
     }
 }
 
 int TcpTransport::boundPort() const {
-    if (listenFd_ < 0) return 0;
+    if (!sock::valid(listenFd_)) return 0;
     sockaddr_in addr{};
-    socklen_t len = sizeof addr;
+    sock::length len = sizeof addr;
     if (::getsockname(listenFd_, reinterpret_cast<sockaddr*>(&addr), &len) < 0)
         return 0;
     return ntohs(addr.sin_port);
@@ -62,10 +56,10 @@ int TcpTransport::boundPort() const {
 
 void TcpTransport::acceptNew() {
     while (true) {
-        int fd = ::accept(listenFd_, nullptr, nullptr);
-        if (fd < 0) return;
-        int flags = ::fcntl(fd, F_GETFL, 0);
-        ::fcntl(fd, F_SETFL, flags | O_NONBLOCK);
+        sock::handle fd = ::accept(listenFd_, nullptr, nullptr);
+        if (!sock::valid(fd)) return;
+        sock::setNonBlocking(fd);
+        sock::setNoSigPipe(fd);
         Conn c;
         c.fd = fd;
         c.peer = allocate_ ? allocate_() : static_cast<PeerId>(conns_.size() + 1);
@@ -82,13 +76,15 @@ TcpTransport::Conn* TcpTransport::find(PeerId peer) {
 
 void TcpTransport::flush(Conn& c) {
     while (!c.outBuf.empty()) {
-        ssize_t n = ::send(c.fd, c.outBuf.data(), c.outBuf.size(), MSG_NOSIGNAL);
+        const auto n = ::send(c.fd, c.outBuf.data(),
+                              static_cast<sock::buffer_size>(c.outBuf.size()), sock::sendFlags());
         if (n > 0) {
             c.outBuf.erase(0, static_cast<std::size_t>(n));
             continue;
         }
-        if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) return;
-        if (n < 0 && errno == EINTR) continue;
+        const int e = sock::lastError();
+        if (n < 0 && sock::wouldBlock(e)) return;
+        if (n < 0 && sock::interrupted(e)) continue;
         closeConn(c);
         return;
     }
@@ -98,8 +94,8 @@ void TcpTransport::closeConn(Conn& c) {
     if (c.dead) return;
     const PeerId peer = c.peer;
     c.dead = true;
-    if (c.fd >= 0) ::close(c.fd);
-    c.fd = -1;
+    if (sock::valid(c.fd)) sock::closeSocket(c.fd);
+    c.fd = sock::invalid;
     notify({TransportEventKind::Disconnected, peer, ""});
 }
 
@@ -110,14 +106,15 @@ void TcpTransport::onReadable() {
 void TcpTransport::readConn(Conn& c) {
     char buf[4096];
     while (true) {
-        ssize_t n = ::recv(c.fd, buf, sizeof buf, 0);
+        const auto n = ::recv(c.fd, buf, static_cast<sock::buffer_size>(sizeof buf), 0);
         if (n > 0) {
             c.inBuf.append(buf, static_cast<std::size_t>(n));
             continue;
         }
+        const int e = sock::lastError();
         if (n == 0) { closeConn(c); return; }
-        if (errno == EAGAIN || errno == EWOULDBLOCK) break;
-        if (errno == EINTR) continue;
+        if (sock::wouldBlock(e)) break;
+        if (sock::interrupted(e)) continue;
         closeConn(c);
         return;
     }
@@ -140,10 +137,10 @@ void TcpTransport::onWritable() {
 
 void TcpTransport::addToFdSets(fd_set& rfds, fd_set& wfds, int& maxFd) const {
     for (const auto& c : conns_) {
-        if (c.dead || c.fd < 0) continue;
+        if (c.dead || !sock::valid(c.fd)) continue;
         FD_SET(c.fd, &rfds);
         if (!c.outBuf.empty()) FD_SET(c.fd, &wfds);
-        if (c.fd > maxFd) maxFd = c.fd;
+        if (static_cast<int>(c.fd) > maxFd) maxFd = static_cast<int>(c.fd);
     }
 }
 
