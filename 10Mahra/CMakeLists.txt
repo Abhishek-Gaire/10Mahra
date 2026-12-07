@@ -307,4 +307,38 @@ if(UNIX AND NOT APPLE)
             DESTINATION share/icons)
 endif()
 
+# #48: installable desktop client. Assets live under share/10mahra so the
+# client's executable-relative lookup finds them after installation.
+if(NEPALI_BUILD_RAYLIB)
+    include(GNUInstallDirs)
+    install(TARGETS nepali_rl_client RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+    install(DIRECTORY client_rl/assets
+            DESTINATION ${CMAKE_INSTALL_DATADIR}/10mahra/client_rl)
+endif()
+
+# #48: DEB/RPM (and a tarball) through CPack; AppImage is built by
+# tools/make_appimage.sh.
+set(CPACK_PACKAGE_NAME "10mahra")
+set(CPACK_PACKAGE_VENDOR "Abhishek Gaire")
+set(CPACK_PACKAGE_CONTACT "Abhishek Gaire")
+set(CPACK_PACKAGE_VERSION "1.0.0")
+set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Nepali trick-taking card game (10 Mahra)")
+set(CPACK_PACKAGE_HOMEPAGE_URL "https://10mahra.abhishekgaire.com.np")
+set(CPACK_RESOURCE_FILE_LICENSE "${NEPALI_REPO_ROOT}/LICENSE")
+set(CPACK_DEBIAN_PACKAGE_NAME "10mahra")
+set(CPACK_DEBIAN_PACKAGE_MAINTAINER "Abhishek Gaire")
+set(CPACK_DEBIAN_PACKAGE_SECTION "games")
+set(CPACK_DEBIAN_PACKAGE_DEPENDS "libc6, libstdc++6, libgl1, libx11-6")
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "aarch64|arm64")
+    set(CPACK_DEBIAN_PACKAGE_ARCHITECTURE "arm64")
+else()
+    set(CPACK_DEBIAN_PACKAGE_ARCHITECTURE "amd64")
+endif()
+set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)
+set(CPACK_RPM_PACKAGE_NAME "10mahra")
+set(CPACK_RPM_PACKAGE_LICENSE "MIT")
+set(CPACK_RPM_PACKAGE_GROUP "Amusements/Games")
+set(CPACK_GENERATOR "TGZ;DEB;RPM")
+include(CPack)
+
 # The binary falls back to ui/game.html on disk, so no embed step is required.
