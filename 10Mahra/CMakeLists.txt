@@ -344,6 +344,10 @@ set(CPACK_RPM_PACKAGE_GROUP "Amusements/Games")
 # Windows installers: NSIS .exe and WiX .msi. The GitHub runner ships WiX 3.14
 # but windows-2025 no longer ships NSIS, so CI installs it.
 if(WIN32)
+    # The WiX generator only converts .txt licenses to RTF; LICENSE has no
+    # extension, so hand it a .txt copy.
+    configure_file("${NEPALI_REPO_ROOT}/LICENSE" "${CMAKE_BINARY_DIR}/LICENSE.txt" COPYONLY)
+    set(CPACK_RESOURCE_FILE_LICENSE "${CMAKE_BINARY_DIR}/LICENSE.txt")
     set(CPACK_PACKAGE_EXECUTABLES "nepali_rl_client" "10 Mahra")
     set(CPACK_NSIS_DISPLAY_NAME "10 Mahra")
     set(CPACK_NSIS_PACKAGE_NAME "10 Mahra")
