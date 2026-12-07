@@ -104,9 +104,11 @@ struct ServerHarness {
     }
 
     std::atomic<int> nextPeer_;
-    TcpTransport net;
     std::mutex mutex;
     std::vector<TransportEvent> events;
+    // Destroyed first (reverse order): its destructor may notify Disconnected,
+    // and that handler locks `mutex` and pushes into `events`.
+    TcpTransport net;
 };
 
 }  // namespace
