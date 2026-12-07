@@ -12,13 +12,17 @@ using namespace nepali;
 namespace {
 
 Suit ledSuit(const std::vector<nlohmann::json>& events) {
+    // Scan back to the start of the current trick, keeping the earliest
+    // card_played: that one led the trick. (The latest card is only the led
+    // suit when exactly one card has been played.)
+    Suit led = Suit::Spades;
     for (auto it = events.rbegin(); it != events.rend(); ++it) {
         const std::string type = (*it).value("type", "");
         if (type == "trick_clear" || type == "trick_complete") break;
         if (type == "card_played")
-            return Card::fromId((*it)["card"]["id"].get<std::string>()).suit;
+            led = Card::fromId((*it)["card"]["id"].get<std::string>()).suit;
     }
-    return Suit::Spades;  // caller guarantees a partial trick
+    return led;  // caller guarantees a partial trick
 }
 
 bool handHasFaceCard(const nlohmann::json& cards) {
@@ -821,6 +825,12 @@ TEST_CASE("#15 snapshot carries the AI RNG: a restored game plays on identically
     std::vector<nlohmann::json> events;
     g.newGame(events);
     aiSteps(g, 20, events);                       // N moves in: past the trump pick, mid-round
+    // A random deal can end the round early (three tens): start the next one.
+    while (g.phase() == Phase::RoundOver) {
+        events.clear();
+        g.startRound(events);
+        aiSteps(g, 5, events);
+    }
     REQUIRE(g.phase() == Phase::Playing);
 
     const nlohmann::json snap = g.toJson();
@@ -850,6 +860,11 @@ TEST_CASE("#15 older or unreadable RNG state loads without losing the game") {
     std::vector<nlohmann::json> events;
     g.newGame(events);
     aiSteps(g, 12, events);
+    while (g.phase() == Phase::RoundOver) {       // see the snapshot test above
+        events.clear();
+        g.startRound(events);
+        aiSteps(g, 5, events);
+    }
     const nlohmann::json snap = g.toJson();
 
     // A version-1 save has no "aiRng": it must load, keeping the generator the
@@ -869,7 +884,7 @@ TEST_CASE("#15 older or unreadable RNG state loads without losing the game") {
     aiSteps(b, 10, eb);
     CHECK_FALSE(ea.empty());
     CHECK(ea == eb);
-    CHECK(a.phase() == Phase::Playing);
+    CHECK(a.phase() == b.phase());  // still in lockstep, even if the round ended
 
     // Garbage in the field is ignored (the game itself is fine), never fatal.
     for (const nlohmann::json& junk : {nlohmann::json("not a generator"),
