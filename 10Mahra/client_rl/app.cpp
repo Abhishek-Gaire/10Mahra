@@ -7,14 +7,27 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <limits>
 #include <utility>  // std::move
+
+#ifdef _WIN32
+#include <windows.h>
+#endif
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#endif
 
 #ifdef PLATFORM_ANDROID
 #include <android/log.h>
 #include <unistd.h>  // chdir()
 
 #include "android_jni.hpp"
+#endif
+
+#ifdef _WIN32
+// windows.h (via raylib) defines LoadImage as a macro; we want raylib's.
+#undef LoadImage
 #endif
 
 #include <nlohmann/json.hpp>
@@ -77,6 +90,42 @@ void applyPxTheme(int index) {
         pal.feltDeep = pxShade(p.feltDark, 0.40f);
     }
     px::setPalette(pal);
+}
+
+// #48: packaged builds keep client_rl/assets next to the executable (or in
+// Contents/Resources for a macOS .app). Running from the source tree has no
+// such folder, so dev builds keep their working directory untouched.
+std::filesystem::path executableDir() {
+#if defined(_WIN32)
+    char buf[MAX_PATH] = {};
+    const DWORD n = ::GetModuleFileNameA(nullptr, buf, MAX_PATH);
+    return n ? std::filesystem::path(std::string(buf, n)).parent_path()
+             : std::filesystem::path();
+#elif defined(__APPLE__)
+    uint32_t size = 0;
+    _NSGetExecutablePath(nullptr, &size);
+    std::string buf(size, '\0');
+    if (_NSGetExecutablePath(buf.data(), &size) != 0) return {};
+    return std::filesystem::path(buf.c_str()).parent_path();
+#else
+    std::error_code ec;
+    const auto exe = std::filesystem::read_symlink("/proc/self/exe", ec);
+    return ec ? std::filesystem::path() : exe.parent_path();
+#endif
+}
+
+void useInstalledAssetsDir() {
+    const auto dir = executableDir();
+    if (dir.empty()) return;
+    std::error_code ec;
+    for (const auto& candidate : {dir / "client_rl" / "assets",
+                                  dir / ".." / "Resources" / "client_rl" / "assets",
+                                  dir / ".." / "share" / "10mahra" / "client_rl" / "assets"}) {
+        if (std::filesystem::exists(candidate, ec)) {
+            std::filesystem::current_path(candidate.parent_path().parent_path(), ec);
+            return;
+        }
+    }
 }
 
 }  // namespace
@@ -146,6 +195,8 @@ int App::run() {
         __android_log_print(ANDROID_LOG_INFO, "10Mahra", "internal data dir: %s", dir);
         if (dir) chdir(dir);
     }
+#else
+    useInstalledAssetsDir();  // packaged desktop/macOS/Windows layouts
 #endif
     SetTargetFPS(60);
 
