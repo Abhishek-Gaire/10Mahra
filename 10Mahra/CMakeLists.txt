@@ -341,6 +341,18 @@ set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)
 set(CPACK_RPM_PACKAGE_NAME "10mahra")
 set(CPACK_RPM_PACKAGE_LICENSE "MIT")
 set(CPACK_RPM_PACKAGE_GROUP "Amusements/Games")
+# Windows installers: NSIS .exe and WiX .msi. The GitHub runner ships WiX 3.14
+# but windows-2025 no longer ships NSIS, so CI installs it.
+if(WIN32)
+    set(CPACK_PACKAGE_EXECUTABLES "nepali_rl_client" "10 Mahra")
+    set(CPACK_NSIS_DISPLAY_NAME "10 Mahra")
+    set(CPACK_NSIS_PACKAGE_NAME "10 Mahra")
+    set(CPACK_NSIS_MUI_ICON "${NEPALI_ICON_ROOT}/windows/app.ico")
+    set(CPACK_NSIS_INSTALLED_ICON_NAME "bin\\\\nepali_rl_client.exe")
+    set(CPACK_WIX_UPGRADE_GUID "2E4C16EB-FF34-4C72-990B-C1D8BB5D39DD")
+    set(CPACK_WIX_PRODUCT_ICON "${NEPALI_ICON_ROOT}/windows/app.ico")
+    set(CPACK_WIX_PROGRAM_MENU_FOLDER "10 Mahra")
+endif()
 set(CPACK_GENERATOR "TGZ;DEB;RPM")
 include(CPack)
 
