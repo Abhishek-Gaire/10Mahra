@@ -32,7 +32,7 @@ install -Dm644 "${ROOT}/assets/icons/linux/icons/hicolor/512x512/apps/nepali-10m
     "${APPDIR}/nepali-10mahra.png"
 install -Dm644 "${ROOT}/assets/icons/linux/np.com.abhishekgaire.TenMahra.desktop" \
     "${APPDIR}/usr/share/applications/np.com.abhishekgaire.TenMahra.desktop"
-sed -i 's/^Exec=.*/Exec=nepali-10mahra/' "${APPDIR}/usr/share/applications/np.com.abhishekgaire.TenMahra.desktop"
+sed -i 's/^Exec=.*/Exec=nepali-10mahra --local/' "${APPDIR}/usr/share/applications/np.com.abhishekgaire.TenMahra.desktop"
 cp "${APPDIR}/usr/share/applications/np.com.abhishekgaire.TenMahra.desktop" "${APPDIR}/np.com.abhishekgaire.TenMahra.desktop"
 install -Dm644 "${ROOT}/assets/icons/linux/np.com.abhishekgaire.TenMahra.appdata.xml" \
     "${APPDIR}/usr/share/metainfo/np.com.abhishekgaire.TenMahra.appdata.xml"
@@ -40,6 +40,9 @@ install -Dm644 "${ROOT}/assets/icons/linux/np.com.abhishekgaire.TenMahra.appdata
 cat > "${APPDIR}/AppRun" <<'SH'
 #!/bin/sh
 HERE="$(dirname "$(readlink -f "$0")")"
+if [ "$#" -eq 0 ]; then
+    set -- --local
+fi
 exec "$HERE/usr/bin/nepali_rl_client" "$@"
 SH
 chmod +x "${APPDIR}/AppRun"
