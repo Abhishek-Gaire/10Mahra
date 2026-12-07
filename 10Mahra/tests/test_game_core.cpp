@@ -878,6 +878,7 @@ TEST_CASE("#15 older or unreadable RNG state loads without losing the game") {
         nlohmann::json bad = snap;
         bad["aiRng"] = junk;
         GameSession c;
+        INFO("junk aiRng value: ", junk.dump().substr(0, 40));
         REQUIRE(c.fromJson(bad));
         for (int s = 0; s < 4; ++s) CHECK(c.hand(s) == g.hand(s));
     }

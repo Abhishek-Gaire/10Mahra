@@ -175,15 +175,22 @@ static std::string rngToText(const std::mt19937& rng) {
 
 static bool rngFromText(const std::string& text, std::mt19937& out) {
     if (text.empty() || text.size() > 16384) return false;
-    std::istringstream is(text);
-    std::mt19937 candidate;
-    is >> candidate;
-    if (is.fail()) return false;
-    is >> std::ws;
-    if (!is.eof()) return false;                      // trailing junk
-    if (rngToText(candidate) != text) return false;   // not our own canonical form
-    out = candidate;
-    return true;
+    // A corrupt state must never be fatal. Some standard libraries (notably
+    // MSVC's) can throw or leave the stream in an odd state on bad input, so
+    // everything here is contained: any problem just means "no usable RNG".
+    try {
+        std::istringstream is(text);
+        std::mt19937 candidate;
+        is >> candidate;
+        if (is.fail()) return false;
+        is >> std::ws;
+        if (!is.eof()) return false;                      // trailing junk
+        if (rngToText(candidate) != text) return false;   // not our own canonical form
+        out = candidate;
+        return true;
+    } catch (...) {
+        return false;
+    }
 }
 
 // Stores just the card id ("S14") — Card::fromId() is the inverse.
