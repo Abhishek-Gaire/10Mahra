@@ -361,6 +361,10 @@ inline TrumpComparison compareTrumpPickers(int games, unsigned seed = 17u) {
         auto playVariant = [&](Suit suit) {
             GameSession g;
             g.setRules(rules);
+            // The deal snapshot carries no AI generator, so without this the
+            // session would seed itself from std::random_device and any random
+            // AI choice would differ between the two variants and between runs.
+            g.setAiSeed(seed * 2654435761u + static_cast<unsigned>(i) + 1u);
             SIM_ASSERT(g.fromJson(deal), "comparison deal snapshot was rejected");
             std::vector<nlohmann::json> ev;
             SIM_ASSERT(g.pickTrump(picker, suit, ev) == GameSession::PickResult::Ok,
@@ -432,6 +436,8 @@ inline SmartComparison compareSmartAi(int games, unsigned seed = 39u) {
             rules.aiDifficulty = level;
             GameSession g;
             g.setRules(rules);
+            // Same per-deal AI seed for both difficulty variants (see above).
+            g.setAiSeed(seed * 2654435761u + static_cast<unsigned>(i) + 1u);
             const nlohmann::json deal = dealSnapshot(hands, deck, dealer, picker, rules);
             SIM_ASSERT(g.fromJson(deal), "smart comparison snapshot rejected");
             std::vector<nlohmann::json> ev;
