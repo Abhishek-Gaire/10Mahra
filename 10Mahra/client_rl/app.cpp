@@ -288,6 +288,12 @@ int App::run() {
 #endif
     soundBank().unload();
     if (IsAudioDeviceReady()) CloseAudioDevice();
+    // Every GPU resource must go while the GL context still exists. ~App() runs
+    // after CloseWindow(); unloading shaders there jumps into a dead GL
+    // function pointer and segfaults on exit.
+    pxUi_.releaseGpu();
+    px::clearCaches();
+    textAtlas().unload();
     UnloadRenderTexture(target_);
     CloseWindow();
     return 0;

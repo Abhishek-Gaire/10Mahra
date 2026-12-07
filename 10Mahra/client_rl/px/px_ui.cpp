@@ -2540,11 +2540,17 @@ void Ui::overlays() {
 void Ui::draw(const UiState& s, Vector2 mouse, bool mouseDown) {
     S = &s; M = mouse; Down = mouseDown; g_ne = s.nepali; g_safe = safe; hits.clear(); scene(); overlays();
 }
-Ui::~Ui() {
+void Ui::releaseGpu() {
+    // Reset every handle after unloading so a second call (or the destructor
+    // running after CloseWindow) is a no-op instead of calling into a dead GL context.
     if (ready) { UnloadRenderTexture(rtA); UnloadRenderTexture(rtB); UnloadShader(blur); }
+    ready = false; rtA = {}; rtB = {}; blur = {};
     if (glow.id != 0) UnloadShader(glow);     // #47
+    glow = {};
     if (shadow.id != 0) UnloadShader(shadow);
+    shadow = {};
 }
+Ui::~Ui() { releaseGpu(); }
 void Ui::render(RenderTexture2D target, const UiState& s, Vector2 mouse, bool mouseDown) {
     S = &s; M = mouse; Down = mouseDown; g_ne = s.nepali; g_safe = safe; hits.clear();
     bool blurModal = s.scene == "gameplay" && (s.leaveModal || s.roundOverModal || s.matchOverModal);   // #trump-modal: backdrop-filter none

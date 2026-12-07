@@ -144,6 +144,9 @@ public:
     void drawDragCard(char suit, int rank, Vector2 center, float w, float h,
                       float rotation);
     ~Ui();
+    // Free shaders/render targets while the GL context is still alive.
+    // Idempotent; call before CloseWindow() (the destructor calls it too).
+    void releaseGpu();
     // Full render-canvas rectangle in design coordinates. Backgrounds and dim
     // overlays fill this instead of 0,0,W,H (set per frame by the app).
     Rectangle bg{0, 0, 1280, 720};
