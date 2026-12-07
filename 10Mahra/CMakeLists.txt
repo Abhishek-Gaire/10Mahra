@@ -301,8 +301,11 @@ add_test(NAME ai_memory_tests COMMAND nepali_ai_memory_tests)
 
 # Linux desktop integration: hicolor icon + .desktop launcher (#42 prep).
 if(UNIX AND NOT APPLE)
-    install(FILES "${NEPALI_ICON_ROOT}/linux/nepali-10mahra.desktop"
+    install(FILES "${NEPALI_ICON_ROOT}/linux/np.com.abhishekgaire.TenMahra.desktop"
             DESTINATION share/applications)
+    # AppStream metadata: software centres, and the AppImage's metainfo check.
+    install(FILES "${NEPALI_ICON_ROOT}/linux/np.com.abhishekgaire.TenMahra.appdata.xml"
+            DESTINATION share/metainfo)
     install(DIRECTORY "${NEPALI_ICON_ROOT}/linux/icons/hicolor"
             DESTINATION share/icons)
 endif()

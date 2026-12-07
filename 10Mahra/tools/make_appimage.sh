@@ -30,10 +30,12 @@ cp -a "${ROOT}/10Mahra/client_rl/assets" "${APPDIR}/usr/share/10mahra/client_rl/
 
 install -Dm644 "${ROOT}/assets/icons/linux/icons/hicolor/512x512/apps/nepali-10mahra.png" \
     "${APPDIR}/nepali-10mahra.png"
-install -Dm644 "${ROOT}/assets/icons/linux/nepali-10mahra.desktop" \
-    "${APPDIR}/usr/share/applications/nepali-10mahra.desktop"
-sed -i 's/^Exec=.*/Exec=nepali-10mahra/' "${APPDIR}/usr/share/applications/nepali-10mahra.desktop"
-cp "${APPDIR}/usr/share/applications/nepali-10mahra.desktop" "${APPDIR}/nepali-10mahra.desktop"
+install -Dm644 "${ROOT}/assets/icons/linux/np.com.abhishekgaire.TenMahra.desktop" \
+    "${APPDIR}/usr/share/applications/np.com.abhishekgaire.TenMahra.desktop"
+sed -i 's/^Exec=.*/Exec=nepali-10mahra/' "${APPDIR}/usr/share/applications/np.com.abhishekgaire.TenMahra.desktop"
+cp "${APPDIR}/usr/share/applications/np.com.abhishekgaire.TenMahra.desktop" "${APPDIR}/np.com.abhishekgaire.TenMahra.desktop"
+install -Dm644 "${ROOT}/assets/icons/linux/np.com.abhishekgaire.TenMahra.appdata.xml" \
+    "${APPDIR}/usr/share/metainfo/np.com.abhishekgaire.TenMahra.appdata.xml"
 
 cat > "${APPDIR}/AppRun" <<'SH'
 #!/bin/sh

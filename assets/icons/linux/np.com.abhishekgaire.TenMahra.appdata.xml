@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>np.com.abhishekgaire.TenMahra</id>
+  <launchable type="desktop-id">np.com.abhishekgaire.TenMahra.desktop</launchable>
+
+  <name>10 Mahra</name>
+  <summary>Nepali trick-taking card game</summary>
+  <developer id="np.com.abhishekgaire">
+    <name>Abhishek Gaire</name>
+  </developer>
+
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-only</project_license>
+
+  <description>
+    <p>
+      10 Mahra (दस) is a Nepali trick-taking card game for four players in two
+      partnerships. Each player is dealt five cards, the player to the dealer's
+      right chooses the trump suit, and eight more cards are dealt before the
+      tricks begin. The partnership that captures the most tens wins the round.
+    </p>
+    <p>
+      Play against computer opponents at several difficulty levels, or host a
+      table and let friends join over your local network. The interface is
+      available in English and Nepali.
+    </p>
+  </description>
+
+  <screenshots>
+    <screenshot type="default">
+      <image>https://raw.githubusercontent.com/Abhishek-Gaire/10Mahra/main/10Mahra/screenshots/in_game_cards.png</image>
+      <caption>A hand in progress</caption>
+    </screenshot>
+  </screenshots>
+
+  <url type="homepage">https://github.com/Abhishek-Gaire/10Mahra</url>
+  <url type="bugtracker">https://github.com/Abhishek-Gaire/10Mahra/issues</url>
+
+  <categories>
+    <category>Game</category>
+    <category>CardGame</category>
+  </categories>
+
+  <content_rating type="oars-1.1"/>
+
+  <releases>
+    <release version="1.0.0" date="2026-12-07"/>
+  </releases>
+</component>

@@ -18,7 +18,7 @@ for s in [16,22,24,32,48,64,128,256,512]:
     png("icon_round_rect.svg", f"{O}/linux/icons/hicolor/{s}x{s}/apps/nepali-10mahra.png", s)
 os.makedirs(f"{O}/linux/icons/hicolor/scalable/apps",exist_ok=True)
 os.system(f"cp icon_round_rect.svg {O}/linux/icons/hicolor/scalable/apps/nepali-10mahra.svg")
-open(f"{O}/linux/nepali-10mahra.desktop","w").write("""[Desktop Entry]
+open(f"{O}/linux/np.com.abhishekgaire.TenMahra.desktop","w").write("""[Desktop Entry]
 Type=Application
 Name=10 Mahra
 GenericName=Card Game
