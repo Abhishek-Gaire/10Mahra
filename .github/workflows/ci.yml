@@ -141,7 +141,12 @@ jobs:
             echo "Signing secrets are not set; skipping the release AAB."
             exit 0
           fi
-          printf '%s' "$KEYSTORE_BASE64" | base64 -d > android/upload-keystore.jks
+          printf '%s' "$KEYSTORE_BASE64" | tr -d ' \r\n' | base64 -d > android/upload-keystore.jks
+          if ! keytool -list -keystore android/upload-keystore.jks \
+                 -storepass "$STORE_PASSWORD" > /dev/null 2>&1; then
+            echo "::error::Keystore did not open: check ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASSWORD."
+            exit 1
+          fi
           printf 'storeFile=upload-keystore.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
             "$STORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > android/keystore.properties
       - name: Build release AAB
