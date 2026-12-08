@@ -2,11 +2,13 @@ package com.nepalimahra.game;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.Dialog;
 import android.content.pm.PackageManager;
 import android.graphics.ImageFormat;
 import android.graphics.Matrix;
 import android.graphics.SurfaceTexture;
 import android.hardware.camera2.CameraAccessException;
+import android.hardware.display.DisplayManager;
 import android.hardware.camera2.CameraCaptureSession;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraDevice;
@@ -18,10 +20,13 @@ import android.media.ImageReader;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.util.Size;
+import android.util.Log;
 import android.view.Gravity;
 import android.view.Surface;
 import android.view.TextureView;
 import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.FrameLayout;
 
@@ -44,6 +49,10 @@ public final class ScanHelper {
     private static volatile String result;
 
     // Everything below is touched on the UI thread, except the reader callback.
+    // The overlay lives in its own Dialog window: GameActivity is a NativeActivity that
+    // owns its window surface (takeSurface), so that window is never hardware accelerated
+    // and a TextureView placed in it never receives a SurfaceTexture.
+    private static Dialog dialog;
     private static FrameLayout overlay;
     private static TextureView preview;
     private static CameraDevice camera;
@@ -52,6 +61,12 @@ public final class ScanHelper {
     private static HandlerThread thread;
     private static Handler handler;
     private static volatile boolean busy;
+
+    // Preview geometry, used to map the camera buffer onto the view (UI thread only).
+    private static int sensorOrientation, bufW, bufH;
+    private static DisplayManager.DisplayListener displayListener;
+    /** true: crop to fill the screen; false: letterbox so everything the decoder sees is visible. */
+    private static final boolean FILL = false;
 
     private ScanHelper() {}
 
@@ -89,8 +104,7 @@ public final class ScanHelper {
 
     // ── UI ──────────────────────────────────────────────────────────────
     private static void show(Activity activity) {
-        if (overlay != null) return;
-        ViewGroup decor = (ViewGroup) activity.getWindow().getDecorView();
+        if (dialog != null || activity.isFinishing()) return;
         overlay = new FrameLayout(activity);
         overlay.setBackgroundColor(0xFF000000);
         overlay.setClickable(true);   // swallow touches meant for the game underneath
@@ -107,8 +121,32 @@ public final class ScanHelper {
                 Gravity.TOP | Gravity.START);
         lp.setMargins(32, 32, 0, 0);
         overlay.addView(cancel, lp);
-        decor.addView(overlay, new ViewGroup.LayoutParams(
+
+        dialog = new Dialog(activity, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        dialog.setContentView(overlay, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        dialog.setOnCancelListener(d -> stop(activity));   // system Back
+        Window w = dialog.getWindow();
+        if (w != null) {
+            // Explicitly request GPU rendering for this window; required by TextureView.
+            w.setFlags(WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+                       WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED);
+            w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        }
+        dialog.show();
+
+        // Landscape <-> reverse landscape keeps the view size, so only a display callback sees it.
+        displayListener = new DisplayManager.DisplayListener() {
+            @Override public void onDisplayAdded(int id) {}
+            @Override public void onDisplayRemoved(int id) {}
+            @Override public void onDisplayChanged(int id) {
+                if (preview != null)
+                    configureTransform(activity, preview.getWidth(), preview.getHeight());
+            }
+        };
+        ((DisplayManager) activity.getSystemService(Activity.DISPLAY_SERVICE))
+                .registerDisplayListener(displayListener, null);
 
         thread = new HandlerThread("qr-scan");
         thread.start();
@@ -120,7 +158,9 @@ public final class ScanHelper {
             @Override public void onSurfaceTextureAvailable(SurfaceTexture s, int w, int h) {
                 openCamera(activity);
             }
-            @Override public void onSurfaceTextureSizeChanged(SurfaceTexture s, int w, int h) {}
+            @Override public void onSurfaceTextureSizeChanged(SurfaceTexture s, int w, int h) {
+                configureTransform(activity, w, h);
+            }
             @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture s) { return true; }
             @Override public void onSurfaceTextureUpdated(SurfaceTexture s) {}
         });
@@ -132,11 +172,19 @@ public final class ScanHelper {
             if (camera != null) { camera.close(); camera = null; }
             if (reader != null) { reader.close(); reader = null; }
             if (thread != null) { thread.quitSafely(); thread = null; handler = null; }
-            if (overlay != null) {
-                ((ViewGroup) overlay.getParent()).removeView(overlay);
-                overlay = null;
-                preview = null;
+            if (displayListener != null) {
+                ((DisplayManager) activity.getSystemService(Activity.DISPLAY_SERVICE))
+                        .unregisterDisplayListener(displayListener);
+                displayListener = null;
             }
+            bufW = bufH = 0;
+            if (dialog != null) {
+                dialog.setOnCancelListener(null);
+                dialog.dismiss();
+                dialog = null;
+            }
+            overlay = null;
+            preview = null;
         });
     }
 
@@ -150,6 +198,37 @@ public final class ScanHelper {
             if (score < bestScore) { bestScore = score; best = s; }
         }
         return best;
+    }
+
+    /**
+     * TextureView stretches the camera buffer over the whole view. Undo that, rotate the buffer
+     * upright for the current display rotation, then fit (or fill) it into the view.
+     * Rotation needed (clockwise) for a back camera = sensorOrientation - displayRotation.
+     */
+    private static void configureTransform(Activity activity, int vw, int vh) {
+        if (preview == null || bufW == 0 || vw == 0 || vh == 0) return;
+        int deg;
+        switch (activity.getWindowManager().getDefaultDisplay().getRotation()) {
+            case Surface.ROTATION_90:  deg = 90;  break;
+            case Surface.ROTATION_180: deg = 180; break;
+            case Surface.ROTATION_270: deg = 270; break;
+            default:                   deg = 0;
+        }
+        // Texture-space rotation is 90° less than the camera-pipeline orientation;
+        // calibrated on device: rot=90, sensor=90 → rel=270 shows the preview upright.
+        int rel = (sensorOrientation - deg - 90 + 720) % 360;
+        Log.i("ScanHelper", "transform vw=" + vw + " vh=" + vh + " rot=" + deg
+                + " rel=" + rel + " buf=" + bufW + "x" + bufH + " sensor=" + sensorOrientation);
+        boolean swap = rel == 90 || rel == 270;
+        float dw = swap ? bufH : bufW, dh = swap ? bufW : bufH;   // buffer size once upright
+        float cx = vw / 2f, cy = vh / 2f;
+        Matrix m = new Matrix();
+        m.postScale(bufW / (float) vw, bufH / (float) vh, cx, cy);   // undo the stretch
+        m.postRotate(rel, cx, cy);
+        float sx = vw / dw, sy = vh / dh;
+        float s = FILL ? Math.max(sx, sy) : Math.min(sx, sy);
+        m.postScale(s, s, cx, cy);
+        preview.setTransform(m);
     }
 
     private static void openCamera(final Activity activity) {
@@ -171,12 +250,11 @@ public final class ScanHelper {
             reader = ImageReader.newInstance(rs.getWidth(), rs.getHeight(), ImageFormat.YUV_420_888, 2);
             reader.setOnImageAvailableListener(r -> decode(activity, r), handler);
 
-            // Landscape-reverse needs the preview turned 180 degrees.
-            if (activity.getWindowManager().getDefaultDisplay().getRotation() == Surface.ROTATION_270) {
-                Matrix m = new Matrix();
-                m.postRotate(180, preview.getWidth() / 2f, preview.getHeight() / 2f);
-                preview.setTransform(m);
-            }
+            Integer so = cc.get(CameraCharacteristics.SENSOR_ORIENTATION);
+            sensorOrientation = so != null ? so : 90;
+            bufW = size.getWidth();
+            bufH = size.getHeight();
+            configureTransform(activity, preview.getWidth(), preview.getHeight());
 
             mgr.openCamera(id, new CameraDevice.StateCallback() {
                 @Override public void onOpened(CameraDevice cam) {
