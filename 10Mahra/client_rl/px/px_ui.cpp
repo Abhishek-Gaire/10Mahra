@@ -2420,7 +2420,7 @@ void Ui::coachPanel() {
     const TextStyle h3 = TS(15.f * m, true, 1.2f * m), ps = TS(12.5f * m), chip = TS(10.f * m, true, 1.4f * m),
                     sm = TS(10.5f * m), bs = TS(11.5f * m, false, 1.f * m);
     const std::string endLab = t("coachEnd"), doLab = upper(t("coachDo")), dontLab = upper(t("coachDont"));
-    const float pad = 12 * m, pw = std::min(330.f * m, W * .31f),
+    const float pad = 12 * m, pw = std::min(304.f * m, W * .31f),
                 chipW = std::max(textWidth(doLab, chip), textWidth(dontLab, chip)) + 12 * m, tw = pw - 2 * pad - chipW - 8 * m;
     const std::vector<std::string> doLines = wrapLines(S->coachDo, ps, tw);
     const std::vector<std::string> dontLines = wrapLines(S->coachDont, ps, tw);
