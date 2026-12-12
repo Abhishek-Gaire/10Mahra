@@ -17,13 +17,11 @@ namespace rl {
 
 using PxSend = std::function<void(const nlohmann::json&)>;
 
-// Local state of the guided tutorial (never sent to the host). App owns one and
-// persists `seen`; px_hits only moves it between steps.
-struct TutorialState {
-    bool open = false;
-    int step = 0;
-    bool startsGame = false;  // opened by the first PLAY: finishing it starts the game
-    bool seen = true;         // false until the player has finished or skipped it once
+// First-game coach state (client-local, never sent to the host). App owns one
+// and persists `seen`; px_hits only flips it.
+struct CoachState {
+    bool active = false;  // coach panel is showing in the current game
+    bool seen = true;     // false only for a brand-new player, until their first game starts
 };
 
 struct PxHitContext {
@@ -52,8 +50,8 @@ struct PxHitContext {
     bool* resumeOpen = nullptr;
     // Home: Local Multiplayer menu is a local overlay, not a host scene.
     bool* multiOpen = nullptr;
-    // Tutorial: the first PLAY opens it (once), How To Play can reopen it any time.
-    TutorialState* tutorial = nullptr;
+    // First-game coach: the first PLAY of a new player starts a coached game.
+    CoachState* coach = nullptr;
 };
 
 // Handle one hit. Returns true when it consumed the input so the caller can

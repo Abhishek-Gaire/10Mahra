@@ -50,10 +50,6 @@ struct JoinTable {
     float age = 0;   // seconds since the discovery packet; drives the signal dot
 };
 
-// First-run / on-demand tutorial: a short, illustrated walk-through shown as a
-// modal over Home (first PLAY) or How To Play (the "Watch the tutorial" button).
-constexpr int kTutorialSteps = 7;
-
 struct UiState {
     std::string scene = "home";                                  // home | lobby | settings | stats | howto | gameplay
     bool nepali = false, connected = true;
@@ -87,9 +83,9 @@ struct UiState {
     float fade = 0;                                              // transition wipe coverage
     bool confirmReset = false;                                   // settings: "reset to defaults?" step is showing
     bool resumeModal = false;                                    // home: Continue previous game / New game
-    bool tutorialModal = false;                                  // home / howto: step-by-step tutorial
-    int tutorialStep = 0;                                        // 0 .. kTutorialSteps-1
-    bool tutorialStartsGame = false;                             // last button reads "Start playing" instead of "Done"
+    // First-game coach (gameplay only): advice text is prepared by the app (client_rl/coach.cpp).
+    bool coachOn = false;
+    std::string coachTitle, coachDo, coachDont, coachStats;
     // #47: purely local effects from public host events (no hands).
     std::vector<FxParticle> particles;
     float tenFlash = 0;                                          // 1 at a captured ten, decays to 0
@@ -177,7 +173,7 @@ private:
     const UiState* S = nullptr; Vector2 M{}; bool Down = false;
     void home(); void hostScreen(); void hostPanel(float x, float y, float pw, float maxQr);
     void join(); void lobby(); void settings(); void stats(); void howTo(); void gameplay();
-    void modalTrump(); void modalConfirm(); void modalResume(); void modalTutorial(); void modalRound(); void modalMatch(); void modalLog();
+    void modalTrump(); void modalConfirm(); void modalResume(); void coachPanel(); void modalRound(); void modalMatch(); void modalLog();
     void statusDot(); void toastLayer();
     void scene(); void overlays();
     // #47: visual polish helpers (all drawing only).

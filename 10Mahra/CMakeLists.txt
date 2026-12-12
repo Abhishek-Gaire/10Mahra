@@ -99,6 +99,7 @@ if(NEPALI_BUILD_RAYLIB)
         client_rl/main.cpp
         client_rl/app.cpp
         client_rl/client_state.cpp
+        client_rl/coach.cpp
         client_rl/i18n.cpp
         client_rl/text_atlas.cpp
         client_rl/card_view.cpp
@@ -202,6 +203,17 @@ if(NEPALI_BUILD_RAYLIB)
     target_link_libraries(nepali_px_bridge_tests PRIVATE
         nepali_px nepali_net nepali_core)
     add_test(NAME px_bridge_tests COMMAND nepali_px_bridge_tests)
+
+    add_executable(nepali_coach_tests
+        tests/test_coach.cpp
+        client_rl/client_state.cpp
+        client_rl/coach.cpp
+        client_rl/i18n.cpp)
+    target_include_directories(nepali_coach_tests PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/client_rl
+        ${CMAKE_CURRENT_SOURCE_DIR}/third_party/raylib/src)
+    target_link_libraries(nepali_coach_tests PRIVATE nepali_net nepali_core)
+    add_test(NAME coach_tests COMMAND nepali_coach_tests)
 
     add_executable(nepali_px_hits_tests
         tests/test_px_hits.cpp

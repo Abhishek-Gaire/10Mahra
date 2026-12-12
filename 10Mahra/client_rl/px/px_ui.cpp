@@ -1118,11 +1118,6 @@ static void howToArt(int idx, float x, float y, float w, float h) {
         const char su[4] = { 'S', 'H', 'D', 'C' };
         for (int i = 0; i < 4; ++i)
             realCard(x + w * (.20f + i * .20f), y + h * (.54f - (i == 1 || i == 2 ? .05f : 0.f)), ch, "10", su[i], -9.f + i * 6.f);
-    } else if (idx == 6) {     // a hand fanned out, the middle card lifted: "tap a card to play it"
-        realCard(x + w * .28f, y + h * .58f, ch * .88f, "7", 'D', -16.f);
-        realCard(x + w * .72f, y + h * .58f, ch * .88f, "J", 'C', 16.f);
-        realCard(x + w * .50f, y + h * .40f, ch, "Q", 'H', 0.f);
-        DrawCircleLines((int)(x + w * .50f), (int)(y + h * .86f), h * .09f, C(g_pal.gold, .9f));
     } else {                   // match target: first to N (target ring behind a card back)
         const float cx = x + w * .5f, cy = y + h * .5f, rr = std::min(w, h) * .40f;
         DrawCircleV({ cx, cy }, rr, C(g_pal.gold, .14f));
@@ -1163,7 +1158,7 @@ void Ui::howTo() {
         L.content += lh(t("howToTip"), L.ps) + 14 + 4;
         L.btn = TS(std::max(14.f, body), false, 1.28f);
         L.btnH = (2 + 20) + lh(t("howToTutorial"), L.btn);
-        L.content += 14 + L.btnH;                                       // "Watch the tutorial" under the tip
+        L.content += 14 + L.btnH;                                       // "Play a guided game" under the tip
         return L; };
     float body = clampf(W * .0145f, 13.f, 18.5f);
     Layout L = build(body);
@@ -1202,7 +1197,7 @@ void Ui::howTo() {
     const float tw = textWidth(tip, L.ps) + 40, th = lh(tip, L.ps) + 14;
     drawBox("httip" + std::to_string((int)tw) + "x" + std::to_string((int)th), W / 2.f - tw / 2.f, y - 2, tw, th, th / 2, rgb(g_pal.gold, .12f), rgb(g_pal.gold, .5f), 1);   // closing tip as a pill
     textCenter(tip, L.ps, W / 2.f, y - 2 + (th - lh(tip, L.ps)) / 2.f, C(0xE8C98A));
-    // Replay the guided tutorial any time (it also opens by itself on the first PLAY).
+    // Replay the coached first game any time (it also runs by itself in a new player's first game).
     const std::string tl = t("howToTutorial");
     const float bw = textWidth(tl, L.btn) + 56.f;
     goldButton("btn-howto-tutorial", hits, W / 2.f - bw / 2.f, y - 2 + th + 14, bw, L.btnH, tl, L.btn, M, Down);
@@ -2417,46 +2412,45 @@ void Ui::modalResume() {
     woodButton("btn-resume-cancel", hits, cx - bw / 2, y, bw, bh, c, bs, M, Down);
 }
 
-// First-run / on-demand tutorial. One step per page: an illustration (the same
-// plates as How To Play), a title, a short wrapped body, progress dots and
-// Skip / Back / Next buttons. All text comes from the i18n table (tutT<n> /
-// tutB<n>), so it is bilingual like the rest of the UI.
-void Ui::modalTutorial() {
-    DrawRectangleRec(bg, C(0, .58f));
+// First-game coach. A small non-blocking card on the gameplay table: what to
+// do now, what not to do, and the live 10s count. The cards it talks about are
+// the real hand (allowed cards stay bright, the suggested card glows).
+void Ui::coachPanel() {
     const float m = std::max(1.f, modalScale);
-    const int n = kTutorialSteps;
-    const int step = std::clamp(S->tutorialStep, 0, n - 1);
-    static const int kArt[kTutorialSteps] = { 1, 0, 2, 6, 3, 4, 5 };
-    TextStyle h3 = TS(21 * m, true, 2.f * m), ps = TS(16 * m), bs = TS(16 * m, false, 1.28f * m);
-    const std::string title = t("tutT" + std::to_string(step)), body = t("tutB" + std::to_string(step));
-    const bool first = step == 0, last = step == n - 1;
-    const std::string lSkip = t("tutSkip"), lBack = t("back"), lNext = t("tutNext"),
-                      lEnd = t(S->tutorialStartsGame ? "tutStart" : "tutDone");
-    const float bodyW = std::min(440.f * m, W * .78f);
-    const std::vector<std::string> lines = wrapLines(body, ps, bodyW);
-    const float lineH = lh("Ag", ps) + 4 * m;
-    const float artW = 190 * m, artH = 112 * m, dot = 5 * m, dotGap = 16 * m;
-    const float bh = (2 + 20) * m + lh(lNext, bs), bgap = 10 * m;
-    float bw = std::max({ textWidth(lSkip, bs), textWidth(lBack, bs), textWidth(lNext, bs), textWidth(lEnd, bs) }) + 40 * m;
-    const int nb = first ? 2 : (last ? 2 : 3);                          // first: Skip Next; middle: Skip Back Next; last: Back + final
-    const float rowW = nb * bw + (nb - 1) * bgap;
-    const float contentW = std::max({ bodyW, rowW, artW });
-    const float contentH = artH + 14 * m + lh(title, h3) + 10 * m + lines.size() * lineH + 14 * m + dot * 2 + 18 * m + bh;
-    Rectangle r = modalBox(W, H, contentW, contentH, std::min(420.f, W * .8f) * m, m); drawModalBox(r);
-    const float cx = r.x + r.width / 2;
-    float y = r.y + 28 * m;
-    howToArt(kArt[step], cx - artW / 2, y, artW, artH); y += artH + 14 * m;
-    textCenter(title, h3, cx, y, C(0xE8C98A)); y += lh(title, h3) + 10 * m;
-    for (const std::string& line : lines) { textCenter(line, ps, cx, y, C(g_pal.cream, .88f)); y += lineH; }
-    y += 14 * m;
-    const float dx0 = cx - (n - 1) * dotGap / 2.f;                      // progress dots; current one is a bigger gold dot
-    for (int i = 0; i < n; ++i)
-        DrawCircleV({ dx0 + i * dotGap, y + dot }, i == step ? dot : dot * .7f, i == step ? C(g_pal.gold) : C(g_pal.gold, .3f));
-    y += dot * 2 + 18 * m;
-    float bx = cx - rowW / 2;
-    if (!last) { woodButton("btn-tut-skip", hits, bx, y, bw, bh, lSkip, bs, M, Down); bx += bw + bgap; }
-    if (!first) { woodButton("btn-tut-back", hits, bx, y, bw, bh, lBack, bs, M, Down); bx += bw + bgap; }
-    goldButton("btn-tut-next", hits, bx, y, bw, bh, last ? lEnd : lNext, bs, M, Down);
+    const TextStyle h3 = TS(15.f * m, true, 1.2f * m), ps = TS(12.5f * m), chip = TS(10.f * m, true, 1.4f * m),
+                    sm = TS(10.5f * m), bs = TS(11.5f * m, false, 1.f * m);
+    const std::string endLab = t("coachEnd"), doLab = upper(t("coachDo")), dontLab = upper(t("coachDont"));
+    const float pad = 12 * m, pw = std::min(330.f * m, W * .31f),
+                chipW = std::max(textWidth(doLab, chip), textWidth(dontLab, chip)) + 12 * m, tw = pw - 2 * pad - chipW - 8 * m;
+    const std::vector<std::string> doLines = wrapLines(S->coachDo, ps, tw);
+    const std::vector<std::string> dontLines = wrapLines(S->coachDont, ps, tw);
+    const float lineH = lh("Ag", ps) + 3 * m, tH = lh(S->coachTitle, h3);
+    const float bh = 4 * m + lh(endLab, bs) + 10 * m, bw = textWidth(endLab, bs) + 28 * m;
+    const std::vector<std::string> statLines = wrapLines(S->coachStats, sm, pw - 2 * pad);
+    const float statsH = statLines.size() * (lh("Ag", sm) + 2 * m);
+    float h = pad + tH + 8 * m + doLines.size() * lineH;
+    if (!dontLines.empty()) h += 8 * m + dontLines.size() * lineH;
+    h += 10 * m + statsH + 8 * m + bh + pad;
+    const float x = 10 * m, y = std::max(H * .38f, 10.f * m);   // left rail, below the score box, above the hand
+    drawBox("coach" + std::to_string((int)pw) + "x" + std::to_string((int)h), x, y, pw, h, 12 * m, rgb(g_pal.panel, .94f), rgb(g_pal.gold, .75f), 1.5f);
+    float cy = y + pad;
+    textTop(S->coachTitle, h3, x + pad, cy, C(0xE8C98A)); cy += tH + 8 * m;
+    auto block = [&](const std::string& label, uint32_t col, const std::vector<std::string>& lines) {
+        if (lines.empty()) return;
+        const float cw = textWidth(label, chip) + 12 * m, chH = lh(label, chip) + 4 * m;
+        drawBox("coachchip" + label + std::to_string((int)cw), x + pad, cy, cw, chH, chH / 2, rgb(col, .22f), rgb(col, .8f), 1.f);
+        textCenter(label, chip, x + pad + cw / 2.f, cy + 2 * m, C(col));
+        float ty = cy;
+        for (const std::string& line : lines) { textTop(line, ps, x + pad + chipW + 8 * m, ty, C(g_pal.cream, .95f)); ty += lineH; }
+        cy = std::max(ty, cy + chH);
+    };
+    block(doLab, 0x7EE8A8, doLines);
+    if (!dontLines.empty()) { cy += 8 * m; block(dontLab, 0xFF8A80, dontLines); }
+    cy += 10 * m;
+    DrawRectangle((int)(x + pad), (int)cy - 5, (int)(pw - 2 * pad), 1, C(g_pal.border, .5f));
+    for (const std::string& line : statLines) { textTop(line, sm, x + pad, cy, C(g_pal.cream, .7f)); cy += lh("Ag", sm) + 2 * m; }
+    cy += 8 * m;
+    woodButton("btn-coach-end", hits, x + pw - pad - bw, cy, bw, bh, endLab, bs, M, Down);
 }
 void Ui::modalRound() {
     DrawRectangleRec(bg, C(0, .58f));
@@ -2583,10 +2577,10 @@ void Ui::scene() {
 }
 void Ui::overlays() {
     if (S->scene == "home" && S->resumeModal) modalResume();
-    if ((S->scene == "home" || S->scene == "howto") && S->tutorialModal) modalTutorial();
     if (S->scene == "gameplay") {
         if (S->trumpModal) modalTrump(); if (S->leaveModal) modalConfirm(); if (S->roundOverModal) modalRound(); if (S->matchOverModal) modalMatch();
         if (S->logOpen) modalLog();
+        if (S->coachOn && !S->roundOverModal && !S->matchOverModal) coachPanel();
         drawParticles(true);  // Phase 8: win confetti above the round/match dialogs, never blurred under them
     }
     transitionLayer();  // plain black fade; reaches full opacity before the scene swap

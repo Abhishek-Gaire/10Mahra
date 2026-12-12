@@ -146,23 +146,49 @@ App::App(Options options) : options_(std::move(options)) {
 
 App::~App() = default;
 
-// The tutorial flag is client-local (no host protocol change). Like the host's
-// settings.json it is a relative path: the working directory on desktop, and
-// the app's internal data dir on Android (chdir in run()).
+// "Coach already shown" is client-local (no host protocol change). Like the
+// host's settings.json it is a relative path: the working directory on
+// desktop, the app's internal data dir on Android (chdir in run()).
 namespace {
-constexpr const char* kTutorialFlagFile = "tutorial_seen";
+constexpr const char* kCoachFlagFile = "tutorial_seen";
 }
 
-void App::loadTutorialFlag() {
+void App::loadCoachFlag() {
     std::error_code ec;
-    tutorialSaved_ = std::filesystem::exists(kTutorialFlagFile, ec);
-    tutorial_.seen = tutorialSaved_;
+    coachSaved_ = std::filesystem::exists(kCoachFlagFile, ec);
+    coach_.seen = coachSaved_;
 }
 
-void App::saveTutorialFlag() {
-    if (tutorialSaved_) return;
-    std::ofstream out(kTutorialFlagFile, std::ios::trunc);
-    if (out << "1\n") tutorialSaved_ = true;
+void App::saveCoachFlag() {
+    if (coachSaved_) return;
+    std::ofstream out(kCoachFlagFile, std::ios::trunc);
+    if (out << "1\n") coachSaved_ = true;
+}
+
+// Per-frame coach bookkeeping: persist the "seen" flag, end the coach when the
+// coached game is over (round finished or left), and ask the host for one
+// suggested card per turn so the hand can glow the recommended choice.
+void App::updateCoach() {
+    if (coach_.seen) saveCoachFlag();
+    if (!coach_.active) { coachTip_ = CoachTip{}; coachSawGameplay_ = false; return; }
+    const bool inGame = state_.scene() == Scene::Gameplay;
+    if (inGame) coachSawGameplay_ = true;
+    if ((coachSawGameplay_ && !inGame) || state_.roundOverVisible() || state_.matchOverVisible()) {
+        coach_.active = false;
+        coachSawGameplay_ = false;
+        coachTip_ = CoachTip{};
+        return;
+    }
+    coachTip_ = inGame && !leaving_ ? coachTip(state_, state_.settings().language) : CoachTip{};
+    if (coachTip_.wantsHint && !state_.uiBusy() && state_.connected() && state_.hintId().empty()) {
+        const std::string key = std::to_string(state_.round()) + ":" +
+                                std::to_string(state_.trickNumber()) + ":" +
+                                std::to_string(state_.hand().size());
+        if (key != coachHintKey_) {
+            coachHintKey_ = key;
+            send({{"type", "hint"}});
+        }
+    }
 }
 
 int App::run() {
@@ -218,11 +244,8 @@ int App::run() {
 #else
     useInstalledAssetsDir();  // packaged desktop/macOS/Windows layouts
 #endif
-    // Escape belongs to the UI (close modals, skip the tutorial), not to the
-    // window: raylib's default exit key would close the app on the same press.
-    SetExitKey(KEY_NULL);
     SetTargetFPS(60);
-    loadTutorialFlag();   // after the Android chdir above, so the flag lives in internal storage
+    loadCoachFlag();   // after the Android chdir above, so the flag lives in internal storage
 
     // The px renderer rasterises text and the supplied card PNGs into its cache.
 #ifdef PLATFORM_ANDROID
@@ -657,7 +680,6 @@ void App::applyQueued(float dt) {
         resumeOpen_ = false;
         logScroll_ = 0.0f;
     }
-    if (type == "scene") tutorial_.open = false;  // moved to another scene: drop the overlay (it stays "seen"-aware)
     // Capture the settled table *before* this event so tweens can interpolate
     // from the old card positions to the ones in the newly applied state.
     const std::vector<Pose> before = tablePoses(state_);
@@ -935,6 +957,7 @@ void App::update(float dt) {
             lastServerToast_.clear();
         }
     }
+    updateCoach();
     if (actions_.cancel) { confirmLeave_ = false; logOpen_ = false; resetConfirm_ = false; resumeOpen_ = false; }  // #6/#19
     if (actions_.cancel && !joinOpen_ && state_.scene() == Scene::Home) mpOpen_ = false;
     if (state_.scene() == Scene::Gameplay) mpOpen_ = false;
@@ -1392,10 +1415,14 @@ void App::drawPxScene(const Pointer& p, const char* prewarmTag) {
     pxOverrides_.confirmLeave = confirmLeave_;
     pxOverrides_.confirmReset = resetConfirm_;
     pxOverrides_.resumeModal = resumeOpen_ && !joinOpen_ && !mpOpen_ && state_.scene() == Scene::Home;
-    pxOverrides_.tutorialModal = tutorial_.open && !joinOpen_ && !mpOpen_ &&
-                                 (state_.scene() == Scene::Home || state_.scene() == Scene::HowTo);
-    pxOverrides_.tutorialStep = tutorial_.step;
-    pxOverrides_.tutorialStartsGame = tutorial_.startsGame;
+    if (coach_.active && coachTip_.situation != CoachSituation::None &&
+        state_.scene() == Scene::Gameplay) {
+        pxOverrides_.coachOn = true;
+        pxOverrides_.coachTitle = coachTip_.title;
+        pxOverrides_.coachDo = coachTip_.doText;
+        pxOverrides_.coachDont = coachTip_.dontText;
+        pxOverrides_.coachStats = coachTip_.stats;
+    }
     pxOverrides_.local = options_.local;
     pxOverrides_.logOpen = logOpen_;
     pxOverrides_.logScroll = logScroll_;
@@ -1436,7 +1463,8 @@ void App::drawPxScene(const Pointer& p, const char* prewarmTag) {
         pxOverrides_.highlightId = winnerId_;
         pxOverrides_.highlightGlow = highlightValue(winnerClock_, winnerSpan_);
     }
-    const std::string& toast = !localToast_.empty() ? localToast_ : state_.toast();
+    std::string toast = !localToast_.empty() ? localToast_ : state_.toast();
+    if (coach_.active && toast == "Suggested card highlighted") toast.clear();  // the coach hints every turn
     pxOverrides_.toast = toast;
     pxOverrides_.toastShow = toastTimer_ > 0.0f
                                  ? std::clamp(toastTimer_ / 0.4f, 0.0f, 1.0f)
@@ -1546,36 +1574,8 @@ void App::handlePxInput(const Pointer& p) {
                          soundBank().play(name,
                              static_cast<float>(state_.settings().sfx) * 0.6f);
                      },
-                     &resetConfirm_, &resumeOpen_, &mpOpen_, &tutorial_};
+                     &resetConfirm_, &resumeOpen_, &mpOpen_, &coach_};
     const auto emit = [this](const nlohmann::json& msg) { this->send(msg); };
-
-    // Tutorial: while it is open it owns all input (pointer, Enter/arrows, Esc),
-    // so the menu underneath cannot be pressed through it.
-    if (tutorial_.open) {
-        if (state_.scene() != Scene::Home && state_.scene() != Scene::HowTo) {
-            tutorial_.open = false;
-        } else {
-            const auto press = [&](const char* id) {
-                px::HitRect h;
-                h.id = id;
-                h.enabled = true;
-                activatePxHit(h, ctx, emit);
-            };
-            if (actions_.confirm || actions_.right) press("btn-tut-next");
-            else if (actions_.left) press("btn-tut-back");
-            else if (actions_.cancel) press("btn-tut-skip");
-            else if (p.pressed) {
-                for (const auto& hit : pxUi_.hits) {
-                    if (!hit.enabled || hit.id.rfind("btn-tut-", 0) != 0 ||
-                        !CheckCollisionPointRec(p.pos, hit.r)) continue;
-                    handlePxHit(hit, ctx, emit);
-                    break;
-                }
-            }
-            if (tutorial_.seen) saveTutorialFlag();
-            return;
-        }
-    }
 
     // Home: the Continue / New game modal owns input while it is open, so the
     // menu buttons underneath cannot be pressed through it.

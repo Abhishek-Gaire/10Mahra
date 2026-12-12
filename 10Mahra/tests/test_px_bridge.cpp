@@ -364,16 +364,18 @@ TEST_CASE("px bridge: trump modal waits until the deal has finished animating") 
     CHECK(toPxState(state, {}).trumpModal);
 }
 
-TEST_CASE("px bridge: tutorial overlay fields pass straight through") {
+TEST_CASE("px bridge: coach panel text passes straight through") {
     ClientState state;
-    REQUIRE(state.apply({{"type", "scene"}, {"name", "howto"}}));
+    REQUIRE(state.apply({{"type", "scene"}, {"name", "gameplay"}}));
     PxUiOverrides o;
-    o.tutorialModal = true;
-    o.tutorialStep = 4;
-    o.tutorialStartsGame = true;
+    o.coachOn = true;
+    o.coachTitle = "T";
+    o.coachDo = "D";
+    o.coachDont = "N";
+    o.coachStats = "S";
     const px::UiState u = toPxState(state, o);
-    CHECK(u.tutorialModal);
-    CHECK(u.tutorialStep == 4);
-    CHECK(u.tutorialStartsGame);
-    CHECK_FALSE(toPxState(state).tutorialModal);
+    CHECK(u.coachOn);
+    CHECK(u.coachTitle == "T");
+    CHECK(u.coachDont == "N");
+    CHECK_FALSE(toPxState(state).coachOn);
 }
