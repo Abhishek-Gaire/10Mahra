@@ -2431,7 +2431,10 @@ void Ui::coachPanel() {
     float h = pad + tH + 8 * m + doLines.size() * lineH;
     if (!dontLines.empty()) h += 8 * m + dontLines.size() * lineH;
     h += 10 * m + statsH + 8 * m + bh + pad;
-    const float x = 10 * m, y = std::max(H * .38f, 10.f * m);   // left rail, below the score box, above the hand
+    // Right side of the felt, under the TRUMP badge: the left holds the score box and the West
+    // hand, the centre is the trick, the bottom is my hand. Same table width maths as gameplay().
+    const float baseTw = std::min(W * .96f, H * .94f * 1.6f), tblW = baseTw + tableExtra, tblX = (W - tblW) / 2.f;
+    const float x = std::max(10.f * m, tblX + tblW - pw - 14 * m), y = H * .08f + 100.f * m;
     drawBox("coach" + std::to_string((int)pw) + "x" + std::to_string((int)h), x, y, pw, h, 12 * m, rgb(g_pal.panel, .94f), rgb(g_pal.gold, .75f), 1.5f);
     float cy = y + pad;
     textTop(S->coachTitle, h3, x + pad, cy, C(0xE8C98A)); cy += tH + 8 * m;
