@@ -19,6 +19,7 @@ struct Fixture {
     int focusName = -1;
     float scroll = 0.0f;
     std::optional<float> music, sfx;
+    std::string sliderDrag;
     std::array<std::string, 4> names{{"A", "B", "C", "D"}};
     bool canAct = false;
     std::string lastToast;
@@ -34,7 +35,7 @@ struct Fixture {
     }
     PxHitContext ctx() {
         return {state, pointer, leaving, confirmLeave, logOpen, focusName, scroll,
-                music, sfx, names, canAct,
+                music, sfx, sliderDrag, names, canAct,
                 [this](const std::string& s) { lastToast = s; }};
     }
     PxSend sink() {
@@ -225,7 +226,6 @@ TEST_CASE("px hits: sliders follow the pointer and commit on release") {
     Fixture f;
     auto h = f.hit("music");
     auto c = f.ctx();
-    f.pointer.pressed = false;
     f.pointer.down = true;
     f.pointer.pos.x = 200.0f;  // halfway through a 200px track
     CHECK(handlePxHit(h, c, f.sink()));
@@ -233,13 +233,21 @@ TEST_CASE("px hits: sliders follow the pointer and commit on release") {
     CHECK(*c.music == doctest::Approx(0.5f));
     CHECK(f.sent.empty());  // not committed while held
 
+    // A drag keeps following the pointer even after leaving the thin track.
+    f.pointer.pressed = false;
+    f.pointer.pos = {260.0f, 300.0f};  // past the track end, below the hit rect
+    CHECK(handlePxHit(h, c, f.sink()));
+    REQUIRE(c.music.has_value());
+    CHECK(*c.music == doctest::Approx(0.8f));
+
     f.pointer.down = false;
     f.pointer.released = true;
     CHECK(handlePxHit(h, c, f.sink()));
     REQUIRE(f.sent.size() == 1);
     CHECK(f.sent[0]["key"] == "music");
-    CHECK(f.sent[0]["value"] == doctest::Approx(0.5f));
+    CHECK(f.sent[0]["value"] == doctest::Approx(0.8f));
     CHECK_FALSE(c.music.has_value());
+    CHECK(c.sliderDrag.empty());
 }
 
 TEST_CASE("px hits: gameplay buttons and modals send the host commands") {

@@ -82,6 +82,7 @@ private:
     PxUiOverrides pxOverrides_{};
     std::array<std::string, 4> pxNames_{};
     std::optional<float> pxMusic_, pxSfx_;
+    std::string pxSlider_;             // slider captured by the current drag
     int pxFocusName_ = -1;
     float pxScroll_ = 0.0f;
     bool resetConfirm_ = false;     // Settings: reset-to-defaults confirmation showing

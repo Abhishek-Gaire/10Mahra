@@ -238,14 +238,20 @@ bool handlePxHit(const px::HitRect& hit, PxHitContext& ctx, const PxSend& send) 
     const Pointer& p = ctx.pointer;
     const bool over = CheckCollisionPointRec(p.pos, hit.r);
 
-    // Sliders follow the pointer while held and commit on release (#6 debounce).
+    // Sliders capture the drag on press and follow the pointer's x until release,
+    // even when the pointer wanders off the thin 20px track (a slider should not
+    // stop sliding just because the drag drifts a few pixels vertically).
     if (id == "music" || id == "sfx") {
         std::optional<float>& value = id == "music" ? ctx.music : ctx.sfx;
-        if (p.down && over) value = clamp01((p.pos.x - hit.r.x) / hit.r.width);
-        if (p.released && value) {
+        if (p.pressed && over) ctx.sliderDrag = id;
+        if (p.down && ctx.sliderDrag == id)
+            value = clamp01((p.pos.x - hit.r.x) / hit.r.width);
+        if (p.released && ctx.sliderDrag == id) {
+            value = clamp01((p.pos.x - hit.r.x) / hit.r.width);  // commit where released
             send({{"type", "set_setting"}, {"key", id}, {"value", *value}});
             if (ctx.uiSound) ctx.uiSound("sfx/ui_toggle.wav");
             value.reset();
+            ctx.sliderDrag.clear();
         }
         return true;
     }

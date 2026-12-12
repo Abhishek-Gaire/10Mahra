@@ -27,6 +27,7 @@ struct PxHitContext {
     float& settingsScroll;
     std::optional<float>& music;
     std::optional<float>& sfx;
+    std::string& sliderDrag;              // slider captured by the current drag
     std::array<std::string, 4>& names;
     bool canAct = false;                       // our turn, idle and connected
     std::function<void(const std::string&)> toast;

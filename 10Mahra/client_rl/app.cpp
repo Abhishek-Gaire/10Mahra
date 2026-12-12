@@ -1511,7 +1511,7 @@ void App::handlePxInput(const Pointer& p) {
                         state_.turn() == state_.mySeat();
     const bool canAct = myTurn && !state_.uiBusy() && state_.connected();
     PxHitContext ctx{state_, p, leaving_, confirmLeave_, logOpen_, pxFocusName_,
-                     pxScroll_, pxMusic_, pxSfx_, pxNames_, canAct,
+                     pxScroll_, pxMusic_, pxSfx_, pxSlider_, pxNames_, canAct,
                      [this](const std::string& s) { showToast(s); },
                      [this](const char* name) {
                          soundBank().play(name,
