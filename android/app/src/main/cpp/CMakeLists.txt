@@ -47,6 +47,7 @@ add_library(nepali_game SHARED
     "${NEPALI_SRC}/client_rl/app.cpp"
     "${NEPALI_SRC}/client_rl/android_bluetooth.cpp"  # #35: JNI callbacks
     "${NEPALI_SRC}/client_rl/client_state.cpp"
+    "${NEPALI_SRC}/client_rl/coach.cpp"
     "${NEPALI_SRC}/client_rl/i18n.cpp"
     "${NEPALI_SRC}/client_rl/text_atlas.cpp"
     "${NEPALI_SRC}/client_rl/card_view.cpp"
