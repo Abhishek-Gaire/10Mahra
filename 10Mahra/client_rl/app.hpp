@@ -21,6 +21,7 @@
 #include "net_link.hpp"
 #include "px/fx.hpp"
 #include "px_bridge.hpp"
+#include "px_hits.hpp"
 
 // Android has no mouse cursor; raylib would log a warning every frame.
 inline void SetCursorIfSupported(int cursor) {
@@ -88,6 +89,12 @@ private:
     bool resetConfirm_ = false;     // Settings: reset-to-defaults confirmation showing
     bool resumeOpen_ = false;       // Home: "Continue previous game / New game" modal showing
     bool mpOpen_ = false;           // Home: Local Multiplayer menu showing
+    // Guided tutorial: opens on the first PLAY and from How To Play. `seen` is
+    // remembered in a small local flag file (not a host setting), see below.
+    TutorialState tutorial_;
+    bool tutorialSaved_ = false;    // the flag file already says "seen"
+    void loadTutorialFlag();
+    void saveTutorialFlag();
     bool scrollDrag_ = false;       // drag-to-scroll on the Settings list
     float scrollDragY_ = 0.0f, scrollDragFrom_ = 0.0f;
     std::string pxFocusKey_;           // #6: keyboard/gamepad focused px widget

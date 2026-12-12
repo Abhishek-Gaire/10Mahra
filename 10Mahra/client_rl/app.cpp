@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <limits>
 #include <utility>  // std::move
 
@@ -145,6 +146,25 @@ App::App(Options options) : options_(std::move(options)) {
 
 App::~App() = default;
 
+// The tutorial flag is client-local (no host protocol change). Like the host's
+// settings.json it is a relative path: the working directory on desktop, and
+// the app's internal data dir on Android (chdir in run()).
+namespace {
+constexpr const char* kTutorialFlagFile = "tutorial_seen";
+}
+
+void App::loadTutorialFlag() {
+    std::error_code ec;
+    tutorialSaved_ = std::filesystem::exists(kTutorialFlagFile, ec);
+    tutorial_.seen = tutorialSaved_;
+}
+
+void App::saveTutorialFlag() {
+    if (tutorialSaved_) return;
+    std::ofstream out(kTutorialFlagFile, std::ios::trunc);
+    if (out << "1\n") tutorialSaved_ = true;
+}
+
 int App::run() {
 #ifdef PLATFORM_ANDROID
     // Avoid raylib's Android event poll blocking the first frame until focus arrives.
@@ -198,7 +218,11 @@ int App::run() {
 #else
     useInstalledAssetsDir();  // packaged desktop/macOS/Windows layouts
 #endif
+    // Escape belongs to the UI (close modals, skip the tutorial), not to the
+    // window: raylib's default exit key would close the app on the same press.
+    SetExitKey(KEY_NULL);
     SetTargetFPS(60);
+    loadTutorialFlag();   // after the Android chdir above, so the flag lives in internal storage
 
     // The px renderer rasterises text and the supplied card PNGs into its cache.
 #ifdef PLATFORM_ANDROID
@@ -633,6 +657,7 @@ void App::applyQueued(float dt) {
         resumeOpen_ = false;
         logScroll_ = 0.0f;
     }
+    if (type == "scene") tutorial_.open = false;  // moved to another scene: drop the overlay (it stays "seen"-aware)
     // Capture the settled table *before* this event so tweens can interpolate
     // from the old card positions to the ones in the newly applied state.
     const std::vector<Pose> before = tablePoses(state_);
@@ -1367,6 +1392,10 @@ void App::drawPxScene(const Pointer& p, const char* prewarmTag) {
     pxOverrides_.confirmLeave = confirmLeave_;
     pxOverrides_.confirmReset = resetConfirm_;
     pxOverrides_.resumeModal = resumeOpen_ && !joinOpen_ && !mpOpen_ && state_.scene() == Scene::Home;
+    pxOverrides_.tutorialModal = tutorial_.open && !joinOpen_ && !mpOpen_ &&
+                                 (state_.scene() == Scene::Home || state_.scene() == Scene::HowTo);
+    pxOverrides_.tutorialStep = tutorial_.step;
+    pxOverrides_.tutorialStartsGame = tutorial_.startsGame;
     pxOverrides_.local = options_.local;
     pxOverrides_.logOpen = logOpen_;
     pxOverrides_.logScroll = logScroll_;
@@ -1517,8 +1546,36 @@ void App::handlePxInput(const Pointer& p) {
                          soundBank().play(name,
                              static_cast<float>(state_.settings().sfx) * 0.6f);
                      },
-                     &resetConfirm_, &resumeOpen_, &mpOpen_};
+                     &resetConfirm_, &resumeOpen_, &mpOpen_, &tutorial_};
     const auto emit = [this](const nlohmann::json& msg) { this->send(msg); };
+
+    // Tutorial: while it is open it owns all input (pointer, Enter/arrows, Esc),
+    // so the menu underneath cannot be pressed through it.
+    if (tutorial_.open) {
+        if (state_.scene() != Scene::Home && state_.scene() != Scene::HowTo) {
+            tutorial_.open = false;
+        } else {
+            const auto press = [&](const char* id) {
+                px::HitRect h;
+                h.id = id;
+                h.enabled = true;
+                activatePxHit(h, ctx, emit);
+            };
+            if (actions_.confirm || actions_.right) press("btn-tut-next");
+            else if (actions_.left) press("btn-tut-back");
+            else if (actions_.cancel) press("btn-tut-skip");
+            else if (p.pressed) {
+                for (const auto& hit : pxUi_.hits) {
+                    if (!hit.enabled || hit.id.rfind("btn-tut-", 0) != 0 ||
+                        !CheckCollisionPointRec(p.pos, hit.r)) continue;
+                    handlePxHit(hit, ctx, emit);
+                    break;
+                }
+            }
+            if (tutorial_.seen) saveTutorialFlag();
+            return;
+        }
+    }
 
     // Home: the Continue / New game modal owns input while it is open, so the
     // menu buttons underneath cannot be pressed through it.

@@ -30,6 +30,9 @@ struct PxUiOverrides {
     bool confirmLeave = false;   // the leave-confirmation modal
     bool confirmReset = false;   // settings: reset-to-defaults confirmation step
     bool resumeModal = false;    // home: "Continue previous game / New game" modal
+    bool tutorialModal = false;  // home / how to play: guided tutorial overlay
+    int tutorialStep = 0;
+    bool tutorialStartsGame = false;
     bool local = false;          // #23: in-process host; lobby seats stay AI
     bool logOpen = false;        // #19: local game-log overlay
     float logScroll = 0.0f;

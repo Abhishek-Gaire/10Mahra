@@ -46,7 +46,7 @@ void sendRules(PxHitContext& ctx, const PxSend& send, Rules rules) {
 const char* uiSoundFor(const std::string& id) {
     if (id == "btn-lobby-back" || id == "btn-join-back" || id == "btn-back" || id == "btn-stats-back" ||
         id == "btn-howto-back" || id == "btn-multi-back" || id == "btn-leave-no" || id == "btn-log-close" || id == "btn-reset-no" ||
-        id == "btn-resume-cancel")
+        id == "btn-resume-cancel" || id == "btn-tut-back" || id == "btn-tut-skip")
         return "sfx/ui_back.wav";
     if (id == "speed" || id == "dealer" || id == "rotation" || id == "tie" ||
         id == "difficulty" || id == "match" || id == "memory" ||
@@ -90,8 +90,25 @@ bool dispatchPxHit(const px::HitRect& hit, PxHitContext& ctx, const PxSend& send
         // ask first: Continue previous game or New game.
         if (ctx.resumeOpen && ctx.state.resumeAvailable())
             *ctx.resumeOpen = true;
+        else if (ctx.tutorial && !ctx.tutorial->seen && ctx.state.stats().rounds == 0)
+            *ctx.tutorial = TutorialState{true, 0, true, false};  // first time ever: teach, then deal
         else
             send({{"type", "start_game"}});
+    } else if (id == "btn-howto-tutorial") {
+        if (ctx.tutorial) *ctx.tutorial = TutorialState{true, 0, false, ctx.tutorial->seen};
+    } else if (id == "btn-tut-back") {
+        if (ctx.tutorial && ctx.tutorial->step > 0) --ctx.tutorial->step;
+    } else if (id == "btn-tut-next" || id == "btn-tut-skip") {
+        if (ctx.tutorial) {
+            if (id == "btn-tut-next" && ctx.tutorial->step + 1 < px::kTutorialSteps) {
+                ++ctx.tutorial->step;
+            } else {
+                // Finished or skipped: never auto-open again; deal if PLAY opened it.
+                const bool start = ctx.tutorial->startsGame;
+                *ctx.tutorial = TutorialState{false, 0, false, true};
+                if (start) send({{"type", "start_game"}});
+            }
+        }
     } else if (id == "btn-resume-continue") {
         if (ctx.resumeOpen) *ctx.resumeOpen = false;
         send({{"type", "resume_game"}});

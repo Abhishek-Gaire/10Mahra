@@ -363,3 +363,17 @@ TEST_CASE("px bridge: trump modal waits until the deal has finished animating") 
     state.setUiBusy(false);
     CHECK(toPxState(state, {}).trumpModal);
 }
+
+TEST_CASE("px bridge: tutorial overlay fields pass straight through") {
+    ClientState state;
+    REQUIRE(state.apply({{"type", "scene"}, {"name", "howto"}}));
+    PxUiOverrides o;
+    o.tutorialModal = true;
+    o.tutorialStep = 4;
+    o.tutorialStartsGame = true;
+    const px::UiState u = toPxState(state, o);
+    CHECK(u.tutorialModal);
+    CHECK(u.tutorialStep == 4);
+    CHECK(u.tutorialStartsGame);
+    CHECK_FALSE(toPxState(state).tutorialModal);
+}

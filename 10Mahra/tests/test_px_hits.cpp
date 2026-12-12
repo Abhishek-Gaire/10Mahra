@@ -282,3 +282,72 @@ TEST_CASE("px hits: disabled hits are inert") {
     CHECK_FALSE(handlePxHit(h, c, f.sink()));
     CHECK(f.sent.empty());
 }
+
+TEST_CASE("px hits: first PLAY opens the tutorial, finishing it deals once") {
+    Fixture f;
+    TutorialState tut;
+    tut.seen = false;
+    auto press = [&](const char* id) {
+        auto c = f.ctx();
+        c.tutorial = &tut;
+        CHECK(handlePxHit(f.hit(id), c, f.sink()));
+    };
+    press("btn-play");                        // first time: teach before dealing
+    CHECK(tut.open);
+    CHECK(tut.startsGame);
+    CHECK(tut.step == 0);
+    CHECK(f.sent.empty());
+    press("btn-tut-back");                    // already on the first page
+    CHECK(tut.step == 0);
+    for (int i = 0; i + 1 < px::kTutorialSteps; ++i) press("btn-tut-next");
+    CHECK(tut.step == px::kTutorialSteps - 1);
+    CHECK(tut.open);
+    press("btn-tut-back");
+    CHECK(tut.step == px::kTutorialSteps - 2);
+    press("btn-tut-next");
+    press("btn-tut-next");                    // last page's button finishes
+    CHECK_FALSE(tut.open);
+    CHECK(tut.seen);
+    REQUIRE(f.sent.size() == 1);
+    CHECK(f.sent[0] == nlohmann::json({{"type", "start_game"}}));
+    press("btn-play");                        // never again: straight to the deal
+    CHECK_FALSE(tut.open);
+    REQUIRE(f.sent.size() == 2);
+}
+
+TEST_CASE("px hits: Skip marks the tutorial seen; How To Play can replay it without dealing") {
+    Fixture f;
+    TutorialState tut;
+    tut.seen = false;
+    auto press = [&](const char* id) {
+        auto c = f.ctx();
+        c.tutorial = &tut;
+        CHECK(handlePxHit(f.hit(id), c, f.sink()));
+    };
+    press("btn-play");
+    press("btn-tut-next");
+    press("btn-tut-skip");
+    CHECK_FALSE(tut.open);
+    CHECK(tut.seen);
+    CHECK(f.sent.size() == 1);                // Skip still deals when PLAY opened it
+    press("btn-howto-tutorial");              // replay from How To Play
+    CHECK(tut.open);
+    CHECK_FALSE(tut.startsGame);
+    CHECK(tut.seen);
+    press("btn-tut-skip");
+    CHECK_FALSE(tut.open);
+    CHECK(f.sent.size() == 1);                // replay never starts a game
+}
+
+TEST_CASE("px hits: returning players and saved games skip the first-run tutorial") {
+    Fixture f;
+    TutorialState tut;
+    tut.seen = false;
+    f.state.apply({{"type", "stats"}, {"stats", {{"rounds", 3}}}});
+    auto c = f.ctx();
+    c.tutorial = &tut;
+    CHECK(handlePxHit(f.hit("btn-play"), c, f.sink()));
+    CHECK_FALSE(tut.open);                    // has played before: no tutorial
+    REQUIRE(f.sent.size() == 1);
+    CHECK(f.sent[0] == nlohmann::json({{"type", "start_game"}}));
+}

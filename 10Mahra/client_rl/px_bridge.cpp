@@ -124,6 +124,9 @@ px::UiState toPxState(const ClientState& state, const PxUiOverrides& o) {
     u.leaveModal = o.confirmLeave;
     u.confirmReset = o.confirmReset;
     u.resumeModal = o.resumeModal;
+    u.tutorialModal = o.tutorialModal;
+    u.tutorialStep = o.tutorialStep;
+    u.tutorialStartsGame = o.tutorialStartsGame;
     u.roundOverModal = state.roundOverVisible() && !o.leaving;
     u.matchOverModal = state.matchOverVisible() && !o.leaving;
     u.ro.tie = state.tie();

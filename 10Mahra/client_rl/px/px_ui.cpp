@@ -1118,6 +1118,11 @@ static void howToArt(int idx, float x, float y, float w, float h) {
         const char su[4] = { 'S', 'H', 'D', 'C' };
         for (int i = 0; i < 4; ++i)
             realCard(x + w * (.20f + i * .20f), y + h * (.54f - (i == 1 || i == 2 ? .05f : 0.f)), ch, "10", su[i], -9.f + i * 6.f);
+    } else if (idx == 6) {     // a hand fanned out, the middle card lifted: "tap a card to play it"
+        realCard(x + w * .28f, y + h * .58f, ch * .88f, "7", 'D', -16.f);
+        realCard(x + w * .72f, y + h * .58f, ch * .88f, "J", 'C', 16.f);
+        realCard(x + w * .50f, y + h * .40f, ch, "Q", 'H', 0.f);
+        DrawCircleLines((int)(x + w * .50f), (int)(y + h * .86f), h * .09f, C(g_pal.gold, .9f));
     } else {                   // match target: first to N (target ring behind a card back)
         const float cx = x + w * .5f, cy = y + h * .5f, rr = std::min(w, h) * .40f;
         DrawCircleV({ cx, cy }, rr, C(g_pal.gold, .14f));
@@ -1143,7 +1148,7 @@ void Ui::howTo() {
         { "howToWin", "howToWinBody" }, { "howToMatch", "howToMatchBody" } };
     const float artW = 68.f, artH = 50.f, indent = artW + 12.f;   // illustration plate instead of a numbered circle
     // Layout at a given body size; the loop below steps the size down until it fits the window.
-    struct Layout { TextStyle h2, h3, ps; std::vector<std::vector<std::string>> wrapped; float lineH = 0, content = 0; };   // content = whole panel body
+    struct Layout { TextStyle h2, h3, ps, btn; std::vector<std::vector<std::string>> wrapped; float lineH = 0, content = 0, btnH = 0; };   // content = whole panel body
     auto build = [&](float body) {
         Layout L; L.h2 = TS(body + 10, true, 2.6f); L.h3 = TS(body + 2.5f, true, 1.5f); L.ps = TS(body);
         L.lineH = lh("Ag", L.ps) + 4.f;
@@ -1156,6 +1161,9 @@ void Ui::howTo() {
         }
         L.content += std::max(colSum[0], colSum[1]);                    // the taller column decides the height
         L.content += lh(t("howToTip"), L.ps) + 14 + 4;
+        L.btn = TS(std::max(14.f, body), false, 1.28f);
+        L.btnH = (2 + 20) + lh(t("howToTutorial"), L.btn);
+        L.content += 14 + L.btnH;                                       // "Watch the tutorial" under the tip
         return L; };
     float body = clampf(W * .0145f, 13.f, 18.5f);
     Layout L = build(body);
@@ -1194,6 +1202,10 @@ void Ui::howTo() {
     const float tw = textWidth(tip, L.ps) + 40, th = lh(tip, L.ps) + 14;
     drawBox("httip" + std::to_string((int)tw) + "x" + std::to_string((int)th), W / 2.f - tw / 2.f, y - 2, tw, th, th / 2, rgb(g_pal.gold, .12f), rgb(g_pal.gold, .5f), 1);   // closing tip as a pill
     textCenter(tip, L.ps, W / 2.f, y - 2 + (th - lh(tip, L.ps)) / 2.f, C(0xE8C98A));
+    // Replay the guided tutorial any time (it also opens by itself on the first PLAY).
+    const std::string tl = t("howToTutorial");
+    const float bw = textWidth(tl, L.btn) + 56.f;
+    goldButton("btn-howto-tutorial", hits, W / 2.f - bw / 2.f, y - 2 + th + 14, bw, L.btnH, tl, L.btn, M, Down);
 }
 
 // ───────────────────────── HOST SCREEN (#12) ──────────────────────────
@@ -2404,6 +2416,48 @@ void Ui::modalResume() {
     woodButton("btn-resume-new", hits, cx - bw / 2, y, bw, bh, b, bs, M, Down); y += bh + bgap;
     woodButton("btn-resume-cancel", hits, cx - bw / 2, y, bw, bh, c, bs, M, Down);
 }
+
+// First-run / on-demand tutorial. One step per page: an illustration (the same
+// plates as How To Play), a title, a short wrapped body, progress dots and
+// Skip / Back / Next buttons. All text comes from the i18n table (tutT<n> /
+// tutB<n>), so it is bilingual like the rest of the UI.
+void Ui::modalTutorial() {
+    DrawRectangleRec(bg, C(0, .58f));
+    const float m = std::max(1.f, modalScale);
+    const int n = kTutorialSteps;
+    const int step = std::clamp(S->tutorialStep, 0, n - 1);
+    static const int kArt[kTutorialSteps] = { 1, 0, 2, 6, 3, 4, 5 };
+    TextStyle h3 = TS(21 * m, true, 2.f * m), ps = TS(16 * m), bs = TS(16 * m, false, 1.28f * m);
+    const std::string title = t("tutT" + std::to_string(step)), body = t("tutB" + std::to_string(step));
+    const bool first = step == 0, last = step == n - 1;
+    const std::string lSkip = t("tutSkip"), lBack = t("back"), lNext = t("tutNext"),
+                      lEnd = t(S->tutorialStartsGame ? "tutStart" : "tutDone");
+    const float bodyW = std::min(440.f * m, W * .78f);
+    const std::vector<std::string> lines = wrapLines(body, ps, bodyW);
+    const float lineH = lh("Ag", ps) + 4 * m;
+    const float artW = 190 * m, artH = 112 * m, dot = 5 * m, dotGap = 16 * m;
+    const float bh = (2 + 20) * m + lh(lNext, bs), bgap = 10 * m;
+    float bw = std::max({ textWidth(lSkip, bs), textWidth(lBack, bs), textWidth(lNext, bs), textWidth(lEnd, bs) }) + 40 * m;
+    const int nb = first ? 2 : (last ? 2 : 3);                          // first: Skip Next; middle: Skip Back Next; last: Back + final
+    const float rowW = nb * bw + (nb - 1) * bgap;
+    const float contentW = std::max({ bodyW, rowW, artW });
+    const float contentH = artH + 14 * m + lh(title, h3) + 10 * m + lines.size() * lineH + 14 * m + dot * 2 + 18 * m + bh;
+    Rectangle r = modalBox(W, H, contentW, contentH, std::min(420.f, W * .8f) * m, m); drawModalBox(r);
+    const float cx = r.x + r.width / 2;
+    float y = r.y + 28 * m;
+    howToArt(kArt[step], cx - artW / 2, y, artW, artH); y += artH + 14 * m;
+    textCenter(title, h3, cx, y, C(0xE8C98A)); y += lh(title, h3) + 10 * m;
+    for (const std::string& line : lines) { textCenter(line, ps, cx, y, C(g_pal.cream, .88f)); y += lineH; }
+    y += 14 * m;
+    const float dx0 = cx - (n - 1) * dotGap / 2.f;                      // progress dots; current one is a bigger gold dot
+    for (int i = 0; i < n; ++i)
+        DrawCircleV({ dx0 + i * dotGap, y + dot }, i == step ? dot : dot * .7f, i == step ? C(g_pal.gold) : C(g_pal.gold, .3f));
+    y += dot * 2 + 18 * m;
+    float bx = cx - rowW / 2;
+    if (!last) { woodButton("btn-tut-skip", hits, bx, y, bw, bh, lSkip, bs, M, Down); bx += bw + bgap; }
+    if (!first) { woodButton("btn-tut-back", hits, bx, y, bw, bh, lBack, bs, M, Down); bx += bw + bgap; }
+    goldButton("btn-tut-next", hits, bx, y, bw, bh, last ? lEnd : lNext, bs, M, Down);
+}
 void Ui::modalRound() {
     DrawRectangleRec(bg, C(0, .58f));
     const float m = std::max(1.f, modalScale);   // desktop sizes times m
@@ -2529,6 +2583,7 @@ void Ui::scene() {
 }
 void Ui::overlays() {
     if (S->scene == "home" && S->resumeModal) modalResume();
+    if ((S->scene == "home" || S->scene == "howto") && S->tutorialModal) modalTutorial();
     if (S->scene == "gameplay") {
         if (S->trumpModal) modalTrump(); if (S->leaveModal) modalConfirm(); if (S->roundOverModal) modalRound(); if (S->matchOverModal) modalMatch();
         if (S->logOpen) modalLog();
