@@ -243,6 +243,19 @@ jobs:
               if [ -n "$candidate" ] && [ -x "$candidate" ]; then OPENSSL="$candidate"; break; fi
             done
             if [ -z "$OPENSSL" ]; then
+              # Homebrew may exist but not be on PATH in this shell.
+              for brew_bin in /usr/local/bin/brew /opt/homebrew/bin/brew; do
+                if [ -x "$brew_bin" ]; then
+                  for candidate in "$("$brew_bin" --prefix openssl 2>/dev/null)/bin/openssl" \
+                    /usr/local/opt/openssl/bin/openssl \
+                    /opt/homebrew/bin/openssl \
+                    /opt/homebrew/opt/openssl/bin/openssl; do
+                    if [ -n "$candidate" ] && [ -x "$candidate" ]; then OPENSSL="$candidate"; break 2; fi
+                  done
+                fi
+              done
+            fi
+            if [ -z "$OPENSSL" ]; then
               echo "::error::security import rejected the PKCS12 file and no Homebrew OpenSSL 3 was found to re-export it with the legacy provider"
               exit 1
             fi
