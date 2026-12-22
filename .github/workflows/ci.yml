@@ -219,6 +219,37 @@ jobs:
             -deststorepass:env STORE_PASSWORD -destkeypass:env STORE_PASSWORD
           rm -f "$KS"
           echo "P12_PATH=$P12" >> "$GITHUB_ENV"
+      - name: Install OpenSSL 3 (for the legacy PKCS12 re-export)
+        shell: bash
+        run: |
+          OPENSSL_BIN=""
+          for candidate in \
+            /usr/local/opt/openssl/bin/openssl \
+            /opt/homebrew/bin/openssl \
+            /opt/homebrew/opt/openssl/bin/openssl; do
+            if [ -x "$candidate" ]; then OPENSSL_BIN="$candidate"; break; fi
+          done
+          if [ -z "$OPENSSL_BIN" ]; then
+            BREW_BIN=""
+            for brew_bin in /usr/local/bin/brew /opt/homebrew/bin/brew; do
+              if [ -x "$brew_bin" ]; then BREW_BIN="$brew_bin"; break; fi
+            done
+            if [ -n "$BREW_BIN" ]; then
+              "$BREW_BIN" install openssl 2>/dev/null || sudo "$BREW_BIN" install openssl
+            fi
+            for candidate in \
+              "$(brew --prefix openssl 2>/dev/null)/bin/openssl" \
+              /usr/local/opt/openssl/bin/openssl \
+              /opt/homebrew/bin/openssl \
+              /opt/homebrew/opt/openssl/bin/openssl; do
+              if [ -n "$candidate" ] && [ -x "$candidate" ]; then OPENSSL_BIN="$candidate"; break; fi
+            done
+          fi
+          if [ -z "$OPENSSL_BIN" ]; then
+            echo "::error::OpenSSL 3 not found on the macOS runner"
+            exit 1
+          fi
+          echo "OPENSSL_BIN=$OPENSSL_BIN" >> "$GITHUB_ENV"
       - name: Create a temporary signing keychain
         shell: bash
         env:
@@ -232,38 +263,16 @@ jobs:
             echo "security import rejected the PKCS12 file; re-exporting it with the legacy provider"
             LEGACY_P12="$RUNNER_TEMP/upload-keystore-legacy.p12"
             # The default openssl on macOS runners is LibreSSL, which has no
-            # -legacy flag; Homebrew's OpenSSL 3 does.
-            OPENSSL=""
-            for candidate in \
-              "$(brew --prefix openssl 2>/dev/null)/bin/openssl" \
-              /usr/local/opt/openssl/bin/openssl \
-              /opt/homebrew/bin/openssl \
-              /opt/homebrew/opt/openssl/bin/openssl \
-              /usr/bin/openssl3; do
-              if [ -n "$candidate" ] && [ -x "$candidate" ]; then OPENSSL="$candidate"; break; fi
-            done
-            if [ -z "$OPENSSL" ]; then
-              # Homebrew may exist but not be on PATH in this shell.
-              for brew_bin in /usr/local/bin/brew /opt/homebrew/bin/brew; do
-                if [ -x "$brew_bin" ]; then
-                  for candidate in "$("$brew_bin" --prefix openssl 2>/dev/null)/bin/openssl" \
-                    /usr/local/opt/openssl/bin/openssl \
-                    /opt/homebrew/bin/openssl \
-                    /opt/homebrew/opt/openssl/bin/openssl; do
-                    if [ -n "$candidate" ] && [ -x "$candidate" ]; then OPENSSL="$candidate"; break 2; fi
-                  done
-                fi
-              done
-            fi
-            if [ -z "$OPENSSL" ]; then
-              echo "::error::security import rejected the PKCS12 file and no Homebrew OpenSSL 3 was found to re-export it with the legacy provider"
+            # -legacy flag; OpenSSL 3 (installed above) does.
+            if [ -z "${OPENSSL_BIN:-}" ]; then
+              echo "::error::security import rejected the PKCS12 file and no OpenSSL 3 was found to re-export it with the legacy provider"
               exit 1
             fi
             LEGACY_CERT="$RUNNER_TEMP/upload-keystore-legacy-cert.pem"
             LEGACY_KEY="$RUNNER_TEMP/upload-keystore-legacy-key.pem"
-            "$OPENSSL" pkcs12 -in "$P12_PATH" -nokeys -clcerts -out "$LEGACY_CERT" -passin env:STORE_PASSWORD
-            "$OPENSSL" pkcs12 -in "$P12_PATH" -nocerts -nodes -out "$LEGACY_KEY" -passin env:STORE_PASSWORD
-            "$OPENSSL" pkcs12 -export -legacy -in "$LEGACY_CERT" -inkey "$LEGACY_KEY" -out "$LEGACY_P12" -passout env:STORE_PASSWORD
+            "$OPENSSL_BIN" pkcs12 -in "$P12_PATH" -nokeys -clcerts -out "$LEGACY_CERT" -passin env:STORE_PASSWORD
+            "$OPENSSL_BIN" pkcs12 -in "$P12_PATH" -nocerts -nodes -out "$LEGACY_KEY" -passin env:STORE_PASSWORD
+            "$OPENSSL_BIN" pkcs12 -export -legacy -in "$LEGACY_CERT" -inkey "$LEGACY_KEY" -out "$LEGACY_P12" -passout env:STORE_PASSWORD
             rm -f "$LEGACY_CERT" "$LEGACY_KEY"
             security import "$LEGACY_P12" -k "$KEYCHAIN_PATH" -P "$STORE_PASSWORD" -T /usr/bin/codesign
           fi
