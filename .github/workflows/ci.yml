@@ -269,22 +269,20 @@ jobs:
           fi
           security set-key-partition-list -S apple-tool:,apple: -s -k "$STORE_PASSWORD" "$KEYCHAIN_PATH"
           security list-keychains -s "$KEYCHAIN_PATH" "$HOME/Library/Keychains/login.keychain-db"
-          IDENTITY_SHA1=$(security find-identity "$KEYCHAIN_PATH" | awk '/^[[:space:]]*[0-9]+\)/ { print $2; exit }')
-          if [ -z "$IDENTITY_SHA1" ]; then
+          IDENTITY_NAME=$(security find-identity -v | awk -F'"' '/^[[:space:]]*[0-9]+\)/ { print $2; exit }')
+          if [ -z "$IDENTITY_NAME" ]; then
             echo "::error::security find-identity found no signing identity in the temporary keychain"
             exit 1
           fi
-          echo "SIGNING_IDENTITY=$IDENTITY_SHA1" >> "$GITHUB_ENV"
+          echo "SIGNING_IDENTITY=$IDENTITY_NAME" >> "$GITHUB_ENV"
       - name: Sign the installed binaries
         shell: bash
         env:
           STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
-          if [ ! -f stage/bin/nepali_rl_client ]; then
-            echo "::error::stage/bin/nepali_rl_client not found to sign"
-            exit 1
-          fi
           security unlock-keychain -p "$STORE_PASSWORD" "$KEYCHAIN_PATH"
+          # Find every Mach-O file under stage (the client binary; any other
+          # executables that later get installed).
           find stage -type f -print0 | while IFS= read -r -d '' file; do
             if file "$file" | grep -q 'Mach-O'; then
               codesign --force --sign "$SIGNING_IDENTITY" "$file" || {
@@ -308,7 +306,14 @@ jobs:
             exit 1
           }
           codesign --verify --strict --verbose=2 "$DMG"
-          codesign --verify --strict --verbose=2 stage/bin/nepali_rl_client
+          BIN=$(find stage -type f -print0 | while IFS= read -r -d '' f; do
+            file "$f" | grep -q 'Mach-O' && { printf '%s' "$f"; break; }
+          done)
+          if [ -z "$BIN" ]; then
+            echo "::error::no Mach-O binary found under stage to verify"
+            exit 1
+          fi
+          codesign --verify --strict --verbose=2 "$BIN"
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.name }}
