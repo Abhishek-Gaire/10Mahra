@@ -32,7 +32,8 @@ install -Dm644 "${ROOT}/assets/icons/linux/icons/hicolor/512x512/apps/nepali-10m
     "${APPDIR}/nepali-10mahra.png"
 install -Dm644 "${ROOT}/assets/icons/linux/np.com.abhishekgaire.TenMahra.desktop" \
     "${APPDIR}/usr/share/applications/np.com.abhishekgaire.TenMahra.desktop"
-sed -i 's/^Exec=.*/Exec=nepali-10mahra --local/' "${APPDIR}/usr/share/applications/np.com.abhishekgaire.TenMahra.desktop"
+# Leave Exec=nepali_rl_client alone: AppImage integration rewrites it to the
+# AppImage path, and AppRun already defaults to --local.
 cp "${APPDIR}/usr/share/applications/np.com.abhishekgaire.TenMahra.desktop" "${APPDIR}/np.com.abhishekgaire.TenMahra.desktop"
 install -Dm644 "${ROOT}/assets/icons/linux/np.com.abhishekgaire.TenMahra.appdata.xml" \
     "${APPDIR}/usr/share/metainfo/np.com.abhishekgaire.TenMahra.appdata.xml"

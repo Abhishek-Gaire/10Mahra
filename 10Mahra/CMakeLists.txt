@@ -1,5 +1,7 @@
 cmake_minimum_required(VERSION 3.10)
-project(NepaliCardGame CXX)
+# One version for every package (CPack, Info.plist, Windows .rc). Release tags
+# are vX.Y.Z; android/app/build.gradle has its own copy for the APK.
+project(NepaliCardGame VERSION 1.1.1 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -230,16 +232,25 @@ if(NEPALI_BUILD_RAYLIB)
     add_test(NAME px_hits_tests COMMAND nepali_px_hits_tests)
 
     if(WIN32)
-        # Windows exe icon: app.rc references app.ico in the same directory.
-        # Cross builds without a resource compiler can turn this off; the
-        # release CI (MSVC) keeps it on.
+        # Windows exe icon + version resource: app.rc.in references app.ico in
+        # the same build directory. Cross builds without a resource compiler
+        # can turn this off; the release CI (MSVC) keeps it on.
         option(NEPALI_WINDOWS_ICON "Embed the Windows .rc icon" ON)
         if(NEPALI_WINDOWS_ICON)
             configure_file("${NEPALI_ICON_ROOT}/windows/app.ico"
                            "${CMAKE_CURRENT_BINARY_DIR}/app.ico" COPYONLY)
-            configure_file("${NEPALI_ICON_ROOT}/windows/app.rc"
-                           "${CMAKE_CURRENT_BINARY_DIR}/app.rc" COPYONLY)
+            # PROJECT_VERSION is substituted into VERSIONINFO.
+            configure_file("${NEPALI_ICON_ROOT}/windows/app.rc.in"
+                           "${CMAKE_CURRENT_BINARY_DIR}/app.rc")
             target_sources(nepali_rl_client PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/app.rc")
+        endif()
+        # GUI subsystem: no console window behind the game. The app defines
+        # main(), not WinMain, so MSVC must keep the CRT entry point.
+        # (CMake 3.10 has no target_link_options, hence LINK_FLAGS.)
+        set_target_properties(nepali_rl_client PROPERTIES WIN32_EXECUTABLE TRUE)
+        if(MSVC)
+            set_property(TARGET nepali_rl_client APPEND_STRING
+                         PROPERTY LINK_FLAGS " /ENTRY:mainCRTStartup")
         endif()
     endif()
 endif()
@@ -322,13 +333,36 @@ if(UNIX AND NOT APPLE)
             DESTINATION share/icons)
 endif()
 
-# #48: installable desktop client. Assets live under share/10mahra so the
-# client's executable-relative lookup finds them after installation.
+# #48: installable desktop client. Windows/Linux keep the flat layout the
+# client's executable-relative lookup expects; macOS gets a real .app so
+# Finder, Dock and Launchpad treat it as an application.
 if(NEPALI_BUILD_RAYLIB)
     include(GNUInstallDirs)
-    install(TARGETS nepali_rl_client RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
-    install(DIRECTORY client_rl/assets
-            DESTINATION ${CMAKE_INSTALL_DATADIR}/10mahra/client_rl)
+    if(APPLE)
+        # The bundle name (OUTPUT_NAME) is what the user sees; the executable
+        # inside Contents/MacOS carries the same name.
+        set_target_properties(nepali_rl_client PROPERTIES
+            MACOSX_BUNDLE TRUE
+            OUTPUT_NAME "10 Mahra"
+            MACOSX_BUNDLE_BUNDLE_NAME "10 Mahra"
+            MACOSX_BUNDLE_GUI_IDENTIFIER "np.com.abhishekgaire.TenMahra"
+            MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
+            MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
+            MACOSX_BUNDLE_ICON_FILE "AppIcon"
+            MACOSX_BUNDLE_COPYRIGHT "GPL-3.0-only"
+            MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/cmake/Info.plist.in")
+        install(TARGETS nepali_rl_client BUNDLE DESTINATION .)
+        # app.cpp checks Contents/Resources before ../share (see
+        # useInstalledAssetsDir), so the .app needs no C++ change.
+        install(DIRECTORY client_rl/assets
+                DESTINATION "10 Mahra.app/Contents/Resources/client_rl")
+        install(FILES "${NEPALI_ICON_ROOT}/macos/AppIcon.icns"
+                DESTINATION "10 Mahra.app/Contents/Resources")
+    else()
+        install(TARGETS nepali_rl_client RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+        install(DIRECTORY client_rl/assets
+                DESTINATION ${CMAKE_INSTALL_DATADIR}/10mahra/client_rl)
+    endif()
 endif()
 
 # #48: DEB/RPM (and a tarball) through CPack; AppImage is built by
@@ -336,7 +370,11 @@ endif()
 set(CPACK_PACKAGE_NAME "10mahra")
 set(CPACK_PACKAGE_VENDOR "Abhishek Gaire")
 set(CPACK_PACKAGE_CONTACT "Abhishek Gaire")
-set(CPACK_PACKAGE_VERSION "1.1.1")
+# The project version is the source of truth; a tagged release can override it:
+#   cmake ... -DCPACK_PACKAGE_VERSION="${GITHUB_REF_NAME#v}"
+if(NOT CPACK_PACKAGE_VERSION)
+    set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
+endif()
 set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Nepali trick-taking card game (10 Mahra)")
 set(CPACK_PACKAGE_HOMEPAGE_URL "https://10mahra.abhishekgaire.com.np")
 set(CPACK_RESOURCE_FILE_LICENSE "${NEPALI_REPO_ROOT}/LICENSE")
@@ -350,6 +388,11 @@ else()
     set(CPACK_DEBIAN_PACKAGE_ARCHITECTURE "amd64")
 endif()
 set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)
+if(UNIX AND NOT APPLE)
+    # Refresh the desktop/icon caches after dpkg installs or removes the game.
+    set(CPACK_DEBIAN_PACKAGE_CONTROL_EXTRA
+        "${CMAKE_CURRENT_SOURCE_DIR}/packaging/debian/postinst;${CMAKE_CURRENT_SOURCE_DIR}/packaging/debian/postrm")
+endif()
 set(CPACK_RPM_PACKAGE_NAME "10mahra")
 set(CPACK_RPM_PACKAGE_LICENSE "GPLv3")
 set(CPACK_RPM_PACKAGE_GROUP "Amusements/Games")
@@ -365,9 +408,12 @@ if(WIN32)
     set(CPACK_NSIS_PACKAGE_NAME "10 Mahra")
     set(CPACK_NSIS_MUI_ICON "${NEPALI_ICON_ROOT}/windows/app.ico")
     set(CPACK_NSIS_INSTALLED_ICON_NAME "bin\\\\nepali_rl_client.exe")
+    set(CPACK_NSIS_ENABLE_UNINSTALL_BEFORE_INSTALL ON)
+    set(CPACK_CREATE_DESKTOP_LINKS "10 Mahra")
     set(CPACK_WIX_UPGRADE_GUID "2E4C16EB-FF34-4C72-990B-C1D8BB5D39DD")
     set(CPACK_WIX_PRODUCT_ICON "${NEPALI_ICON_ROOT}/windows/app.ico")
     set(CPACK_WIX_PROGRAM_MENU_FOLDER "10 Mahra")
+    set(CPACK_WIX_ARCHITECTURE "x64")
 endif()
 set(CPACK_GENERATOR "TGZ;DEB;RPM")
 include(CPack)

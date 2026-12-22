@@ -29,14 +29,17 @@ Terminal=false
 Categories=Game;CardGame;
 """)
 
-# Windows .ico
+# Windows .ico (the matching app.rc.in resource template is kept in the repo)
 sizes=[16,24,32,48,64,128,256]
 ims=[]
 for s in sizes:
     b=cairosvg.svg2png(url="icon_round_rect.svg", output_width=s, output_height=s); ims.append(Image.open(io.BytesIO(b)).convert("RGBA"))
 os.makedirs(f"{O}/windows",exist_ok=True)
 ims[-1].save(f"{O}/windows/app.ico", sizes=[(s,s) for s in sizes], append_images=ims[:-1])
-open(f"{O}/windows/app.rc","w").write('IDI_ICON1 ICON "app.ico"\n')
+
+# macOS .icns (Pillow packs the standard PNG sizes; no OS mask, so rounded)
+os.makedirs(f"{O}/macos",exist_ok=True)
+Image.open(f"{O}/icon_1024_rounded.png").save(f"{O}/macos/AppIcon.icns")
 
 # iOS (modern single 1024 + legacy full set)
 ios=f"{O}/ios/AppIcon.appiconset"; os.makedirs(ios,exist_ok=True)

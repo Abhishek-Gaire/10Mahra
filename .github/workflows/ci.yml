@@ -194,7 +194,14 @@ jobs:
       - name: Install
         run: cmake --install build
       - name: Package
-        run: hdiutil create -volname "10 Mahra" -srcfolder stage -ov -format UDZO "10mahra-macos-${{ matrix.arch }}.dmg"
+        run: |
+          # cmake --install put "10 Mahra.app" in stage/
+          ln -sfn /Applications stage/Applications
+          # arm64 binaries must be signed; ad-hoc is enough for a direct
+          # download. Replace with a Developer ID identity for notarization.
+          codesign --force --deep --sign - "stage/10 Mahra.app"
+          hdiutil create -volname "10 Mahra" -srcfolder stage \
+            -ov -format UDZO "10mahra-macos-${{ matrix.arch }}.dmg"
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.name }}
