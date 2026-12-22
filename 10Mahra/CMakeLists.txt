@@ -351,7 +351,7 @@ else()
 endif()
 set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)
 set(CPACK_RPM_PACKAGE_NAME "10mahra")
-set(CPACK_RPM_PACKAGE_LICENSE "MIT")
+set(CPACK_RPM_PACKAGE_LICENSE "GPLv3")
 set(CPACK_RPM_PACKAGE_GROUP "Amusements/Games")
 # Windows installers: NSIS .exe and WiX .msi. The GitHub runner ships WiX 3.14
 # but windows-2025 no longer ships NSIS, so CI installs it.
