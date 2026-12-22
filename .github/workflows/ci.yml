@@ -231,7 +231,20 @@ jobs:
           if ! security import "$P12_PATH" -k "$KEYCHAIN_PATH" -P "$STORE_PASSWORD" -T /usr/bin/codesign; then
             echo "security import rejected the PKCS12 file; re-exporting it with the legacy provider"
             LEGACY_P12="$RUNNER_TEMP/upload-keystore-legacy.p12"
-            openssl pkcs12 -legacy -in "$P12_PATH" -export -out "$LEGACY_P12" -passin env:STORE_PASSWORD -passout env:STORE_PASSWORD
+            # The default openssl on macOS runners is LibreSSL, which has no
+            # -legacy flag; Homebrew's OpenSSL 3 does.
+            OPENSSL="$(brew --prefix openssl 2>/dev/null)/bin/openssl"
+            if [ ! -x "$OPENSSL" ]; then OPENSSL="$(command -v openssl3 || true)"; fi
+            if [ -z "$OPENSSL" ] || [ ! -x "$OPENSSL" ]; then
+              echo "::error::security import rejected the PKCS12 file and no Homebrew OpenSSL 3 was found to re-export it with the legacy provider"
+              exit 1
+            fi
+            LEGACY_CERT="$RUNNER_TEMP/upload-keystore-legacy-cert.pem"
+            LEGACY_KEY="$RUNNER_TEMP/upload-keystore-legacy-key.pem"
+            "$OPENSSL" pkcs12 -in "$P12_PATH" -nokeys -clcerts -out "$LEGACY_CERT" -passin env:STORE_PASSWORD
+            "$OPENSSL" pkcs12 -in "$P12_PATH" -nocerts -nodes -out "$LEGACY_KEY" -passin env:STORE_PASSWORD
+            "$OPENSSL" pkcs12 -export -legacy -in "$LEGACY_CERT" -inkey "$LEGACY_KEY" -out "$LEGACY_P12" -passout env:STORE_PASSWORD
+            rm -f "$LEGACY_CERT" "$LEGACY_KEY"
             security import "$LEGACY_P12" -k "$KEYCHAIN_PATH" -P "$STORE_PASSWORD" -T /usr/bin/codesign
           fi
           security set-key-partition-list -S apple-tool:,apple: -s -k "$STORE_PASSWORD" "$KEYCHAIN_PATH"
@@ -288,7 +301,7 @@ jobs:
             security list-keychains -s "$HOME/Library/Keychains/login.keychain-db" || true
             security delete-keychain "$KEYCHAIN_PATH" || true
           fi
-          rm -f "$RUNNER_TEMP/upload-keystore.jks" "$RUNNER_TEMP/upload-keystore.p12" "$RUNNER_TEMP/upload-keystore-legacy.p12"
+          rm -f "$RUNNER_TEMP/upload-keystore.jks" "$RUNNER_TEMP/upload-keystore.p12" "$RUNNER_TEMP/upload-keystore-legacy.p12" "$RUNNER_TEMP/upload-keystore-legacy-cert.pem" "$RUNNER_TEMP/upload-keystore-legacy-key.pem"
 
   android:
     runs-on: ubuntu-latest
