@@ -233,9 +233,16 @@ jobs:
             LEGACY_P12="$RUNNER_TEMP/upload-keystore-legacy.p12"
             # The default openssl on macOS runners is LibreSSL, which has no
             # -legacy flag; Homebrew's OpenSSL 3 does.
-            OPENSSL="$(brew --prefix openssl 2>/dev/null)/bin/openssl"
-            if [ ! -x "$OPENSSL" ]; then OPENSSL="$(command -v openssl3 || true)"; fi
-            if [ -z "$OPENSSL" ] || [ ! -x "$OPENSSL" ]; then
+            OPENSSL=""
+            for candidate in \
+              "$(brew --prefix openssl 2>/dev/null)/bin/openssl" \
+              /usr/local/opt/openssl/bin/openssl \
+              /opt/homebrew/bin/openssl \
+              /opt/homebrew/opt/openssl/bin/openssl \
+              /usr/bin/openssl3; do
+              if [ -n "$candidate" ] && [ -x "$candidate" ]; then OPENSSL="$candidate"; break; fi
+            done
+            if [ -z "$OPENSSL" ]; then
               echo "::error::security import rejected the PKCS12 file and no Homebrew OpenSSL 3 was found to re-export it with the legacy provider"
               exit 1
             fi
