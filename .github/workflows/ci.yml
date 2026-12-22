@@ -303,7 +303,9 @@ jobs:
       - name: Linux checksums
         run: |
           cd dist
-          sha256sum *.deb *.rpm *.AppImage > SHA256SUMS
+          # upload-artifact keeps the build/ prefix for the deb/rpm; the
+          # AppImage is uploaded from the workspace root.
+          sha256sum build/*.deb build/*.rpm *.AppImage > SHA256SUMS
           sha256sum -c SHA256SUMS
       - uses: softprops/action-gh-release@v3
         with:
