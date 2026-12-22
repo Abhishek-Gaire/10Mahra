@@ -36,8 +36,7 @@ Options: `--port 9000`, `--tcp-port 9001` (native length-prefixed JSON clients),
 .
 ├── AGENTS.md                       # guidance for AI agents / contributors
 ├── LICENSE                         # GNU GPL v3
-├── 10Mahra_Cpp_Tutorial.md         # authoritative rules + implementation tour
-├── IDEAS_ROADMAP.md                # design notes and roadmap (untracked draft)
+├── docs/                           # tutorial, AI rules, roadmap, signing, checklists
 └── 10Mahra/
     ├── README.md                   # detailed project overview
     ├── core/                       # pure rules + AI (no sockets/UI)
@@ -71,12 +70,12 @@ build-cmake && ctest --test-dir build-cmake`.
 
 ## Documentation
 
-- [`10Mahra_Cpp_Tutorial.md`](10Mahra_Cpp_Tutorial.md) — rules, protocol, code
+- [`docs/10Mahra_Cpp_Tutorial.md`](docs/10Mahra_Cpp_Tutorial.md) — rules, protocol, code
   map, build/test, customization points and pitfalls. It is the single source
   of truth for the game; where docs and code disagree, `10Mahra/core/` wins.
 - [`10Mahra/README.md`](10Mahra/README.md) — architecture, features, protocol
   and detailed test coverage.
-- [`AI_RULES_AND_SIMULATION.md`](AI_RULES_AND_SIMULATION.md) — all AI rules for
+- [`docs/AI_RULES_AND_SIMULATION.md`](docs/AI_RULES_AND_SIMULATION.md) — all AI rules for
   Easy/Normal/Hard, the #39 Hard-AI design narrative, simulator invariants and
   measured results from real runs.
 - [`AGENTS.md`](AGENTS.md) — conventions and invariants to preserve.

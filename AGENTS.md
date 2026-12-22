@@ -6,7 +6,7 @@ A dependency-light C++17 implementation of **"10" / 10 Mahra (दस)**, a Nepal
 four-player trick-taking game. One binary serves an HTML/JS client over plain
 HTTP + a hand-rolled WebSocket and runs the game authoritatively on the server.
 
-- Game-specific docs live in [`10Mahra_Cpp_Tutorial.md`](10Mahra_Cpp_Tutorial.md)
+- Game-specific docs live in [`docs/10Mahra_Cpp_Tutorial.md`](docs/10Mahra_Cpp_Tutorial.md)
   (rules, protocol, code map, build/test, pitfalls). Project overview and layout
   live in [`10Mahra/README.md`](10Mahra/README.md).
 - **When docs and code disagree, `10Mahra/core/` wins.** Update the tutorial if

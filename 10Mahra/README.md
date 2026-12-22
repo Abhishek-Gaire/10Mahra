@@ -1,7 +1,7 @@
 # 🎴 Nepali Card Game (C++) — "10" / 10 Mahra (दस)
 
 A dependency-light C++17 implementation documented in the single consolidated
-tutorial [`../10Mahra_Cpp_Tutorial.md`](../10Mahra_Cpp_Tutorial.md) (rules,
+tutorial [`../docs/10Mahra_Cpp_Tutorial.md`](../docs/10Mahra_Cpp_Tutorial.md) (rules,
 protocol, code map, build and test).
 
 One binary serves the HTML UI over HTTP, drives it over a hand-rolled WebSocket,
