@@ -8,7 +8,7 @@ Read `AGENTS.md` first. This file covers release artifacts only.
 |---|---|
 | Android `.apk` | Release build, signed with the owner's keystore |
 | Windows `.exe`, `.msi` | Authenticode-signed with the same key |
-| macOS `.dmg` and the binary inside | `codesign` with the same key, **not** notarized |
+| macOS `.dmg` and the binary inside | Not signed (macOS signing was removed from CI) |
 | Linux `.deb`, `.rpm`, `.AppImage` | Not signed. Publish SHA-256 checksums |
 
 No paid developer programs or certificates. Do not add Apple notarization,
@@ -79,26 +79,6 @@ Verify with `Get-AuthenticodeSignature`: the signer thumbprint must match the
 exported certificate. A status other than `Valid` is expected because the
 certificate is self-signed. `NotSigned` or `HashMismatch` is a failure.
 
-## 4. macOS (both `x64` and `arm64`)
-
-1. Create a temporary keychain, import `$P12` with access for `/usr/bin/codesign`,
-   run `security set-key-partition-list`, and add it to the search list.
-2. Get the identity hash with `security find-identity "$KEYCHAIN"` (no `-v`,
-   which hides untrusted self-signed identities).
-3. Sign `stage/bin/nepali_rl_client` and any other shipped Mach-O files.
-4. Build the `.dmg`, then sign the `.dmg`.
-5. Verify with `codesign --verify --strict --verbose=2 <file>`.
-6. Delete the temporary keychain.
-
-If `security import` rejects the file, re-export it with `openssl pkcs12 -legacy`.
-If `codesign` rejects the identity (an Android key may lack the code-signing
-usage), **stop and tell the owner**. The options are ad-hoc signing
-(`codesign -s -`) or a separate self-signed code-signing certificate. Do not
-choose for them.
-
-The current install rules produce a plain executable, not a `.app` bundle.
-Do not restructure packaging as part of this task.
-
 ## 5. Linux checksums
 
 In the `release` job, after all artifacts are downloaded and before publishing:
@@ -115,18 +95,13 @@ Include `SHA256SUMS` in the release files.
 
 Self-signing does **not** create public trust. Include this text:
 
-> Windows and macOS builds are self-signed. Windows SmartScreen may warn you:
-> choose "More info", then "Run anyway". macOS will block the first launch: open
-> System Settings, Privacy & Security, then "Open Anyway". Linux downloads can be
-> checked with `sha256sum -c SHA256SUMS --ignore-missing`.
-> If you installed an earlier Android debug build, the new app installs
-> separately; uninstall the old one.
+> Windows builds are self-signed. Windows SmartScreen may warn you: choose "More info", then "Run anyway". Linux downloads can be checked with `sha256sum -c SHA256SUMS --ignore-missing`. If you installed an earlier Android debug build, the new app installs separately; uninstall the old one.
 
 ## Done when
 
 - [ ] APK is a release build with the owner's certificate
 - [ ] Windows executables and installers carry that signature
-- [ ] macOS binaries and DMGs are signed, or the owner has chosen a fallback
+- [ ] macOS binaries and DMGs are signed (currently not signed; see the note above)
 - [ ] `SHA256SUMS` covers all three Linux packages
 - [ ] No key material in git, logs or artifacts
 - [ ] A manual `workflow_dispatch` run passes; report anything you could not test
