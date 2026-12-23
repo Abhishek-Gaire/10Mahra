@@ -1,5 +1,6 @@
 # Build outputs
 10Mahra/build/
+10Mahra/dist/
 build-cmake/
 CMakeFiles/
 CMakeCache.txt
